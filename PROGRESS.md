@@ -1,17 +1,15 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 27: Step 27.1 is done (Codex, reviewed by Claude, 2026-11-30). Next: Step 27.2 (Codex), the owner's W-B layout (`docs/boards/board27-mockup-b.html`).
-- `multi-link web` binds loopback only, embeds a placeholder raw-report page, and shares the warm menubar source
-  and `WatchState::step` / `error`. SSE writes headers and events by hand on `Request::into_writer()`, flushing each.
-- Cached projection and status are separate: unchanged scans refresh the full snapshot; reconnect gets that
-  snapshot plus the current error; recovery forces a full report.
-- W5: 16 subscribers, 32 queued lines each; `try_send` drops full/failed queues immediately, write failures free
-  slots. A stalled writer thread may linger; no per-connection write timeout exists in tiny_http.
-- Verified: Rust workspace 773 passed, 0 failed, 1 ignored; Clippy and fmt clean; web key 17/17; all five menubar
-  keys unchanged, including unchanged parent-exit and notification-marker tests. PLAN.md and both keys untouched.
-- Browser visual checks and Safari remain for later steps. `--open` uses `/usr/bin/open` argv; no browser was launched
-  during these automated tests. Nothing staged or committed.
+**Phase 27: Step 27.2 is done (2026-11-30): the live W-B page is served by `multi-link web`.**
+- Pure `app.mjs` (render, place, reduce, title, statusText) is tested by `node --test 'crates/cli/web/tests/*.test.mjs'`
+  (17 tests, also in CI on Node 22); `main.mjs` owns DOM, EventSource, guarded localStorage and the clipboard fallback.
+- Next: Step 27.3 (real-machine check, README, Release 1.21, owner Safari check). What it needs to know:
+  - Fixture preview: `target/debug/multi-link web --port 4747 --root fixtures/sessions-phase14 --now 2026-11-10T22:20:00Z`.
+  - Codex's sandbox denies loopback binds, so `fixtures/expected/web/check.sh` and the web integration tests must be
+    re-run by Claude outside the sandbox.
+  - Recovery after a server restart relies on EventSource's built-in retry; the reconnect banner was seen, the
+    recovery itself was not observed (the preview tool reloads the tab on restart). Check it on the real machine.
 
 **Phase 26 is done (2026-11-26): MIT license, `multi-link --version`, and `docs/` shows only the 4 user docs.**
 Pushed as b26001e; CI run 45893217047 passed; `gh repo view --json licenseInfo -q .licenseInfo.key` → `mit`.
@@ -1120,6 +1118,104 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-11-30 — Step 27.2: Live W-B web page — Codex
+- Did: Replaced the raw-report placeholder with the W-B page using the mockup's palette, symbols,
+  card structure and CSS (no mockup shell, fake data or SAID map). Added quiet/active collapse rules,
+  real Codex `said`, uncapped waiting/stale rows, shortest-column placement and hidden-prompt heights.
+  Added path-keyed expansion and prompt preferences with guarded storage, retained rows during connection
+  and scan errors, receive-time status aging, title waiting counts, empty state, and clipboard selection fallback.
+- Changed: `crates/cli/web/index.html`, `crates/cli/web/app.mjs`, `crates/cli/web/main.mjs`,
+  `crates/cli/web/app.css`, `crates/cli/web/icon.svg`, `crates/cli/web/tests/render.test.mjs`,
+  `crates/cli/tests/web.rs`, `.github/workflows/ci.yml`, `PROGRESS.md`.
+- Round 1: Fixed both Claude findings: stale-only headers use `◆ stale` / `t-stale`, mixed stale/busy
+  headers keep `working`, and the ineffective `@container` rule now uses `@media`.
+  Added a stale-only/mixed-busy regression test; before the fix Node reported 16 passed / 1 failed
+  (header incorrectly contained `<span class="tier t-dim">working</span>`), after the fix 17 passed.
+- Verify (round 1 rerun): `node --test 'crates/cli/web/tests/*.test.mjs'` → exit 0; actual TAP summary:
+  ```text
+  1..17
+  # tests 17
+  # suites 0
+  # pass 17
+  # fail 0
+  # cancelled 0
+  # skipped 0
+  # todo 0
+  # duration_ms 76.775291
+  ```
+  `TZ=UTC cargo test --workspace` → exit 101; all four failures occur on loopback listener creation:
+  ```text
+  called `Result::unwrap()` on an `Err` value: Os { code: 1, kind: PermissionDenied, message: "Operation not permitted" }
+  ```
+  Actual final output:
+  ```text
+  failures:
+
+  ---- web::tests::http_events_preserve_starting_snapshot_tick_error_and_recovery_order stdout ----
+
+  thread 'web::tests::http_events_preserve_starting_snapshot_tick_error_and_recovery_order' (30166411) panicked at crates/cli/src/web.rs:390:68:
+  called `Result::unwrap()` on an `Err` value: Os { code: 1, kind: PermissionDenied, message: "Operation not permitted" }
+
+  ---- web::tests::production_listener_binds_only_loopback stdout ----
+
+  thread 'web::tests::production_listener_binds_only_loopback' (30166412) panicked at crates/cli/src/web.rs:293:41:
+  called `Result::unwrap()` on an `Err` value: Os { code: 1, kind: PermissionDenied, message: "Operation not permitted" }
+
+  ---- web::tests::raw_sse_flushes_headers_events_and_idle_ping_on_deadline stdout ----
+
+  thread 'web::tests::raw_sse_flushes_headers_events_and_idle_ping_on_deadline' (30166413) panicked at crates/cli/src/web.rs:356:68:
+  called `Result::unwrap()` on an `Err` value: Os { code: 1, kind: PermissionDenied, message: "Operation not permitted" }
+
+  ---- web::tests::reconnect_after_failed_first_scan_gets_error_over_http stdout ----
+
+  thread 'web::tests::reconnect_after_failed_first_scan_gets_error_over_http' (30166414) panicked at crates/cli/src/web.rs:471:68:
+  called `Result::unwrap()` on an `Err` value: Os { code: 1, kind: PermissionDenied, message: "Operation not permitted" }
+
+
+  failures:
+      web::tests::http_events_preserve_starting_snapshot_tick_error_and_recovery_order
+      web::tests::production_listener_binds_only_loopback
+      web::tests::raw_sse_flushes_headers_events_and_idle_ping_on_deadline
+      web::tests::reconnect_after_failed_first_scan_gets_error_over_http
+
+  test result: FAILED. 57 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+  error: test failed, to rerun pass `-p multi-link --bin multi-link`
+  ```
+  Cargo stopped after this failed test binary; remaining workspace binaries did not run in this rerun.
+  The current sandbox denies listeners; no code change, test skip or sandbox bypass was attempted.
+  `cargo clippy --workspace --all-targets -- -D warnings` → exit 0; actual completion output:
+  ```text
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.72s
+  ```
+  `cargo fmt --check` → exit 0, no output.
+  `sh fixtures/expected/web/check.sh` → exit 1; actual output:
+  ```text
+  FAIL server exited early
+  multi-link: Operation not permitted (os error 1)
+  ```
+  `fixtures/expected/menubar/check.sh` → exit 0; actual output:
+  ```text
+  ok   multi-repo
+  ok   waiting-quiet
+  ok   open-actions
+  ok   phase9-early
+  ok   phase9-noon
+  ```
+  `git diff --check` → exit 0, no output.
+- Review: Claude, 2026-11-30, mode Codex loop (`codex-quota.py` → `CODEX: OK`, primary 20%). Round 1, 2 findings,
+  both fixed: a stale-only repo's header said "working" (now "◆ stale", with a node test); a dead `@container`
+  rule became `@media`. Visual check vs `board27-mockup-b.html` on the fixture: 1280 px light → 3 columns, 375 px dark
+  → 1 column, scrollWidth = clientWidth, no console errors; expand, Show less, Hide prompts, quiet-repo open and
+  localStorage keys work; reconnect banner shows when the server stops. Claude's own re-run outside the sandbox:
+  node 17/17 pass; `TZ=UTC cargo test --workspace` 773 passed, 0 failed, 1 ignored; clippy and fmt clean;
+  `sh fixtures/expected/web/check.sh` 17/17 ok; menubar key 5/5 ok.
+- Gotchas: CSP uses external modules/CSS, delegated addEventListener handlers and CSSOM setProperty,
+  with no inline handlers/styles in generated markup. app.mjs has no DOM/storage/clipboard/clock access.
+  The server's actual starting line is `{ "error": "starting" }`, rendered as starting….
+  Claude's PLAN.md quoted-glob amendment was present on resume and left untouched. Replaces the earlier
+  blocker entry; docs/boards/ and fixtures/expected/ were read only. No new dependencies.
 
 ### 2026-11-30 — Step 27.1: Review round 1 fixes — Codex
 - Did: Addressed only Claude's two findings: production `bind_loopback(0)` test, and timestamp-free
