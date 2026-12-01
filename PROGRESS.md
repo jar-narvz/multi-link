@@ -1,6 +1,11 @@
 # PROGRESS.md — multi-link
 
 ## Current state
+**Phase 27: Step 27.2b is done (2026-12-01): the page uses the terminal style and the app icon.**
+- `app.css` = `docs/boards/board27-mockup-t.html`'s stylesheet (TUI palette, monospace, square repo boxes);
+  `/icon.svg` = `apps/menubar/Resources/AppIcon.svg` byte for byte, guarded by `served_icon_matches_app_icon`.
+- A future style change edits the board first, then copies its `<style>` (minus the `.bar` / `.stage` rules).
+
 **Phase 27: Step 27.2 is done (2026-11-30): the live W-B page is served by `multi-link web`.**
 - Pure `app.mjs` (render, place, reduce, title, statusText) is tested by `node --test 'crates/cli/web/tests/*.test.mjs'`
   (17 tests, also in CI on Node 22); `main.mjs` owns DOM, EventSource, guarded localStorage and the clipboard fallback.
@@ -1118,6 +1123,146 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-01 — Step 27.2b: Terminal style and the app icon — Codex
+- Did: Copied the approved board stylesheet, omitting exactly its final five `.bar` / `.stage` rules,
+  and replaced the opening comment with one line naming the board and `crates/tui/src/theme.rs`.
+  Copied the app icon byte for byte. Added a served-icon regression test that reads the app SVG at runtime
+  relative to `CARGO_MANIFEST_DIR` and compares the HTTP response body bytes.
+- Changed: `crates/cli/web/app.css`, `crates/cli/web/icon.svg`, `crates/cli/tests/web.rs`, `PROGRESS.md`.
+- Verify: Before copying the icon, `TZ=UTC cargo test -p multi-link --test web served_icon_matches_app_icon`
+  → exit 101; actual failure excerpts (byte arrays omitted):
+  ```text
+  test served_icon_matches_app_icon ... FAILED
+  assertion `left == right` failed
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.35s
+  ```
+- Verify: `cmp crates/cli/web/icon.svg apps/menubar/Resources/AppIcon.svg` → exit 0, no output.
+  A direct extraction comparison also confirmed the CSS body matches the board minus its five final rules;
+  actual output: `CSS matches board minus five board-only rules, with provenance header`.
+- Verify: `node --test 'crates/cli/web/tests/*.test.mjs'` → exit 0; actual summary:
+  ```text
+  1..17
+  # tests 17
+  # suites 0
+  # pass 17
+  # fail 0
+  # cancelled 0
+  # skipped 0
+  # todo 0
+  # duration_ms 193.73575
+  ```
+- Verify: `TZ=UTC cargo test --workspace` → exit 0; actual per-suite summaries:
+  ```text
+  test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+  test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.52s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+  test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.85s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.11s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.31s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+  test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.13s
+  test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+  test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.71s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+  test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+  test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+  test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.87s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+  test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+  test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+  test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+  test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+  test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+  test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+  test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  ```
+  Totals summed from these summaries: 774 passed, 0 failed, 1 ignored.
+- Verify: `cargo clippy --workspace --all-targets -- -D warnings` → exit 0; final output:
+  ```text
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.84s
+  ```
+- Verify: `cargo fmt --check` → exit 0, no output.
+- Verify: `sh fixtures/expected/web/check.sh` → exit 0; actual output:
+  ```text
+  ok   GET / status
+  ok   GET / type
+  ok   GET /api/menubar status
+  ok   /api/menubar = multi-repo key
+  ok   GET /nope
+  ok   POST /
+  ok   Host evil.test
+  ok   Host suffix trick
+  ok   Host localhost
+  ok   Origin foreign
+  ok   Origin own
+  ok   header cache-control: no-store
+  ok   header x-content-type-options: nosniff
+  ok   header referrer-policy: no-referrer
+  ok   header content-security-policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'
+  ok   no CORS headers
+  ok   SSE snapshot = multi-repo key
+  ```
+- Verify: `grep -c 'box-shadow\|gradient\|transition' crates/cli/web/app.css` → output `0`, exit 1
+  (grep's expected no-match exit status). `git diff --check` → exit 0, no output.
+- Review: Claude, 2026-12-01, mode Codex loop (`codex-quota.py` → `CODEX: OK`, primary 0%). 0 findings, no fix
+  rounds. Diff touches only the step's files; `app.css` equals the board's style block minus the five board rules
+  (checked by diff, only the header comment differs). Claude's re-run: `cmp` exit 0; node 17/17; `TZ=UTC cargo test
+  --workspace` 774 passed, 0 failed, 1 ignored; clippy and fmt clean; web key 17 ok; shadow/gradient/transition grep 0.
+  Styled render on the rebuilt fixture server: 1280 px dark → 3 columns matching the board; 375 px light → 1 column,
+  scrollWidth = clientWidth = 375; `/icon.svg` served as `image/svg+xml` with the AppIcon bytes; no console messages
+  (no CSP violations). The tab strip itself cannot be screenshotted here; the owner sees the icon in 27.3.
+- Gotchas: Loopback binds succeeded here, so the integration checks ran rather than being deferred for a
+  sandbox limit. No staging or commits. Concurrent plan/design/board edits were left untouched.
 
 ### 2026-11-30 — Step 27.2: Live W-B web page — Codex
 - Did: Replaced the raw-report placeholder with the W-B page using the mockup's palette, symbols,
