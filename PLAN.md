@@ -3801,10 +3801,180 @@ checker in CI; no rewording of history docs.
   `A` is `docs/history/README.md`, and there is no `D`; `git grep -nE 'docs/phase[0-9]' -- '*.md' ':!fixtures'` → no output (stale root paths gone).
 - Status (2026-11-26): done (f12eaba, Codex review 2 rounds). All 22 moves are renames, but only 4 are `R100`: the other 18 are R094–R099 because the step itself rewrites links inside the moved files, so the "R100 → 22" Verify contradicted the step's own rule. The intent (renames, not delete + add) holds. Phase 26 closed.
 
+### Phase 27 — multi-link in a browser tab on this Mac (Release 1.21)
+Need (owner, 2026-11-30, backlog "web browser app"): "see what's working, waiting and done in every repo from a
+browser, on this Mac now and on my phone later." Owner's choices (2026-11-30): **read-only plus Copy id** (no endpoint
+that runs commands); eventually **phone on LAN**, the **repo timeline / step graph** and **browser notifications**.
+This phase is the MVP those build on: the menu-bar view, live, in a localhost tab. Current state: the same data is in
+the menu-bar popover (small, Mac only) and the TUI (needs a terminal); nothing reaches a browser or another device.
+Comparables (from their READMEs, not tried, 2026-11-30): codedash and CrewView (localhost dashboards that read
+`~/.claude` / `~/.codex`; flat session lists, no hand-off links), cocomon (Claude only; `--host 0.0.0.0` plus a QR code
+for the phone, no auth mentioned), Agent Console (warns that plain HTTP on a LAN IP is only for a trusted network and
+suggests a TLS proxy). What works: one command, a URL, no install. What's weak: binding to every interface with no
+token, and lists that don't show which Codex run belongs to which Claude session. multi-link adds the hand-off tree,
+PLAN.md steps and the waiting-first order, all already in the `menubar` contract.
+
+Decisions:
+- **W1 The server is `multi-link web`, in the Rust CLI.** Why Rust, not the Swift app: the phone phase needs a server
+  that runs without the menu-bar app, and the CLI already builds the report; Swift would duplicate the scanner or wrap
+  the CLI. Flags: `--port <n>` (default 4747; `0` picks a free port), `--root` / `--now` (fixture mode, as `menubar`),
+  `--open` (opens the URL with `/usr/bin/open`). It prints `multi-link web: http://127.0.0.1:<port>/` on stdout as its
+  first line, then logs one line per request error on stderr; Ctrl-C stops it.
+- **W2 Same contract, no new rules.** The page shows the `menubar` report `v: 1` exactly (docs/output-schema.md →
+  Menubar). The server runs the watcher pass in-process on one thread (one warm `Scanner`, 3 s, same change rule and
+  `tick` / `error` lines, never `--notify` and never claims markers), keeps the latest report, and fans lines out.
+  Why: labels, states and order stay decided once, in Rust, as for the app (Phase 19 M1); the browser holds no state
+  rules. Refactor: `menubar.rs`'s pass closure becomes a reusable `MenubarSource`, and `rows.rs`'s `watch_passes`
+  splits into a pure per-scan transition (`WatchState::step(scan result) → lines`, holding the comparison, forced
+  full report after an error, and tick) that the stdout watcher and the web source both call; the parent-pid loop,
+  marker claims and stdout writes stay in the stdout watcher only. `web` has no parent-pid rule (it runs until
+  Ctrl-C) and a client's broken pipe only drops that client, never the source. `menubar`'s answer keys and its
+  parent-exit and marker tests stay unchanged.
+  **State the source keeps:** the latest successful projection (full report, with its own fresh `now` and phrases,
+  updated on every successful scan even when no line is emitted) and the latest scan status (ok, or the error text).
+  A new client's snapshot is that projection as one full report, followed by the error line when the latest scan
+  failed; `/api/menubar` returns the projection (503 `{"v":1,"error":"starting"}` before any success, 503 with the
+  error line if no scan has ever succeeded).
+- **W3 Routes (all GET; anything else 405).** `/` → `index.html`; `/app.mjs`, `/main.mjs`, `/app.css`, `/icon.svg` → embedded files;
+  `/api/menubar` → the latest report as JSON (503 `{"v":1,"error":"starting"}` before the first scan);
+  `/api/events` → Server-Sent Events (`Content-Type: text/event-stream`): headers flushed at once, then the snapshot,
+  then each watcher line, each as compact JSON framed `data: <line>\n\n` and flushed, plus a `: ping\n\n` comment
+  after 15 s without an event. Before any scan the stream sends `data: {"v":1,"error":"starting"}`. Registering a
+  subscriber and capturing its snapshot happen under one lock, so no update is lost or arrives before an older
+  snapshot. Every other path 404. Responses carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; object-src
+  'none'; base-uri 'none'` (so no other site can frame the page and run it), and no CORS headers. Why SSE, not WebSocket or polling: one-way, auto-reconnects in every browser, plain
+  HTTP, and maps one-to-one onto the watcher's NDJSON lines.
+- **W4 Localhost only, guarded against other websites.** Bind `127.0.0.1` only (never `0.0.0.0`; LAN is Phase 28).
+  The guard runs before method and path handling: a request needs exactly one `Host` header equal to
+  `127.0.0.1:<bound port>` or `localhost:<bound port>` (the real port, also with `--port 0`; no suffix or prefix
+  matching), else 421 with no report data; a request carrying an `Origin` header that is not `http://127.0.0.1:<port>`
+  or `http://localhost:<port>` gets 403. So a malicious page using DNS rebinding cannot read prompt text, and the page
+  is read-only, so there is nothing to forge (no CSRF surface). Accepted limit, documented: another local user account on this Mac can read the page while it runs. Rule
+  change: AGENTS.md "No network calls" becomes "No outbound network calls; `multi-link web` only listens on loopback".
+- **W5 HTTP library: `tiny_http`.** Why: the workspace is synchronous (no tokio); tiny_http is small, sync, handles
+  parsing and chunked streaming, one thread per SSE client is fine for a handful of tabs. Rejected: axum/hyper (pulls
+  an async runtime for a one-user server), hand-written HTTP on `TcpListener` (parsing bugs are security bugs). Cap
+  of 16 concurrent SSE clients; the 17th gets 503. Each client has a bounded queue (32 lines); the source publishes
+  without blocking, and a client whose queue is full, or whose write fails or stalls past a 10 s write timeout, is
+  dropped and its slot released on every exit path. A stalled client never delays scanning or other requests.
+- **W6 The page: plain HTML, CSS and one ES module, embedded with `include_str!`.** No npm, no bundler, no framework,
+  no CDN (CSP blocks it anyway, and the tool works offline). Why: three small files are easier to review and explain
+  than a toolchain, and the binary stays one file. `app.js` exports a pure `render(report) → HTML string` (escaping
+  every value) and a pure `reduce(state, line) → state` (report / tick / error / recovery: an error keeps the last
+  rows and sets the status; recovery clears it), both tested with `node --test`, no packages. The module is
+  `app.mjs` so Node and browsers both read it as an ES module with no `package.json`; DOM and `EventSource` set-up
+  live in a separate `main.mjs` so importing `app.mjs` touches no browser API. Layout from board 27
+  (27.0): one block per repo, header `name · step <id> <title> (+N)`, rows with hand-off children (`└`, `exact` /
+  `likely`), the menu-bar app's state symbols and palette, light and dark (`prefers-color-scheme`). Tab title
+  `(<waiting>) multi-link` when waiting > 0; a status line `checked Ns ago` / `reconnecting…` / `error: …` that keeps
+  the last data. Copy id per row (`navigator.clipboard`, secure on localhost). The layout is responsive down to
+  360 px wide (Phase 28 still needs auth, transport and a clipboard fallback).
+- **W7 Release 1.21** through the Phase 22 pipeline unchanged; the cask already links the bundled CLI, so
+  `multi-link web` works from Homebrew with no packaging change.
+
+Non-goals: LAN and phone access, tokens, HTTPS (Phase 28); repo timeline and step graph (Phase 29); browser
+notifications (Phase 30); opening or acting on sessions; starting the server from the menu-bar app; launch at login;
+protecting the page from other local user accounts; Windows and Linux.
+
+Later phases (ordered, planned one at a time after this one closes; each gets its own critique):
+- **Phase 28 — Phone on LAN.** `multi-link web --lan` binds the Mac's LAN address too; a random token per launch,
+  shown as a URL and a terminal QR code, required on every request (then a `HttpOnly; SameSite=Strict` cookie);
+  `Host` must be the LAN IP or loopback. Open decision for the owner then: plain HTTP on a trusted home Wi-Fi
+  (anyone on the network who can sniff traffic sees prompt text) vs a self-signed HTTPS certificate (iPhone trust
+  steps) vs documenting Tailscale. Copy id needs a non-clipboard fallback over plain HTTP.
+- **Phase 29 — Repo timeline and step graph.** A repo page from `overview` (plan steps, rows) and a step page from
+  `graph` (parts in time order), as new read-only routes over existing contracts.
+- **Phase 30 — Browser notifications.** Codex-done notices in the Mac's localhost tab via the Notification API while
+  the tab is open, claiming the same `notified/` markers so a run is announced once whether the menu-bar app or the
+  tab sees it first. Phone push is out: iOS web push needs HTTPS, a home-screen install and an outbound push service,
+  which breaks "no outbound network calls".
+
+### Step 27.0 — Board 27, design pins, HTTP answer keys (Claude)
+- Board 27 (`docs/boards/board27-web.html`, also a claude.ai artifact) built from `fixtures/expected/menubar/
+  multi-repo.json`: 2–3 layouts at desktop and 375 px width, light and dark. **Owner picks one (stop and ask).**
+- Spike (scratch, never committed): tiny_http serves SSE to Safari and Chrome on `127.0.0.1` with reconnect after a
+  server restart; binding loopback raises no macOS firewall prompt; a rebinding-style request with `Host: evil.test`
+  gets 421.
+- Pins in `docs/design.md` → "Phase 27 decisions" (W1–W7, route table, headers, Host rule, SSE framing, client cap).
+  AGENTS.md rule text (W4). Keys: `fixtures/expected/web/check.sh` starts `TZ=UTC cargo run -- web --port 0 --root
+  fixtures/sessions-phase14 --now 2026-11-10T22:20:00Z` in the background, waits (≤ 30 s) for the flushed URL line,
+  polls `/api/menubar` until 200 (≤ 30 s, 503 allowed meanwhile), every `curl` with `--max-time 5`, then checks:
+  `/` 200 `text/html`; `/api/menubar` equals `fixtures/expected/menubar/multi-repo.json` after the same `jq -S`
+  normalization `menubar/check.sh` uses (byte equality stays in the Rust tests); `/nope` 404; `POST /` 405;
+  `Host: evil.test` 421; a foreign `Origin` 403; the W3 headers on a 200. A `trap` kills and waits for the server's pid
+  on every exit.
+- Files: `docs/boards/board27-web.html`, `docs/design.md`, `AGENTS.md`, `fixtures/expected/web/check.sh`, `PROGRESS.md`
+- Verify: `sh fixtures/expected/web/check.sh` → exit 2, "web subcommand missing" (keys ahead of code); `TZ=UTC cargo
+  test --workspace` → 763 passed, 1 ignored (unchanged); the owner's board choice recorded in PROGRESS.md.
+
+### Step 27.1 — `multi-link web`: server, routes, guard, SSE (Codex)
+- Depends on: 27.0. W1–W5.
+- Files: `Cargo.toml`, `Cargo.lock`, `crates/cli/Cargo.toml` (`tiny_http`), `crates/cli/src/web.rs` (new),
+  `crates/cli/src/menubar.rs` (extract `MenubarSource`), `crates/cli/src/rows.rs` (extract `WatchState::step`),
+  `crates/cli/src/main.rs` (subcommand),
+  `crates/cli/web/{index.html,app.mjs,main.mjs,app.css,icon.svg}` (placeholder page: the raw report in a `<pre>`),
+  `crates/cli/tests/web.rs`, `docs/output-schema.md` (Web), `docs/reference.md` (Run), `PROGRESS.md`
+- Verify, from the repo root: `TZ=UTC cargo test --workspace` (0 failed), `cargo clippy --workspace --all-targets --
+  -D warnings`, `cargo fmt --check`; `sh fixtures/expected/web/check.sh` → exit 0; `fixtures/expected/menubar/check.sh`
+  → exit 0 (contract unchanged); `crates/cli/tests/menubar.rs` and the menubar parent-exit and marker tests pass
+  unchanged. Tests on an ephemeral port with a real `TcpStream`: every W3 route and status; the Host guard before
+  method and path (missing, duplicate, conflicting, wrong host, wrong port, `127.0.0.1:<port>.evil.test`, foreign
+  Host on POST and on `/api/events`; `localhost:<port>` accepted); foreign `Origin` 403; W3 headers on every
+  response incl. `frame-ancestors 'none'`; SSE parsed into events: `starting` before the first scan, snapshot first,
+  then a change line after a fixture file changes, ping after an idle deadline (test clock); unchanged scans refresh
+  the snapshot's `now`; a failed scan gives a reconnecting client snapshot + error, and recovery a forced full
+  report; 16 stalled clients do not stop scanning or a plain GET, the 17th gets 503, dropping one frees a slot; the
+  server never creates `notified/`; the listener's local address is `127.0.0.1`.
+
+### Step 27.2 — The page to board 27 (Codex)
+- Depends on: 27.1. W6 and the owner's board 27 choice.
+- Files: `crates/cli/web/{index.html,app.mjs,main.mjs,app.css,icon.svg}`, `crates/cli/web/tests/render.test.mjs`,
+  `crates/cli/tests/web.rs` (embedded files served), `.github/workflows/ci.yml` (`actions/setup-node` pinned to Node
+  22, `node --version`, then `node --test crates/cli/web/tests/`), `PROGRESS.md`
+- Verify: `node --test crates/cli/web/tests/` → 0 failures: `render` of the five report keys `multi-repo.json`,
+  `open-actions.json`, `phase9-early.json`, `phase9-noon.json`, `waiting-quiet.json` (not `watch-script.json`, a
+  script): repo order, step header with `+N`, children with `exact` / `likely`, title text with the waiting count,
+  empty report message, HTML escaping of a `<script>` label; `reduce` over report → tick → error → recovery keeps the
+  rows and moves the status and title correctly; the 27.1 Rust commands;
+  Claude's styled render: `multi-link web --root fixtures/sessions-phase14 --now …` in the built-in browser at desktop
+  and 375 px, light and dark, screenshots compared with the picked board 27 option, no console errors, no
+  horizontal scroll at 375 px.
+
+### Step 27.3 — Real check, docs, Release 1.21, owner check (Claude)
+- Depends on: 27.2. `multi-link web --open` against real `~`: rows match the menu-bar popover at the same moment;
+  a waiting count appears in the tab title and clears; killing and restarting the server shows `reconnecting…`, then
+  live data; Copy id copies; `curl -H 'Host: evil.test'` → 421. README "Using it" gains a short browser section;
+  Limitations gain the local-accounts note. `apps/menubar/Info.plist` and `Cargo.toml` to `1.21` / `1.21.0`;
+  `docs/history/phase27-check.md` with Claude's checks and the owner checklist (push, CI green, tag `v1.21`, publish,
+  `brew upgrade --cask multi-link`, `multi-link web --open` shows real repos). **Owner: release and use it (stop and ask).**
+- Files: `README.md`, `docs/install.md`, `docs/reference.md`, `docs/history/phase27-check.md`, `docs/history/README.md`,
+  `apps/menubar/Info.plist`,
+  `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`
+- Verify (whole phase): `TZ=UTC cargo test --workspace` (0 failed), `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo fmt --check`; `sh fixtures/expected/web/check.sh` → exit 0 (27.0's "missing" exit 2 no longer
+  holds); `fixtures/expected/menubar/check.sh` → exit 0; `node --test crates/cli/web/tests/` → 0 failures;
+  `(cd apps/menubar && swift test)` → 48 pass (unchanged); `python3 -I tools/check-links.py` → exit 0;
+  `apps/menubar/release.sh` → DMG 1.21; the owner's answer recorded.
+
 ### Backlog (ordered, uncommitted)
-`hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · notarized download (if the owner enrolls) · web browser app (owner, 2026-11-12: after the menu-bar app; reads the same `menubar` contract).
+`hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost), with phone on LAN, timeline / step graph and browser notifications as Phases 28–30 · notarized download (if the owner enrolls).
 
 ## Review log
+
+### 2026-11-30 — Phase 27 plan critique (Codex, read-only)
+| # | Point | Decision |
+|---|---|---|
+| 1 | `default-src 'self'` does not stop another site framing the page and holding SSE slots | Accepted. CSP adds `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'none'`; foreign `Origin` → 403; tests for both |
+| 2 | Host guard ambiguous (port 0, duplicates, suffix tricks, precedence); "no flag exists" proves nothing about binding | Accepted. Exactly one Host equal to the real bound port, checked before method and path; tests for each trick; assert the listener's local address is `127.0.0.1` |
+| 3 | A 16-client cap does not bound memory or stop a stalled client blocking fan-out | Accepted. Bounded 32-line queue per client, non-blocking publish, 10 s write timeout, drop and release the slot on every exit path; stalled-client tests |
+| 4 | The comparison, error recovery, ticks and parent check live in `rows.rs`, outside the Files list | Accepted. `rows.rs` added; a pure `WatchState::step` is shared; parent-pid, markers and stdout stay in the stdout watcher; web has no parent rule; one client's broken pipe never stops the source |
+| 5 | Caching only emitted reports leaves new clients with stale `now`/phrases and can hide a current error | Accepted. The source keeps the latest successful projection (refreshed every scan) and the latest status; snapshot = projection + error line when failing |
+| 6 | SSE framing and snapshot ordering unspecified | Accepted. `text/event-stream`, compact `data: …\n\n`, flushed; `starting` event; register + snapshot under one lock; tests parse events |
+| 7 | Shell key can race startup or hang; byte equality vs `jq` normalization | Accepted. Bounded waits, `--max-time`, `trap` kill + wait, pinned `TZ`/`--now`; the shell key normalizes like `menubar/check.sh`, byte equality stays in Rust tests |
+| 8 | `watch-script.json` is not a report; render tests cannot prove error retention | Accepted. Five report keys named; a pure `reduce` tested over report → tick → error → recovery; DOM set-up in `main.mjs` |
+| 9 | Node not set up in CI; ES-module detection implicit | Partly. CI uses `actions/setup-node` (Node 22) and prints the version. Rejected the `package.json`: naming the module `.mjs` makes it ESM in Node and the browser with no extra file |
+| 10 | "Phase 28 is only a binding change" overpromises; final Verify says "all commands above"; history README missing | Accepted. Reworded to "responsive to 360 px"; whole-phase Verify listed explicitly; `docs/history/README.md` added to 27.3 Files |
 
 ### 2026-11-26 — Step 26.3 Verify amendment: renames are not all `R100` (Claude)
 | # | Finding | Decision |
