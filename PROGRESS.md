@@ -1,6 +1,20 @@
 # PROGRESS.md — multi-link
 
 ## Current state
+**Phase 27: Step 27.0 is done (2026-11-30). The owner picked layout W-B. Next: Step 27.1 (Codex).**
+Board, mockups, spike, pins (`docs/design.md` → "Phase 27 decisions"), AGENTS.md rule, `fixtures/expected/web/check.sh`.
+What 27.1 and 27.2 need to know:
+- Layout W-B with the owner's defaults (design W6 W-B cards, row text, placement, state); target picture
+  `docs/boards/board27-mockup-b.html`. 27.1 only ships a placeholder page; 27.2 builds W-B.
+- SSE must be written by hand on `Request::into_writer()` with a flush per event: a tiny_http streamed `Response`
+  buffers and sent nothing in 3.5 s (design → "Facts on this Mac").
+- No per-connection write timeout exists in tiny_http (listener `SO_SNDTIMEO` did not help), so W5 drops a full or
+  failed subscriber at once and lets its thread linger; there is no 10 s timeout to implement or test.
+- `fixtures/expected/web/check.sh` is POSIX `sh` (macOS `sh` rejects `<(…)`), builds the debug binary itself and
+  accepts `ML_WEB_BIN` only for testing the script; it passed 17/17 against a contract stub and failed on a broken
+  Host guard, a missing CSP and a wrong report.
+- Workspace baseline: 763 passed, 1 ignored.
+
 **Phase 26 is done (2026-11-26): MIT license, `multi-link --version`, and `docs/` shows only the 4 user docs.**
 Pushed as b26001e; CI run 45893217047 passed; `gh repo view --json licenseInfo -q .licenseInfo.key` → `mit`.
 Next: the backlog in PLAN.md (notarized download if the owner enrolls, web browser app, tmux / Herdr panes); nothing
@@ -1108,6 +1122,46 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-11-30 — Step 27.0: Board 27, design pins, HTTP answer keys — Claude
+- Did: Board 27 with three layouts (W-A one list like the popover, W-B a card per repo, W-C a needs-you strip then
+  repos), each at desktop and 375 px, light / dark / system, from `fixtures/expected/menubar/multi-repo.json`;
+  published as claude.ai artifact BHhCZ9H9oWwbKjpHCw2qNw. Spike in the session scratchpad (never committed):
+  tiny_http 0.12.0 SSE, Host guard, loopback bind, Chromium reconnect, `SO_SNDTIMEO`. Pinned W1–W7 and the facts in
+  `docs/design.md` → "Phase 27 decisions"; AGENTS.md and design "Local and read-only" now say "no outbound network
+  calls" with `multi-link web` as the one loopback listener. Wrote the HTTP key and tested it against a Python stub
+  of the contract (scratch).
+- Changed: `docs/boards/board27-web.html`, `docs/boards/board27-mockup-{a,b,c}.html` (owner asked for a full mockup
+  per option; artifacts HyDSBjqMBH8wHfXwKCRmP7, EqJKmZaLQZYMkHv3XHkiyu, S5rzV3F9Ju5mGhGyhQeVHU; each checked in the
+  built-in browser: no horizontal overflow at 1280 px, phone frame centred, states switch), `docs/design.md`, `AGENTS.md`,
+  `fixtures/expected/web/check.sh`,
+  `PLAN.md` (W5 and key amendments, Review log), `PROGRESS.md`
+- Verify: `sh fixtures/expected/web/check.sh` → `web subcommand missing`, exit 2.
+  `TZ=UTC cargo test --workspace` → passed 763, failed 0, ignored 1 (summed `test result` lines; unchanged).
+  `shellcheck -s sh fixtures/expected/web/check.sh` → clean. Stub runs (`ML_WEB_BIN=<scratch>/stub-web`): correct
+  stub → exit 0, 17 ok; Host guard off → exit 1 (`Host evil.test: want 421, got 200`, suffix trick likewise);
+  CSP missing → exit 1; `/api/menubar` returning `{}` → exit 1; no stub process left running after any run.
+  Spike: streamed `Response` → no bytes in 3.5 s; `into_writer` + flush → `data: {"v":1,"tick":0..3}` in 3.5 s, then
+  `client gone after 5`; `Host: evil.test` and `Host: 127.0.0.1:<port>.evil.test` → 421, `localhost:<port>` → 200;
+  LAN address → curl exit 7; `lsof` → `TCP 127.0.0.1:<port> (LISTEN)`; firewall disabled on this Mac; Chromium
+  page: ticks 0–6, `error/reconnect` ×2, ticks 0–5 after restart; `SO_SNDTIMEO` 2 s on the listener → stalled
+  writer still blocked at 6 s (with and without the option).
+  Owner's board pick: **W-B** (2026-11-30, "Yes, pick W-B"), after two rounds of refinement below. W-B mockup refined at the owner's request (collapse to active
+  sessions with `+N recent`, Hide prompts, Codex `said`, shortest-column placement); checked over a localhost server
+  in the built-in browser: prompts 18 → 0 → 18 with the switch, repo-m 7 → 9 rows on expand and still 9 after a state
+  change, columns `[repo-n,repo-r,repo-s] [repo-m] [repo-q,repo-p]` at 1280 px and one column of 6 on the phone view,
+  no horizontal overflow. Second refinement (owner): quiet repos header-only, working capped at 2 with "+N more
+  working", waiting never capped; checked the same way: default rows per card `repo-n 2, repo-r 0, repo-s 0, repo-m 4
+  (● +1 more working · 2 recent), repo-q 1, repo-p 4`; opening repo-r → 3, repo-m → 9 (`Show less`); no mojibake.
+  The Japanese prompt in `sessions-phase14` (Step 2.6, a display-width test string) is deliberate fixture data.
+- Review: Claude's own step (design and keys, no product code); the plan amendments are in PLAN.md's Review log.
+- Gotchas: macOS `/bin/sh` is bash in POSIX mode and rejects process substitution, so the key avoids it.
+  Board pages had no `<meta charset>`, so served without a charset header they showed mojibake (`Â·`); and the
+  board's top-level `const top` collided with the browser's `window.top`, so its script never ran in a real browser
+  (frames empty; hidden at first because Claude ran the script by hand in the file preview). Both fixed. For 27.2:
+  `index.html` declares `<meta charset="utf-8">` as well as the header, and page code lives in ES modules (module
+  scope, no global names). Safari and
+  the firewall-on case were not observable here; both go to 27.3's owner check.
 
 ### 2026-11-26 — Step 26.3: Move build-history docs to docs/history/ — Claude
 - Did: wrote `tools/tests/check-links.sh` first (RED: `FAIL: tools/check-links.py is missing`, exit 1), then

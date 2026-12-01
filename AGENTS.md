@@ -23,7 +23,7 @@ by PLAN.md step. Design: `docs/design.md`.
 
 ## Environment
 - Rust: `export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"` before `cargo`.
-- You run with network on only so cargo can fetch crates. Project code makes no network calls.
+- You run with network on only so cargo can fetch crates. Project code makes no outbound network calls.
 - If something blocks you (missing tool, unclear step), stop and say exactly what; don't work around
   the step's file list.
 
@@ -36,7 +36,8 @@ by PLAN.md step. Design: `docs/design.md`.
   file (plus its private backup and temporary file). No other agent data may be changed.
 - **No real transcripts in git.** Real session files go in `fixtures/raw/` (git-ignored).
   Only scrubbed copies go in `fixtures/`. See `fixtures/README.md`.
-- **No network calls** in project code.
+- **No outbound network calls** in project code. The one listener is `multi-link web`, bound to loopback only
+  (`127.0.0.1`, Phase 27); never bind another address without a PLAN.md step that says so.
 - **Fail soft on unknown records.** Skip and count them; never crash on a new transcript format.
 - **No invented numbers.** Any metric in README or docs must come from a real output file.
 - No secrets, tokens or personal paths in committed files.

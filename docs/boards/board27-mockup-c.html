@@ -1,0 +1,287 @@
+<meta charset="utf-8">
+<title>Board 27 mockup · W-C</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: a review board. Each option shows a desktop frame (scrolls sideways when narrow) and a 375 px phone
+   frame. Frames use container queries, so the phone frame shows the real narrow layout at any board width.
+   Colours are the menu-bar app's BoardPalette (apps/menubar/Sources/MenubarCore/Presentation.swift). */
+:root {
+  --fg: #1d1c1a; --bg: #fbfaf8; --line: #e2ded8; --dim: #7a756d; --sel: #ece8e2;
+  --claude: #c2714a; --codex: #3f7fd0; --ok: #3f8f55; --warn: #b07a12; --stale: #a3463a;
+  --board: #f1eee9; --frame: #fbfaf8;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --fg: #ece8e1; --bg: #201f1d; --line: #34312d; --dim: #958f85; --sel: #2c2a27;
+  --claude: #df9b79; --codex: #8cb9f1; --ok: #7fbf8e; --warn: #d6a243; --stale: #e08a7c;
+  --board: #171614; --frame: #201f1d; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --fg: #ece8e1; --bg: #201f1d; --line: #34312d; --dim: #958f85; --sel: #2c2a27;
+  --claude: #df9b79; --codex: #8cb9f1; --ok: #7fbf8e; --warn: #d6a243; --stale: #e08a7c;
+  --board: #171614; --frame: #201f1d; color-scheme: dark }
+
+body { background: var(--board); color: var(--fg); font-family: var(--sans); font-size: 14px; }
+.wrap { padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)); max-width: 1440px; margin: 0 auto;
+  display: flex; flex-direction: column; gap: 40px; }
+header.board { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: end; justify-content: space-between; }
+header.board h1 { font-size: 22px; margin: 0 0 6px; font-weight: 650; text-wrap: balance; }
+header.board p { margin: 0; color: var(--dim); max-width: 68ch; line-height: 1.5; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { font: inherit; font-size: 13px; padding: 6px 12px; border: 0; background: transparent; color: var(--fg); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--sel); font-weight: 600; }
+.seg button:focus-visible, .copy:focus-visible { outline: 2px solid var(--codex); outline-offset: 2px; }
+
+section.option { display: flex; flex-direction: column; gap: 14px; }
+.option h2 { margin: 0; font-size: 17px; font-weight: 650; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.option h2 .key { font-family: var(--mono); font-size: 13px; color: var(--dim); font-weight: 500; }
+.option .why { margin: 0; color: var(--dim); line-height: 1.5; max-width: 80ch; }
+.frames { display: grid; grid-template-columns: minmax(0, 1fr) 375px; gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .frames { grid-template-columns: minmax(0, 1fr); } }
+.cap { font-size: 12px; color: var(--dim); margin: 0 0 6px; letter-spacing: .02em; }
+.scroll { overflow-x: auto; border-radius: 10px; }
+.frame { background: var(--frame); border: 1px solid var(--line); border-radius: 10px; container-type: inline-size; overflow: hidden; }
+.desk { min-width: 900px; }
+.phone { width: 375px; max-width: 100%; }
+
+/* ---- the page itself (shared parts) ---- */
+.chrome { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--dim); }
+.chrome .tab { background: var(--sel); color: var(--fg); border-radius: 6px; padding: 3px 10px; font-weight: 550; }
+.chrome .url { font-family: var(--mono); margin-left: auto; }
+@container (max-width: 480px) { .chrome .url { display: none; } }
+.page { padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 16px; }
+@container (max-width: 480px) { .page { padding: 14px 14px 18px; gap: 14px; } }
+.top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.brand { font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
+.pill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; border: 1px solid currentColor; }
+.pill.warn { color: var(--warn); }
+.pill.run { color: var(--claude); }
+.status { margin-left: auto; font-size: 12px; color: var(--dim); display: inline-flex; gap: 6px; align-items: center; }
+.status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.sym { width: 14px; flex: none; text-align: center; }
+.t-claude { color: var(--claude); } .t-codex { color: var(--codex); } .t-ok { color: var(--ok); }
+.t-warn { color: var(--warn); } .t-stale { color: var(--stale); } .t-dim { color: var(--dim); }
+.mono { font-family: var(--mono); }
+.copy { font: inherit; font-size: 11px; color: var(--dim); background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 1px 7px; cursor: pointer; white-space: nowrap; }
+.copy:hover { color: var(--fg); background: var(--sel); }
+.hand { font-size: 12px; color: var(--warn); padding-left: 24px; }
+
+/* ---- Option A: the popover, widened ---- */
+.a-list { display: flex; flex-direction: column; max-width: 860px; }
+.a-repo { border-top: 1px solid var(--line); padding: 10px 0 6px; }
+.a-repo:first-child { border-top: 0; padding-top: 0; }
+.a-head { font-size: 12px; color: var(--dim); padding: 0 0 4px; display: flex; gap: 6px; flex-wrap: wrap; }
+.a-head b { color: var(--fg); font-weight: 650; }
+.a-row { display: flex; gap: 8px; align-items: baseline; padding: 4px 6px; border-radius: 6px; }
+.a-row:hover { background: var(--sel); }
+.a-row .lab { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a-row.child .lab { color: var(--dim); }
+.a-row .ph { color: var(--dim); font-size: 12px; white-space: nowrap; }
+.a-row .copy { visibility: hidden; }
+.a-row:hover .copy, .a-row:focus-within .copy { visibility: visible; }
+@container (max-width: 480px) {
+  .a-row { flex-wrap: wrap; row-gap: 0; }
+  .a-row .lab { flex: 1 1 0; }
+  .a-row .copy { order: 2; }
+  .a-row .ph { order: 3; flex-basis: 100%; padding-left: 22px; }
+  .a-row .copy { visibility: visible; }
+}
+
+/* ---- Option B: repo cards ---- */
+.b-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; align-items: start; }
+.b-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 12px 8px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.b-card.waiting { border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+.b-card h3 { margin: 0; font-size: 14px; font-weight: 650; display: flex; gap: 8px; align-items: baseline; }
+.b-card h3 .stp { font-weight: 500; font-size: 12px; color: var(--dim); }
+.b-card h3 .tier { margin-left: auto; font-size: 11px; font-weight: 600; }
+.b-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 2px 8px; padding: 6px 4px; border-top: 1px solid var(--line); }
+.b-row.child { padding-left: 18px; border-top: 0; padding-top: 0; }
+.b-row .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-row .ph { grid-column: 2; color: var(--dim); font-size: 12px; }
+.b-row .ask { grid-column: 2 / 4; font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-row .copy { grid-column: 3; grid-row: 1; }
+@container (max-width: 480px) { .b-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- Option C: needs-you strip, then repos ---- */
+.c-cols { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 22px; align-items: start; }
+@container (max-width: 640px) { .c-cols { grid-template-columns: minmax(0, 1fr); } }
+.c-needs { background: var(--sel); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.c-needs h3, .c-repos h3.lbl { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--dim); font-weight: 650; }
+.c-item { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 2px 8px; }
+.c-item .where { font-size: 12px; color: var(--dim); grid-column: 2; }
+.c-item .ph { font-size: 12px; grid-column: 2; }
+.c-repos { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.c-repo h4 { margin: 0 0 4px; font-size: 13px; font-weight: 650; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.c-repo h4 .stp { font-weight: 500; font-size: 12px; color: var(--dim); }
+.c-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.c-tbl td { padding: 5px 6px; border-top: 1px solid var(--line); vertical-align: baseline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-tbl tr.child td { border-top: 0; padding-top: 0; }
+.c-tbl td.s { width: 22px; padding-right: 0; text-align: center; }
+.c-tbl td.ph { width: 34%; color: var(--dim); font-size: 12px; }
+.c-tbl td.cp { width: 74px; text-align: right; }
+.c-tbl tr.child td.lab { padding-left: 20px; color: var(--dim); }
+@container (max-width: 480px) {
+  .c-tbl, .c-tbl tbody, .c-tbl tr, .c-tbl td { display: block; width: auto; }
+  .c-tbl tr { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 6px; border-top: 1px solid var(--line); padding: 5px 0; }
+  .c-tbl tr.child { border-top: 0; padding-top: 0; }
+  .c-tbl td { border: 0; padding: 0 4px; }
+  .c-tbl td.ph { grid-column: 2; grid-row: 2; width: auto; }
+  .c-tbl td.cp { grid-column: 3; grid-row: 1; width: auto; }
+}
+
+.footer { font-size: 12px; color: var(--dim); display: flex; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.notes div { background: var(--frame); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; line-height: 1.5; }
+.notes b { display: block; margin-bottom: 2px; }
+@media (prefers-reduced-motion: no-preference) { .status .dot { animation: pulse 2.4s ease-in-out infinite; } }
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* ---- mockup shell (not part of the product) ---- */
+.mk { padding-block: 20px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.mk-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; }
+.mk-head h1 { margin: 0 0 4px; font-size: 20px; font-weight: 650; text-wrap: balance; }
+.mk-head p { margin: 0; color: var(--dim); max-width: 70ch; line-height: 1.5; }
+.mk-ctl { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.mk-ctl .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--dim); font-weight: 650; }
+.mk-nav { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.mk-nav a { color: var(--codex); }
+.stage { display: flex; justify-content: center; }
+.win { width: 100%; background: var(--frame); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0,0,0,.08); container-type: inline-size; }
+.stage.is-phone .win { width: 375px; max-width: 100%; border-radius: 28px; border-width: 8px; border-color: var(--line); }
+.bar { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--sel); font-size: 12px; color: var(--dim); }
+.lights { display: flex; gap: 6px; } .lights i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); display: block; }
+.stage.is-phone .lights { display: none; }
+.tabt { background: var(--frame); color: var(--fg); border-radius: 7px; padding: 4px 12px; font-weight: 550; display: inline-flex; gap: 6px; align-items: center; }
+.tabt img { width: 14px; height: 14px; }
+.urlb { flex: 1; min-width: 0; background: var(--frame); border-radius: 7px; padding: 4px 10px; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage.is-phone .tabt { display: none; }
+.status.recon .dot { background: var(--warn); animation: none; }
+.status.err { color: var(--stale); } .status.err .dot { background: var(--stale); animation: none; }
+.banner { font-size: 12px; border: 1px solid var(--stale); color: var(--stale); border-radius: 8px; padding: 6px 10px; }
+.banner.recon { border-color: var(--warn); color: var(--warn); }
+.empty { color: var(--dim); padding: 28px 0; text-align: center; line-height: 1.6; }
+.empty b { color: var(--fg); display: block; font-size: 15px; }
+.mk-note { font-size: 12px; color: var(--dim); line-height: 1.5; }
+.frame-row { display: none; }
+
+
+</style>
+
+<div class="mk">
+  <div class="mk-head">
+    <div>
+      <h1>W-C · Needs you first</h1>
+      <p>A strip of every waiting or stale session across repos, then a compact table per repo. On a phone the strip sits on top. Mockup for Phase 27 (<span class="mono">multi-link web</span>), fixture data from
+        <span class="mono">fixtures/expected/menubar/multi-repo.json</span>. Use the controls to try the states the real page will have.</p>
+    </div>
+    <div class="mk-nav"><a href="https://claude.ai/artifact/HyDSBjqMBH8wHfXwKCRmP7">W-A</a> · <a href="https://claude.ai/artifact/EqJKmZaLQZYMkHv3XHkiyu">W-B</a> · <span>W-C (this page)</span> · <a href="https://claude.ai/artifact/BHhCZ9H9oWwbKjpHCw2qNw">Board 27</a></div>
+  </div>
+  <div class="mk-ctl">
+    <span class="lbl">View</span>
+    <div class="seg" role="group" aria-label="View"><button type="button" id="v-desk" data-v="desk" aria-pressed="true">Desktop</button><button type="button" id="v-phone" data-v="phone" aria-pressed="false">Phone</button></div>
+    <span class="lbl">Theme</span>
+    <div class="seg" role="group" aria-label="Theme"><button type="button" id="t-sys" data-t="" aria-pressed="true">System</button><button type="button" id="t-light" data-t="light" aria-pressed="false">Light</button><button type="button" id="t-dark" data-t="dark" aria-pressed="false">Dark</button></div>
+
+    <span class="lbl">State</span>
+    <div class="seg" role="group" aria-label="State"><button type="button" id="s-live" data-s="live" aria-pressed="true">Live</button><button type="button" id="s-recon" data-s="recon" aria-pressed="false">Reconnecting</button><button type="button" id="s-err" data-s="err" aria-pressed="false">Scan error</button><button type="button" id="s-empty" data-s="empty" aria-pressed="false">Nothing running</button></div>
+  </div>
+  <div class="stage" id="stage"><div class="win" id="win"></div></div>
+  <p class="mk-note">The window frame and controls are mockup only. Rows, symbols, colours and wording come from the real report.
+    Reconnecting and Scan error keep the last rows on screen, as W6 pins. Copy id copies the session id.</p>
+</div>
+
+<script>
+let R = {"waiting":1,"running":true,"repos":[
+ {"name":"repo-n","tier":"waiting","step":{"id":"4.1","title":null,"more":0},"rows":[
+  {"id":"14130000-0000-4000-8000-000000001413","harness":"claude","label":"step 4.1","state":"waiting","phrase":"waiting on you · since 10:12pm","asked":"Finish step 4.1 and hand the tests to codex","children":[
+   {"id":"14230000-0000-4000-8000-000000001423","harness":"codex","state":"unknown","phrase":"done 9:49pm","asked":"Read AGENTS.md, then do Step 4.1 in PLAN.md. Write the parser tests.","match":"exact"}],"handoffs":[]}]},
+ {"name":"repo-m","tier":"busy","step":{"id":"2.4","title":null,"more":2},"rows":[
+  {"id":"14120000-0000-4000-8000-000000001412","harness":"claude","label":"step 2.4","state":"busy","phrase":"working now · for 28 min","asked":"add the feed rows, then hand step 2.4 to codex","children":[
+   {"id":"14220000-0000-4000-8000-000000001422","harness":"codex","state":"busy","phrase":"working now · for 12 min","asked":"Read AGENTS.md, then do Step 2.4 in PLAN.md.","match":"likely"}],"handoffs":[]},
+  {"id":"14110000-0000-4000-8000-000000001411","harness":"claude","label":"step 2.3","state":"busy","phrase":"working now · for 35 min","asked":"pick up step 2.3 where the last session stopped","children":[
+   {"id":"14210000-0000-4000-8000-000000001421","harness":"codex","state":"busy","phrase":"working now · for 9 min","asked":"Read AGENTS.md, then do Step 2.3 in PLAN.md.","match":"exact"}],"handoffs":[]},
+  {"id":"14160000-0000-4000-8000-000000001416","harness":"claude","label":"step 2.5","state":"busy","phrase":"working now · for 20 min","asked":"split step 2.5 and 2.6 between two codex runs","children":[
+   {"id":"14280000-0000-4000-8000-000000001428","harness":"codex","state":"busy","phrase":"working now · for 49 min","asked":"Step 2.6: 表示幅で切る — cut every card line by display width, never by bytes","match":"exact"},
+   {"id":"14290000-0000-4000-8000-000000001429","harness":"codex","state":"busy","phrase":"working now · for 47 min","asked":"Read AGENTS.md, then do Step 2.5 in PLAN.md.","match":"exact"}],"handoffs":[]},
+  {"id":"14170000-0000-4000-8000-000000001417","harness":"claude","label":"step 2.3","state":"unknown","phrase":"state unknown","asked":"start step 2.3 with codex","children":[],"handoffs":[]},
+  {"id":"14180000-0000-4000-8000-000000001418","harness":"claude","label":"step 2.5","state":"idle","phrase":"idle · last active 47 min ago","asked":"nudge the step 2.5 run","children":[],"handoffs":[]}]},
+ {"name":"repo-q","tier":"busy","step":{"id":"3.2","title":null,"more":0},"rows":[
+  {"id":"14270000-0000-4000-8000-000000001427","harness":"codex","label":"step 3.2","state":"busy","phrase":"working now · for 54 min","asked":"Read AGENTS.md, then do Step 3.2 in PLAN.md.","children":[],"handoffs":[]}]},
+ {"name":"repo-p","tier":"busy","step":{"id":"3.2","title":null,"more":0},"rows":[
+  {"id":"14150000-0000-4000-8000-000000001415","harness":"claude","label":"step 3.2","state":"busy","phrase":"working now · for 22 min","asked":"run the three road checks in parallel with codex","children":[
+   {"id":"14260000-0000-4000-8000-000000001426","harness":"codex","state":"busy","phrase":"working now · for 59 min","asked":"Read AGENTS.md, then do Step 3.1 in PLAN.md.","match":"exact"},
+   {"id":"14250000-0000-4000-8000-000000001425","harness":"codex","state":"busy","phrase":"working now · for 120 min","asked":"Read AGENTS.md, then do Step 3.0 in PLAN.md.","match":"exact"}],"handoffs":[]},
+  {"id":"14240000-0000-4000-8000-000000001424","harness":"codex","label":"“run the roads checks by hand”","state":"stale","phrase":"stale since 9:50pm","asked":"run the roads checks by hand","children":[],"handoffs":[]}]},
+ {"name":"repo-r","tier":"other","step":null,"rows":[
+  {"id":"142e0000-0000-4000-8000-00000000142e","harness":"codex","label":"“check the bridge script”","state":"unknown","phrase":"done 10:02pm","asked":"check the bridge script","children":[],"handoffs":[]},
+  {"id":"142d0000-0000-4000-8000-00000000142d","harness":"codex","label":"“try the bridge check again”","state":"unknown","phrase":"done 10:01pm","asked":"try the bridge check again","children":[],"handoffs":[]},
+  {"id":"141a0000-0000-4000-8000-00000000141a","harness":"claude","label":"step 5.1","state":"unknown","phrase":"state unknown","asked":"try step 5.1 on codex","children":[],"handoffs":[{"step":null,"outcome":"2 possible runs","candidates":["142d…","142e…"]}]}]},
+ {"name":"repo-s","tier":"other","step":null,"rows":[
+  {"id":"142a0000-0000-4000-8000-00000000142a","harness":"codex","label":"“summarise the survey notes”","state":"unknown","phrase":"done 9:10pm","asked":"summarise the survey notes","children":[],"handoffs":[]}]}]};
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const sym = s => ({busy:"●",waiting:"◆",stale:"◆",idle:"○",finished:"✓"}[s] || "·");
+const tint = (s, h) => s === "busy" ? (h === "claude" ? "claude" : "codex") : ({waiting:"warn",stale:"stale",finished:"ok"}[s] || "dim");
+const S = (s, h) => `<span class="sym t-${tint(s, h)}" aria-hidden="true">${sym(s)}</span>`;
+const step = st => st ? `step ${esc(st.id)}${st.title ? " " + esc(st.title) : ""}${st.more ? ` +${st.more}` : ""}` : "";
+const copy = id => `<button type="button" class="copy" title="${esc(id)}">Copy id</button>`;
+const childLab = c => `└ ${esc(c.harness)} · ${c.match === "heuristic" ? "likely" : esc(c.match)}`;
+const hand = r => r.handoffs.map(h => `<div class="hand">⚠ hand-off: ${esc(h.outcome)}</div>`).join("");
+
+function C() {
+  const needs = [];
+  R.repos.forEach(rp => rp.rows.forEach(r => {
+    if (r.state === "waiting" || r.state === "stale") needs.push([rp, r]);
+    r.children.forEach(c => { if (c.state === "waiting" || c.state === "stale") needs.push([rp, c]); });
+  }));
+  const strip = `<aside class="c-needs"><h3>Needs you</h3>${needs.map(([rp, r]) => `<div class="c-item">${S(r.state, r.harness)}<span>${esc(r.harness)} · ${esc(r.label || r.id.slice(0, 8))}</span>
+    <span class="where">${esc(rp.name)}</span><span class="ph t-${tint(r.state, r.harness)}">${esc(r.phrase)}</span></div>`).join("")}</aside>`;
+  const repos = `<div class="c-repos"><h3 class="lbl">Repos</h3>${R.repos.map(rp => `<div class="c-repo"><h4>${esc(rp.name)}<span class="stp">${step(rp.step)}</span></h4>
+    <table class="c-tbl"><tbody>${rp.rows.map(r => `<tr><td class="s">${S(r.state, r.harness)}</td><td class="lab">${esc(r.harness)} · ${esc(r.label)}</td><td class="ph">${esc(r.phrase)}</td><td class="cp">${copy(r.id)}</td></tr>
+      ${r.children.map(c => `<tr class="child"><td class="s">${S(c.state, c.harness)}</td><td class="lab">${childLab(c)}</td><td class="ph">${esc(c.phrase)}</td><td class="cp">${copy(c.id)}</td></tr>`).join("")}
+      ${r.handoffs.length ? `<tr class="child"><td class="s"></td><td class="lab" colspan="3">${hand(r)}</td></tr>` : ""}`).join("")}</tbody></table></div>`).join("")}</div>`;
+  return `<div class="c-cols">${strip}${repos}</div>`;
+}
+const FULL = R, EMPTY = {"waiting":0,"running":false,"repos":[]};
+let state = "live", since = 0, lastOk = 0;
+function statusHtml() {
+  if (state === "recon") return `<span class="status recon"><span class="dot"></span>reconnecting… data from ${lastOk}s ago</span>`;
+  if (state === "err") return `<span class="status err"><span class="dot"></span>scan failed · data from ${lastOk}s ago</span>`;
+  return `<span class="status"><span class="dot"></span>checked ${since}s ago</span>`;
+}
+function draw() {
+  const data = state === "empty" ? EMPTY : FULL;
+  R = data;
+  const title = data.waiting > 0 ? `(${data.waiting}) multi-link` : "multi-link";
+  const pills = (data.waiting ? `<span class="pill warn">${data.waiting} waiting</span>` : "") + (data.running ? `<span class="pill run">running</span>` : `<span class="pill" style="color:var(--dim)">nothing running</span>`);
+  const banner = state === "recon" ? `<div class="banner recon">Lost the connection to multi-link web. Retrying… The rows below are from before.</div>`
+    : state === "err" ? `<div class="banner">The last scan failed: permission denied reading ~/.codex/sessions. Showing the last good data.</div>` : "";
+  const body = data.repos.length ? C() : `<div class="empty"><b>No sessions in the last 2 hours</b>Waiting and stale sessions show here at any age.</div>`;
+  R = FULL;
+  document.getElementById("win").innerHTML = `<div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="tabt">${esc(title)}</span><span class="urlb">127.0.0.1:4747</span></div>
+    <div class="page"><div class="top"><span class="brand">multi-link</span>${pills}${statusHtml()}</div>${banner}${body}
+    <div class="footer"><span>${data.repos.length} repos · last 2 h</span><span>read-only</span></div></div>`;
+}
+setInterval(() => {
+  if (state === "live" || state === "empty") { since = (since + 1) % 4; }
+  lastOk += 1;
+  if (state === "live" || state === "empty") lastOk = since;
+  const s = document.querySelector(".status"); if (s) s.outerHTML = statusHtml();
+}, 1000);
+document.addEventListener("click", e => {
+  const c = e.target.closest(".copy");
+  if (c) { const id = c.getAttribute("title"); try { navigator.clipboard.writeText(id).catch(() => {}); } catch (_) {}
+    c.textContent = "Copied"; setTimeout(() => c.textContent = "Copy id", 900); return; }
+
+  const b = e.target.closest(".seg button"); if (!b) return;
+  b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  if (b.dataset.v) document.getElementById("stage").className = "stage is-" + b.dataset.v;
+  if ("t" in b.dataset) { if (b.dataset.t) document.documentElement.setAttribute("data-theme", b.dataset.t); else document.documentElement.removeAttribute("data-theme"); }
+  if (b.dataset.s) { state = b.dataset.s; if (state === "recon" || state === "err") lastOk = 4; draw(); }
+});
+
+draw();
+</script>

@@ -3856,16 +3856,22 @@ Decisions:
   parsing and chunked streaming, one thread per SSE client is fine for a handful of tabs. Rejected: axum/hyper (pulls
   an async runtime for a one-user server), hand-written HTTP on `TcpListener` (parsing bugs are security bugs). Cap
   of 16 concurrent SSE clients; the 17th gets 503. Each client has a bounded queue (32 lines); the source publishes
-  without blocking, and a client whose queue is full, or whose write fails or stalls past a 10 s write timeout, is
-  dropped and its slot released on every exit path. A stalled client never delays scanning or other requests.
+  without blocking, and a client whose queue is full or whose write fails is dropped and its slot released at once,
+  on every exit path. Its writer thread may stay blocked until the peer closes (no write timeout: Step 27.0 spike).
+  A stalled client never delays scanning or other requests.
 - **W6 The page: plain HTML, CSS and one ES module, embedded with `include_str!`.** No npm, no bundler, no framework,
   no CDN (CSP blocks it anyway, and the tool works offline). Why: three small files are easier to review and explain
   than a toolchain, and the binary stays one file. `app.js` exports a pure `render(report) → HTML string` (escaping
   every value) and a pure `reduce(state, line) → state` (report / tick / error / recovery: an error keeps the last
   rows and sets the status; recovery clears it), both tested with `node --test`, no packages. The module is
   `app.mjs` so Node and browsers both read it as an ES module with no `package.json`; DOM and `EventSource` set-up
-  live in a separate `main.mjs` so importing `app.mjs` touches no browser API. Layout from board 27
-  (27.0): one block per repo, header `name · step <id> <title> (+N)`, rows with hand-off children (`└`, `exact` /
+  live in a separate `main.mjs` so importing `app.mjs` touches no browser API. `index.html` declares
+  `<meta charset="utf-8">`. **Layout W-B (owner, 2026-11-30)**, target `docs/boards/board27-mockup-b.html`: repo
+  cards placed by shortest column (`place`, pure); quiet repos collapse to their header; active cards show every
+  waiting / stale session plus at most 2 working ones, then `+N more working · M recent`; Codex rows show `said`,
+  others `asked`; a Hide prompts switch; open cards and the switch kept per browser (design "Phase 27 decisions" →
+  W6 W-B cards, row text, placement, state). Layout from board 27
+  (27.0, W-B): header `name · step <id> <title> (+N)`, rows with hand-off children (`└`, `exact` /
   `likely`), the menu-bar app's state symbols and palette, light and dark (`prefers-color-scheme`). Tab title
   `(<waiting>) multi-link` when waiting > 0; a status line `checked Ns ago` / `reconnecting…` / `error: …` that keeps
   the last data. Copy id per row (`navigator.clipboard`, secure on localhost). The layout is responsive down to
@@ -3904,7 +3910,8 @@ Later phases (ordered, planned one at a time after this one closes; each gets it
   normalization `menubar/check.sh` uses (byte equality stays in the Rust tests); `/nope` 404; `POST /` 405;
   `Host: evil.test` 421; a foreign `Origin` 403; the W3 headers on a 200. A `trap` kills and waits for the server's pid
   on every exit.
-- Files: `docs/boards/board27-web.html`, `docs/design.md`, `AGENTS.md`, `fixtures/expected/web/check.sh`, `PROGRESS.md`
+- Files: `docs/boards/board27-web.html`, `docs/boards/board27-mockup-{a,b,c}.html`, `docs/design.md`, `AGENTS.md`,
+  `fixtures/expected/web/check.sh`, `PROGRESS.md`
 - Verify: `sh fixtures/expected/web/check.sh` → exit 2, "web subcommand missing" (keys ahead of code); `TZ=UTC cargo
   test --workspace` → 763 passed, 1 ignored (unchanged); the owner's board choice recorded in PROGRESS.md.
 
@@ -3935,8 +3942,13 @@ Later phases (ordered, planned one at a time after this one closes; each gets it
 - Verify: `node --test crates/cli/web/tests/` → 0 failures: `render` of the five report keys `multi-repo.json`,
   `open-actions.json`, `phase9-early.json`, `phase9-noon.json`, `waiting-quiet.json` (not `watch-script.json`, a
   script): repo order, step header with `+N`, children with `exact` / `likely`, title text with the waiting count,
-  empty report message, HTML escaping of a `<script>` label; `reduce` over report → tick → error → recovery keeps the
-  rows and moves the status and title correctly; the 27.1 Rust commands;
+  empty report message, HTML escaping of a `<script>` label; W-B rules on `multi-repo.json`: quiet repo-r / repo-s
+  header-only with `3 sessions` / `1 session`, repo-m shows 2 working rows and `+1 more working · 2 recent`,
+  repo-n's waiting row shown, an `open` set shows every row and `Show less`, a synthetic card with 3 waiting rows shows
+  all 3, `said` beats `asked` for Codex rows only, prompts hidden removes both; `place([3,9,1,4,1,1], 3)` →
+  `[[0,4,5],[1],[2,3]]`, `place([2,2,2], 2)` → `[[0,2],[1]]` (ties leftmost), `n = 1` keeps report order;
+  `reduce` over report → tick → error → recovery keeps the rows and moves the status and title correctly; the 27.1
+  Rust commands;
   Claude's styled render: `multi-link web --root fixtures/sessions-phase14 --now …` in the built-in browser at desktop
   and 375 px, light and dark, screenshots compared with the picked board 27 option, no console errors, no
   horizontal scroll at 375 px.
@@ -3961,6 +3973,15 @@ Later phases (ordered, planned one at a time after this one closes; each gets it
 `hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost), with phone on LAN, timeline / step graph and browser notifications as Phases 28–30 · notarized download (if the owner enrolls).
 
 ## Review log
+
+### 2026-11-30 — Step 27.0 amendments from the spike (Claude)
+| # | Finding | Decision |
+|---|---|---|
+| 1 | tiny_http 0.12's streamed `Response` buffers chunked output: an SSE stream sent no bytes in 3.5 s | Accepted. W3 SSE is written by hand on `Request::into_writer()` with a flush per event (pinned in design) |
+| 2 | W5's "10 s write timeout" cannot be built: tiny_http exposes no per-connection socket, and `SO_SNDTIMEO` on the listener did not end a stalled write | Accepted. A full or failed subscriber is removed and frees its slot at once; its thread may linger until the peer closes. The 27.1 test "16 stalled clients do not stop scanning, dropping one frees a slot" still holds. Why not replace tiny_http: the guarantee that matters (scan and other tabs never wait) holds without it |
+| 3 | macOS `sh` rejects `<(…)`; the key is run as `sh …` | Accepted. The key is POSIX `sh` with temp files; `ML_WEB_BIN` lets it be tested against a stub, which it was |
+| 4 | Owner asked for a full mockup of each option before choosing (2026-11-30) | Accepted. `docs/boards/board27-mockup-{a,b,c}.html` (artifacts HyDSBjqMBH8wHfXwKCRmP7, EqJKmZaLQZYMkHv3XHkiyu, S5rzV3F9Ju5mGhGyhQeVHU): one full-size page per layout, built from the board's CSS and render code, with desktop / phone, theme and simulated states (live tick, reconnecting, scan error, nothing running) and working Copy id. They are the picked option's target for 27.2's styled render |
+| 5 | Owner leaning W-B; asked for collapse / expand and agreed to Hide prompts; then asked that quiet repos show only their name and that working sessions be capped (2026-11-30) | Accepted; **owner picked W-B with these rules (2026-11-30)**, pinned in design "Phase 27 decisions" (W6 W-B cards, row text, placement, state): (a) a repo with no `busy` / `waiting` / `stale` row shows only its header (`▸ name · N sessions · <first row's phrase>`) until clicked; an active card shows every `waiting` / `stale` top-level row (never capped: they need the owner) plus the first 2 `busy` ones, with children, and one button `● +N more working · M recent` (or `M recent`) / `Show less`, open state per repo kept across live updates and per browser; (b) Codex rows show `said` when present, Claude rows `asked`; (c) Hide prompts switch hides both, per browser, off by default; (d) cards placed by shortest column in report order (pure `place(heights, n)` on estimated line counts), replacing CSS grid rows (gaps) and CSS columns (gap moved to column 1). W6 and 27.2's tests now carry these rules |
 
 ### 2026-11-30 — Phase 27 plan critique (Codex, read-only)
 | # | Point | Decision |

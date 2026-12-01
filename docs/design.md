@@ -104,7 +104,7 @@ Where the flow feels awkward today: I can see *that* Codex is busy, but not *whi
 
 ### Non-functional requirements
 
-- **Local and read-only.** No network calls; never writes to either harness's folders (`~/.claude/`, `~/.codex/`, including settings), PLAN.md or PROGRESS.md. multi-link's own state lives in `~/.multi-link/`.
+- **Local and read-only.** No outbound network calls (`multi-link web`, Phase 27, only listens on loopback); never writes to either harness's folders (`~/.claude/`, `~/.codex/`, including settings), PLAN.md or PROGRESS.md. multi-link's own state lives in `~/.multi-link/`.
 - **Fails soft.** Unknown transcript records are skipped and counted, never fatal (both formats are undocumented).
 - **Incremental reads (revised in Phase 3, T1).** A refresh re-parses only the files whose (path, length, mtime, inode) changed since the last pass, each from the start; unchanged files reuse their cached parse, and linking, state and windowing are recomputed from the cached results every pass, so an old parent is still found when a new child references it. A partial last line is buffered, never skipped; a truncated or replaced file is just a changed key. Byte-offset tailing was the original plan; it is deferred because whole-file re-parse of the few changed files was fast enough (Step 3.1), and it returns as its own step only if a later measurement misses the speed threshold.
 - **Speed (pass threshold).** The home screen refreshes in 2 s or less on my laptop with my real `~/.claude` and `~/.codex`. Step 3.1 measured the sessions + links refresh on one warm `Scanner` at 29 ms and 31 ms (passes 2 and 3, real `~`, `PROGRESS.md` 3.1); the full home refresh including the overview is measured in Step 3.8. **Cold first pass, Phase 15 baseline (Step 15.0, 2026-11-11, release `c29c516`, real `~`, 3 fresh processes):** `multi-link overview --json` 9.02 / 7.99 / 7.95 s wall (median 7.99 s; user 7.23–7.27 s, sys 0.67–0.80 s); the TUI worker's first report 9.34 / 8.62 / 8.45 s without `--live` and 8.51 / 8.51 / 8.55 s with it (medians 8.62 s and 8.51 s). Both miss the threshold; Phase 15 F3 sets the budgets.
@@ -1646,3 +1646,44 @@ Only ownership leaves `hooks.state: "ok"`; otherwise the existing precedence is 
 duplicate without another owner), then `attention` (customized/unknown event), then `ok`. Owners accompany every
 state without changing setup exit codes. For Step 24.3, consumers must inspect both `state` and `owners`: a
 non-empty array is not done for the app, and its explicit Turn on actions will pass `hook apply --take-over`.
+
+## Phase 27 decisions
+
+Step 27.0, 2026-11-30. PLAN.md Phase 27 W1–W7, pinned. Board: `docs/boards/board27-web.html` (claude.ai artifact
+BHhCZ9H9oWwbKjpHCw2qNw), three layouts (W-A list, W-B cards, W-C needs-you strip) rendered from
+`fixtures/expected/menubar/multi-repo.json`; the owner's pick is recorded in PROGRESS.md. Key:
+`fixtures/expected/web/check.sh`. No new fixtures: the server is checked against the existing menubar keys.
+
+| Id | Pin |
+| --- | --- |
+| W1 command | `multi-link web [--port <n>] [--root <dir>] [--now <Timestamp>] [--open]`. `--port` default 4747, `0` = a free port. First stdout line, flushed: `multi-link web: http://127.0.0.1:<bound port>/`. Port in use → exit 1 with `multi-link web: port <n> is in use (try --port 0)` on stderr. `--open` runs `/usr/bin/open <url>` after the bind (argv, no shell). Ctrl-C (SIGINT) or SIGTERM ends it, exit 0. |
+| W2 source | One scan thread: the `menubar` pass (2 h window, warm `Scanner`, 3 s period), never `--notify`, never touches `notified/` or `menubar.lock`. Each scan goes through `WatchState::step` (shared with `menubar --watch`): first success → report line; later success → report line if changed after removing `now` and every `phrase`, else `tick`; failure → `error` line and the next success is a full report. Separately, every success replaces the cached **projection** (the full report as `menubar --json` would print it at that scan's `now`); every scan sets the cached **status** (`ok` or the error text). No parent-pid rule. |
+| W3 routes | `GET /` → `index.html` (`text/html; charset=utf-8`); `GET /app.mjs`, `/main.mjs` (`text/javascript; charset=utf-8`), `/app.css` (`text/css; charset=utf-8`), `/icon.svg` (`image/svg+xml`); `GET /api/menubar` → projection as pretty JSON + trailing newline (`application/json`), 503 `{"v":1,"error":"starting"}` before any scan finished, 503 `{"v":1,"error":<text>}` if scans finished but none succeeded; `GET /api/events` → SSE. Known path with another method → 405 with `Allow: GET`. Unknown path → 404. `HEAD` is not supported (405 on known paths). Query strings are ignored for routing. |
+| W3 headers | On every response, including errors: `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'`. Never `Access-Control-Allow-*`. |
+| W3 SSE | Written on the raw connection (`Request::into_writer`), not as a tiny_http `Response`: the status line and headers (`HTTP/1.1 200 OK`, `Content-Type: text/event-stream`, `Connection: close`, the W3 headers), flushed at once; then events, each `data: <compact JSON line>\n\n`, flushed. On connect, under the subscribers lock: register, then queue the snapshot = projection as one compact report line, followed by `{"v":1,"error":<text>}` when the status is an error; before any scan, the snapshot is `{"v":1,"error":"starting"}`. Then every line `WatchState::step` emits. `: ping\n\n` after 15 s without an event. |
+| W4 guard | First check on every request, before method and path: exactly one `Host` header, byte-equal to `127.0.0.1:<bound port>` or `localhost:<bound port>`, else 421 `{"v":1,"error":"wrong host"}`. Then: an `Origin` header present and not exactly `http://127.0.0.1:<bound port>` or `http://localhost:<bound port>` → 403 `{"v":1,"error":"wrong origin"}` (an absent `Origin` is allowed: plain navigations and curl send none). Listener bound to `127.0.0.1:<port>` only; no option binds elsewhere in Phase 27. |
+| W5 clients | At most 16 live SSE subscribers; the 17th connection gets 503 `{"v":1,"error":"too many clients"}`. Each subscriber has a bounded queue of 32 lines; publishing never blocks (`try_send`). A full queue or a failed write removes the subscriber and frees its slot at once. The writer thread of a stalled but still connected client may stay blocked in `write` until the peer closes or the OS gives up (fact below); it no longer counts toward the cap and never delays the scan or other requests. |
+| W6 page | `crates/cli/web/` holds `index.html`, `app.mjs` (pure `render(report) → string` and `reduce(state, line) → state`, no DOM access at import), `main.mjs` (DOM, `EventSource('/api/events')`, Copy id), `app.css`, `icon.svg`, embedded with `include_str!` / `include_bytes!`. No external URLs. Layout = **W-B** (owner, 2026-11-30), target `docs/boards/board27-mockup-b.html` (artifact EqJKmZaLQZYMkHv3XHkiyu). Palette and symbols = the menu-bar app's (`BoardPalette`, `RowPresentation.symbol` / `tint`). Title `(<waiting>) multi-link` when waiting > 0, else `multi-link`. |
+| W6 W-B cards | One card per report repo, header `name · step <id> <title> +N` and a tier word (`◆ waiting` / `working`). **Quiet repo** (no top-level row `busy`, `waiting` or `stale`): a header-only button `▸ <name> · <N> session(s) · <first row's phrase>`; clicking opens the full card, whose header becomes `▾ <name>`. **Active repo**: shows every `waiting` / `stale` top-level row (never capped) plus the first 2 `busy` top-level rows in report order, each with all its children and hand-off notes; then one button: `● +<k> more working · <m> recent`, or `● +<k> more working`, or `<m> recent`, absent when nothing is hidden; open → every row, button `Show less`. Rows keep report order within the card. |
+| W6 row text | Under the status phrase: a Codex row (top-level or child) with non-null `said` shows `said: <said>`; every other row shows `“<asked>”`; one line, ellipsis. **Hide prompts** switch (top bar, off by default) hides both kinds. |
+| W6 placement | Cards go into `n` columns, `n = max(1, floor(page content width / 320 px))` (1 at phone width), by `place(heights, n)`: in report order, each card joins the column with the smallest running total (ties → leftmost). Height = estimated lines: header 1, button 1, each shown row and child 3 (2 with prompts hidden), each hand-off note 1; a quiet header is 1. Re-placed on every render and on resize. |
+| W6 state | Per browser, `localStorage` wrapped in try/catch (works without it): `multi-link.web.hidePrompts` (`"1"` / absent) and `multi-link.web.open` (JSON array of repo **paths**, not names, since names can repeat). Live updates re-render without losing either. |
+| W7 release | 1.21 through the Phase 22 pipeline; the cask already links the bundled CLI. |
+
+### Facts on this Mac (spike, scratch only, 2026-11-30)
+- tiny_http 0.12.0 with a streamed `Response` (body as a blocking `Read`) sent **no bytes in 3.5 s**: its chunked
+  writer buffers. Writing headers and events by hand on `Request::into_writer()` with a flush after each event
+  delivered one event per second to `curl -N`; a client that left was noticed within 2 writes ("client gone after 5"
+  after 4 received). Hence W3 SSE above.
+- Bound to `127.0.0.1:<port>`: `lsof` shows `TCP 127.0.0.1:<port> (LISTEN)`; a request to the Mac's LAN address is
+  refused (curl exit 7). The application firewall is off on this Mac (`socketfilterfw --getglobalstate` → disabled),
+  so "no firewall prompt for loopback" could not be observed here; macOS does not prompt for loopback-only listeners
+  by design, but this stays unverified on a Mac with the firewall on.
+- Host guard: `Host: evil.test` → 421, `Host: 127.0.0.1:<port>.evil.test` → 421, `localhost:<port>` → 200.
+- Chromium (the desktop app's built-in browser): an `EventSource` page received events, showed `error` twice while the
+  server was down for about 4 s, then reconnected on its own to the restarted server (same port) and resumed. Safari
+  was not observed; the owner checks it in 27.3.
+- `SO_SNDTIMEO` (2 s) set on the listening socket did **not** end a stalled client's blocked write: 6 s into a 30 s
+  stall (client set a 4 KB receive buffer and never read), the writer thread was still blocked. tiny_http exposes no
+  per-connection socket, so no write timeout is possible without replacing the library. Hence W5's "removed at once,
+  thread may linger" rule instead of a 10 s write timeout.
