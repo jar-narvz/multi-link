@@ -4,6 +4,7 @@ mod rows;
 mod settings_write;
 mod setup;
 mod tui;
+mod web;
 
 use std::{
     collections::HashSet,
@@ -51,6 +52,8 @@ enum Command {
     Tui(tui::TuiArgs),
     /// Sessions across repositories for the menu-bar app.
     Menubar(menubar::MenubarArgs),
+    /// Read-only browser dashboard on loopback.
+    Web(web::WebArgs),
     Sessions(CommonArgs),
     Links(CommonArgs),
     /// Home screen data: repo groups, rows, plan (one refresh pass).
@@ -687,6 +690,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Command::Hook { command } => return hook::run(command),
         Command::Tui(args) => return tui::run(args),
         Command::Menubar(args) => return menubar::run(args),
+        Command::Web(args) => return web::run(args),
         command => Cli { command },
     };
     if let Command::Open(args) = &cli.command {
@@ -751,6 +755,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Command::Setup(_)
         | Command::Hook { .. }
         | Command::Tui(_)
+        | Command::Web(_)
         | Command::Menubar(_)
         | Command::Open(_)
         | Command::Graph(_) => {
@@ -783,6 +788,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Command::Setup(_)
         | Command::Hook { .. }
         | Command::Tui(_)
+        | Command::Web(_)
         | Command::Menubar(_)
         | Command::Open(_)
         | Command::Graph(_) => {

@@ -9,6 +9,7 @@ name = "multi-link"
 path = "src/main.rs"
 
 [dependencies]
+tiny_http = "0.12.0"
 multi-link-model.workspace = true
 multi-link-hook = { path = "../hook" }
 multi-link-core = { path = "../core" }
