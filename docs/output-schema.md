@@ -1477,3 +1477,46 @@ read. Refusal or write/rename failure leaves the target untouched and removes th
 a completed backup may remain. Replacement is an atomic rename. An absent file gets its parent
 directories created, mode 0600, and no backup. There remains a race between the final byte
 comparison and rename; the byte comparison is not an atomic compare-and-swap operation.
+
+## Web
+
+`multi-link web [--port <n>] [--root <dir>] [--now <Timestamp>] [--open]` serves a read-only browser
+projection. Port defaults to 4747; 0 chooses a free port. The listener binds only `127.0.0.1`. Its first stdout
+line is flushed: `multi-link web: http://127.0.0.1:<port>/`. An occupied port exits 1 with
+`multi-link web: port <n> is in use (try --port 0)`. `--open` launches `/usr/bin/open` with that URL as one
+argument. SIGINT and SIGTERM exit 0.
+
+One warm scanner refreshes the menubar projection every 3 seconds with a 2-hour window. It never enables
+notifications, claims completion markers, takes `menubar.lock`, or applies a parent-pid exit rule.
+The full cached projection is replaced on every successful scan, including unchanged scans, so its `now` and
+human-readable phrases stay current. A failure keeps the last good projection and records the current error.
+
+Routes ignore query strings. `GET /` serves the placeholder HTML report view; `/app.mjs` and `/main.mjs` serve
+JavaScript, `/app.css` CSS, and `/icon.svg` SVG. Their content types are respectively `text/html; charset=utf-8`,
+`text/javascript; charset=utf-8`, `text/css; charset=utf-8`, and `image/svg+xml`.
+`GET /api/menubar` returns the menubar report as pretty `application/json` with a trailing newline. Before
+any successful scan it returns 503 with `{"v":1,"error":"starting"}` or the latest scan error. After a
+successful scan it returns 200 with the last good report even during a later scan failure.
+Unknown paths return 404. A known path with any method other than GET (including HEAD) returns 405 and
+`Allow: GET`.
+
+Every response includes `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: no-referrer`, and
+`Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'`.
+There are no CORS allow headers. Before routing or method handling, exactly one Host header must equal
+`127.0.0.1:<port>` or `localhost:<port>`; otherwise 421 `{"v":1,"error":"wrong host"}`. Each supplied
+Origin must equal `http://127.0.0.1:<port>` or `http://localhost:<port>`; otherwise 403
+`{"v":1,"error":"wrong origin"}`. Absent Origin is allowed.
+
+`GET /api/events` sends `text/event-stream` over a raw tiny_http request writer, with `Connection: close`.
+Headers and each event are flushed. Events have the form `data: <compact JSON>\n\n`. Registration and snapshot
+queuing share the publication lock: the first event is the latest full projection, followed by the current
+error if any. Before any scan the snapshot is `{"v":1,"error":"starting"}`. Later events use the shared
+menubar watch transition: full report on the first success or a substantive change; `{"v":1,"tick":<now>}`
+when only `now` or any nested `phrase` changed; `{"v":1,"error":<text>}` on failure. Recovery always sends a
+full report. After 15 seconds without an event the writer flushes `: ping\n\n`.
+
+At most 16 SSE subscribers are registered, with queues of 32 lines each. The 17th gets 503
+`{"v":1,"error":"too many clients"}`. Publishing uses `try_send`: a full or failed queue loses its slot
+immediately. A failed write also releases the slot. tiny_http has no per-connection write timeout; a writer
+blocked on a stalled peer may linger after its subscriber has been removed, without delaying scans or requests.

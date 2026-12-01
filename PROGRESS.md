@@ -1,19 +1,17 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 27: Step 27.0 is done (2026-11-30). The owner picked layout W-B. Next: Step 27.1 (Codex).**
-Board, mockups, spike, pins (`docs/design.md` → "Phase 27 decisions"), AGENTS.md rule, `fixtures/expected/web/check.sh`.
-What 27.1 and 27.2 need to know:
-- Layout W-B with the owner's defaults (design W6 W-B cards, row text, placement, state); target picture
-  `docs/boards/board27-mockup-b.html`. 27.1 only ships a placeholder page; 27.2 builds W-B.
-- SSE must be written by hand on `Request::into_writer()` with a flush per event: a tiny_http streamed `Response`
-  buffers and sent nothing in 3.5 s (design → "Facts on this Mac").
-- No per-connection write timeout exists in tiny_http (listener `SO_SNDTIMEO` did not help), so W5 drops a full or
-  failed subscriber at once and lets its thread linger; there is no 10 s timeout to implement or test.
-- `fixtures/expected/web/check.sh` is POSIX `sh` (macOS `sh` rejects `<(…)`), builds the debug binary itself and
-  accepts `ML_WEB_BIN` only for testing the script; it passed 17/17 against a contract stub and failed on a broken
-  Host guard, a missing CSP and a wrong report.
-- Workspace baseline: 763 passed, 1 ignored.
+**Phase 27: Step 27.1 is done (Codex, reviewed by Claude, 2026-11-30). Next: Step 27.2 (Codex), the owner's W-B layout (`docs/boards/board27-mockup-b.html`).
+- `multi-link web` binds loopback only, embeds a placeholder raw-report page, and shares the warm menubar source
+  and `WatchState::step` / `error`. SSE writes headers and events by hand on `Request::into_writer()`, flushing each.
+- Cached projection and status are separate: unchanged scans refresh the full snapshot; reconnect gets that
+  snapshot plus the current error; recovery forces a full report.
+- W5: 16 subscribers, 32 queued lines each; `try_send` drops full/failed queues immediately, write failures free
+  slots. A stalled writer thread may linger; no per-connection write timeout exists in tiny_http.
+- Verified: Rust workspace 773 passed, 0 failed, 1 ignored; Clippy and fmt clean; web key 17/17; all five menubar
+  keys unchanged, including unchanged parent-exit and notification-marker tests. PLAN.md and both keys untouched.
+- Browser visual checks and Safari remain for later steps. `--open` uses `/usr/bin/open` argv; no browser was launched
+  during these automated tests. Nothing staged or committed.
 
 **Phase 26 is done (2026-11-26): MIT license, `multi-link --version`, and `docs/` shows only the 4 user docs.**
 Pushed as b26001e; CI run 45893217047 passed; `gh repo view --json licenseInfo -q .licenseInfo.key` → `mit`.
@@ -1122,6 +1120,166 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-11-30 — Step 27.1: Review round 1 fixes — Codex
+- Did: Addressed only Claude's two findings: production `bind_loopback(0)` test, and timestamp-free
+  `WatchState::error` handling in both watchers. Added a regression proving errors reset report comparison.
+- Changed: `crates/cli/src/web.rs`, `crates/cli/src/rows.rs`, `PROGRESS.md`.
+- Verify: Re-ran every Step 27.1 Verify command; the updated implementation entry below contains actual output.
+  `TZ=UTC cargo test --workspace` → exit 0, 773 passed, 0 failed, 1 ignored; unchanged menubar tests included.
+  `cargo clippy --workspace --all-targets -- -D warnings` → exit 0.
+  `cargo fmt --check` → exit 0 (no output). `git diff --check` → exit 0 (no output).
+  `sh fixtures/expected/web/check.sh` → exit 0, all 17 checks; `fixtures/expected/menubar/check.sh` → exit 0,
+  all five keys. Both scripts' output is unchanged from the actual output pasted below.
+- Review: Claude, 2026-11-30, mode Codex loop (`codex-quota.py` → `CODEX: OK`, primary 2%). Round 1 findings:
+  (1) the loopback test asserted its own listener → `bind_loopback` shared by `run()` and the test; (2) dummy
+  `from_epoch_ms(0)` clocks for error lines → `WatchState::error`. Both fixed and re-read. Not changed (nit): one
+  thread per request on loopback. Claude re-ran Verify: `TZ=UTC cargo test --workspace` → passed 773, failed 0,
+  ignored 1; clippy exit 0; `cargo fmt --check` clean; `sh fixtures/expected/web/check.sh` → exit 0, 17 ok lines,
+  0 others; `fixtures/expected/menubar/check.sh` → 5 ok, exit 0; `git diff fixtures/expected/ PLAN.md` empty;
+  no `web-test-state` left in `fixtures/sessions-phase14`. Matches the output Codex pasted.
+- Gotchas: No other behavior changed; the W5 stalled-thread limitation is unchanged.
+
+### 2026-11-30 — Step 27.1: Loopback web server, guards and SSE — Codex
+- Did: Extracted `MenubarSource` and `WatchState::step` without changing the menubar contract. Added the loopback
+  server, W3 routes/headers and W4 guards, independent cached projection/status, atomic snapshot registration,
+  bounded nonblocking fan-out, raw flushed SSE with idle pings, port errors, optional browser launch and clean
+  signal exit. Embedded only a placeholder raw-report page. Added real TCP route/SSE/fixture-change/client-cap
+  tests and deterministic queue saturation/recovery tests; documented the Web contract and Run usage.
+- Changed: `Cargo.lock`, `crates/cli/Cargo.toml`, `crates/cli/src/{main,menubar,rows,web}.rs`,
+  `crates/cli/web/{index.html,app.mjs,main.mjs,app.css,icon.svg}`, `crates/cli/tests/web.rs`,
+  `docs/output-schema.md`, `docs/reference.md`, `PROGRESS.md`.
+- Verify: Before implementation, `sh fixtures/expected/web/check.sh` → exit 2, `web subcommand missing`;
+  `cargo test -p multi-link --test web` → exit 101, `unrecognized subcommand 'web'` and
+  `test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s`.
+  Final (review round 1) `TZ=UTC cargo test --workspace` → exit 0. Actual result lines
+  (773 passed, 0 failed, 1 ignored total):
+
+```text
+test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.67s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.85s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.12s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.91s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.33s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.56s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.66s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.95s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.76s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+
+  `cargo clippy --workspace --all-targets -- -D warnings` → exit 0; final actual output:
+
+```text
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.71s
+```
+
+  `cargo fmt --check` → exit 0 (no output). `git diff --check` → exit 0 (no output).
+  `sh fixtures/expected/web/check.sh` → exit 0; actual output:
+
+```text
+ok   GET / status
+ok   GET / type
+ok   GET /api/menubar status
+ok   /api/menubar = multi-repo key
+ok   GET /nope
+ok   POST /
+ok   Host evil.test
+ok   Host suffix trick
+ok   Host localhost
+ok   Origin foreign
+ok   Origin own
+ok   header cache-control: no-store
+ok   header x-content-type-options: nosniff
+ok   header referrer-policy: no-referrer
+ok   header content-security-policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'
+ok   no CORS headers
+ok   SSE snapshot = multi-repo key
+```
+
+  `fixtures/expected/menubar/check.sh` → exit 0; actual output:
+
+```text
+ok   multi-repo
+ok   waiting-quiet
+ok   open-actions
+ok   phase9-early
+ok   phase9-noon
+```
+
+- Review: Claude round 1 requested production listener coverage and removal of dummy error timestamps; both fixed.
+  `run()` uses `bind_loopback`, tested with port 0. `WatchState::error` resets the comparison state without a clock;
+  `step` accepts successful report values, and web scans carry a timestamp only on success. Two new regression
+  tests pass. Awaiting Claude re-review, who decides whether the step is done. Author inspected W1–W5.
+  The unchanged menubar integration tests, parent-exit tests, marker tests and watch-script unit tests pass in
+  the workspace run. No changes to PLAN.md, the web answer key, or menubar tests; no staging or commits.
+- Gotchas: tiny_http exposes no per-connection timeout: a full subscriber is removed immediately even if its
+  detached writer is still blocked. The tests exercise queue fullness directly and use 16 TCP SSE clients
+  without consuming subsequent events while fixture scanning and plain GETs continue. Idle-ping TCP testing
+  shortens the deadline to 20 ms. `--open` was inspected, not executed; browser visual checks belong to later
+  steps. Only macOS was exercised here; signal numbers 2/15 also match the supported Linux target.
+
 
 ### 2026-11-30 — Step 27.0: Board 27, design pins, HTTP answer keys — Claude
 - Did: Board 27 with three layouts (W-A one list like the popover, W-B a card per repo, W-C a needs-you strip then

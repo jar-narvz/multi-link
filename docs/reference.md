@@ -333,6 +333,12 @@ corresponding external program; hook recording writes multi-link's own state dir
 
 `multi-link --version` (or `-V`) prints the installed CLI version.
 
+`multi-link web --open` opens a read-only report view in your browser at `http://127.0.0.1:4747/`.
+Use `--port 0` for a free port (the command prints its URL), or `--port <n>` to choose one.
+It refreshes every 3 seconds while running; Ctrl-C stops it. The current page shows the raw report;
+the card layout is a later step. It accepts `--root` and `--now` for fixture data, makes no outbound
+network calls, and never writes notification markers or takes the menu-bar app's lock.
+
 Use ↑/↓ to select, Enter (or `t`) to open a repo view, `o` to open (or jump to a running session's terminal tab,
 without leaving the TUI), `f` to fork, Esc to return, and
 `q` to quit. In the repo view, `+`/`-` zoom, ←/→ pan, `0` resets the range, `z` unfolds idle stretches
