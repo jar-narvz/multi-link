@@ -1,6 +1,16 @@
 # PROGRESS.md — multi-link
 
 ## Current state
+**Phase 27: Step 27.3 Claude side is done (2026-12-01); waiting on the owner checklist (stop and ask).**
+- Release 1.21 is ready locally: docs (README "Browser", reference "Web page", install, limitations), version 1.21 /
+  1.21.0, `docs/history/phase27-check.md` with Claude's real check and the 8-item owner checklist.
+- Next: the owner runs `docs/history/phase27-check.md` → Owner checklist (fast-forward `main` from branch
+  `claude/project-work-options-89b8d3`, push, CI, tag `v1.21`, publish, `brew upgrade`, Safari). Claude checks each
+  item read-only, records the answers in that file, and then Phase 27 is closed. Phase 28 (phone on LAN) is next only
+  if the owner picks it.
+- Still unchecked by Claude: `--open`, Safari, and a real clipboard copy (the built-in browser refuses clipboard
+  access); owner item 8 covers all three.
+
 **Phase 27: Step 27.2b is done (2026-12-01): the page uses the terminal style and the app icon.**
 - `app.css` = `docs/boards/board27-mockup-t.html`'s stylesheet (TUI palette, monospace, square repo boxes);
   `/icon.svg` = `apps/menubar/Resources/AppIcon.svg` byte for byte, guarded by `served_icon_matches_app_icon`.
@@ -1123,6 +1133,29 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-01 — Step 27.3: Real check, docs, Release 1.21 (Claude side) — Claude (Codex review)
+- Did: Real check of `multi-link web` on this Mac (built-in browser, real `~`): rows equal to `menubar --json` from
+  this build and from the installed 1.20 app; a real permission prompt in a sandbox session put `(1) multi-link` in the
+  title within 4 s and closing that session cleared it within 3 s; a server restart recovered about 1 s later in the same
+  page; Copy id fell back to the select box (the pane refuses clipboard access); `Host: evil.test` → 421, foreign
+  `Origin` → 403; listener on `127.0.0.1` only; Ctrl-C → exit 0. Wrote the docs, bumped the version, wrote the check file.
+- Changed: `README.md`, `docs/install.md`, `docs/reference.md`, `docs/history/phase27-check.md`,
+  `docs/history/README.md`, `apps/menubar/Info.plist`, `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`.
+- Verify (whole phase, Claude, 2026-12-01): `TZ=UTC cargo test --workspace --locked` → 774 passed, 0 failed, 1 ignored;
+  clippy exit 0; `cargo fmt --check` exit 0; `sh fixtures/expected/web/check.sh` → exit 0, 17 ok;
+  `fixtures/expected/menubar/check.sh` → exit 0, 5 ok; node → 17 pass, 0 fail; `swift test --disable-sandbox` →
+  "✔ Test run with 48 tests in 0 suites passed after 11.267 seconds."; `python3 -I tools/check-links.py` →
+  `check-links: 142 links ok`; `apps/menubar/release.sh` → `multi-link-1.21-arm64.dmg` 3,129,248 bytes, sha256
+  `01b4c763…a30ea0fa2`, `shasum -c` OK, app `1.21`, CLI `multi-link 1.21.0`. The owner's answer is still to come.
+- Review: Codex read-only (`codex-quota.py` → `CODEX: OK`), 3 findings, all accepted and fixed: reference said the
+  page refuses "other sites' pages" (it refuses a request carrying a foreign `Origin`); the check file said "at most 2
+  working rows per card" (2 top-level working sessions in a folded card); reference omitted that a Codex row without
+  `said` shows its prompt. Version bump and owner commands: no findings.
+- Gotchas: Answering a sandbox session's permission prompt would be approving it for the owner, so the waiting test
+  clears it by closing the session instead. The preview tool reloads its tab on restart, so the reconnect test runs
+  the server from a terminal tab. The first sandbox run in auto mode never asked permission (no waiting state):
+  use `--permission-mode default`. `web-waiting-check.txt` is left in `~/multi-link-sandbox/repo-a`.
 
 ### 2026-12-01 — Step 27.2b: Terminal style and the app icon — Codex
 - Did: Copied the approved board stylesheet, omitting exactly its final five `.bar` / `.stage` rules,

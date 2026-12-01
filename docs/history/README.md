@@ -27,3 +27,4 @@ Owner checks and Phase 0 findings, one file per phase, kept as the build record.
 - [Phase 21 check: one download, one setup window, a logo](phase21-check.md)
 - [Phase 22 check: CI, a Homebrew tap, multi-link in Terminal](phase22-check.md)
 - [Phase 24 check: two setup fixes, Release 1.20, the first real brew upgrade](phase24-check.md)
+- [Phase 27 check: multi-link in a browser tab, Release 1.21](phase27-check.md)
