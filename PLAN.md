@@ -3938,8 +3938,8 @@ Later phases (ordered, planned one at a time after this one closes; each gets it
 - Depends on: 27.1. W6 and the owner's board 27 choice.
 - Files: `crates/cli/web/{index.html,app.mjs,main.mjs,app.css,icon.svg}`, `crates/cli/web/tests/render.test.mjs`,
   `crates/cli/tests/web.rs` (embedded files served), `.github/workflows/ci.yml` (`actions/setup-node` pinned to Node
-  22, `node --version`, then `node --test crates/cli/web/tests/`), `PROGRESS.md`
-- Verify: `node --test crates/cli/web/tests/` → 0 failures: `render` of the five report keys `multi-repo.json`,
+  22, `node --version`, then `node --test 'crates/cli/web/tests/*.test.mjs'`), `PROGRESS.md`
+- Verify: `node --test 'crates/cli/web/tests/*.test.mjs'` → 0 failures: `render` of the five report keys `multi-repo.json`,
   `open-actions.json`, `phase9-early.json`, `phase9-noon.json`, `waiting-quiet.json` (not `watch-script.json`, a
   script): repo order, step header with `+N`, children with `exact` / `likely`, title text with the waiting count,
   empty report message, HTML escaping of a `<script>` label; W-B rules on `multi-repo.json`: quiet repo-r / repo-s
@@ -3965,7 +3965,7 @@ Later phases (ordered, planned one at a time after this one closes; each gets it
   `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`
 - Verify (whole phase): `TZ=UTC cargo test --workspace` (0 failed), `cargo clippy --workspace --all-targets -- -D
   warnings`, `cargo fmt --check`; `sh fixtures/expected/web/check.sh` → exit 0 (27.0's "missing" exit 2 no longer
-  holds); `fixtures/expected/menubar/check.sh` → exit 0; `node --test crates/cli/web/tests/` → 0 failures;
+  holds); `fixtures/expected/menubar/check.sh` → exit 0; `node --test 'crates/cli/web/tests/*.test.mjs'` → 0 failures;
   `(cd apps/menubar && swift test)` → 48 pass (unchanged); `python3 -I tools/check-links.py` → exit 0;
   `apps/menubar/release.sh` → DMG 1.21; the owner's answer recorded.
 
@@ -3973,6 +3973,11 @@ Later phases (ordered, planned one at a time after this one closes; each gets it
 `hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost), with phone on LAN, timeline / step graph and browser notifications as Phases 28–30 · notarized download (if the owner enrolls).
 
 ## Review log
+
+### 2026-11-30 — Step 27.2 Verify amendment: `node --test` and directories (Claude, Codex blocker)
+| # | Finding | Decision |
+|---|---|---|
+| 1 | Codex stopped: `node --test crates/cli/web/tests/` fails on Node 22.14.0 with `MODULE_NOT_FOUND` (Node 22 reads test arguments as file patterns, not directories). Claude reproduced it | Accepted. Verify, CI and the whole-phase Verify use the quoted glob `node --test 'crates/cli/web/tests/*.test.mjs'` (Node expands it, so no shell difference). Why the glob rather than the one file Codex suggested: a later test file is picked up without another amendment |
 
 ### 2026-11-30 — Step 27.0 amendments from the spike (Claude)
 | # | Finding | Decision |
