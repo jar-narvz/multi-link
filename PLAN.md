@@ -3953,6 +3953,25 @@ Later phases (ordered, planned one at a time after this one closes; each gets it
   and 375 px, light and dark, screenshots compared with the picked board 27 option, no console errors, no
   horizontal scroll at 375 px.
 
+### Step 27.2b — Terminal style and the app icon (Codex)
+- Depends on: 27.2. Owner approved the terminal-style prototype and asked that the tab icon be the app's own icon
+  (2026-12-01). Design: "Phase 27 decisions" W6 page. Target `docs/boards/board27-mockup-t.html` (Claude, this step's
+  plan commit): the board's `<style>` minus its `.bar` / `.stage` board rules is the stylesheet to ship.
+- Scope: `app.css` replaced by the board's stylesheet (tokens on `:root`, dark under `prefers-color-scheme` guarded by
+  `:root:not([data-theme="light"])` and again under `:root[data-theme="dark"]`); `icon.svg` replaced by the bytes of
+  `apps/menubar/Resources/AppIcon.svg`. No change to `app.mjs`, `main.mjs`, `index.html`, render rules or tests'
+  W-B expectations. Not in scope: a theme switch on the page, web fonts (none may load: CSP and no outbound calls).
+- Files: `crates/cli/web/app.css`, `crates/cli/web/icon.svg`, `crates/cli/tests/web.rs` (one test: served
+  `/icon.svg` equals `apps/menubar/Resources/AppIcon.svg`, read at test time from `CARGO_MANIFEST_DIR/../../apps/…`),
+  `PROGRESS.md`
+- Verify: `cmp crates/cli/web/icon.svg apps/menubar/Resources/AppIcon.svg` → exit 0; `node --test
+  'crates/cli/web/tests/*.test.mjs'` → 17 pass, 0 fail (unchanged); `TZ=UTC cargo test --workspace` → 0 failed (one
+  more web test); `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` clean;
+  `sh fixtures/expected/web/check.sh` → 17 ok (Claude, outside Codex's sandbox); `grep -c 'box-shadow\|gradient\|transition'
+  crates/cli/web/app.css` → 0. Claude's styled render: fixture `multi-link web` in the built-in browser at 1280 px
+  and 375 px, light and dark, compared with `board27-mockup-t.html`; tab icon shows the app icon; no console errors
+  (no CSP violations), no horizontal scroll at 375 px.
+
 ### Step 27.3 — Real check, docs, Release 1.21, owner check (Claude)
 - Depends on: 27.2. `multi-link web --open` against real `~`: rows match the menu-bar popover at the same moment;
   a waiting count appears in the tab title and clears; killing and restarting the server shows `reconnecting…`, then
@@ -3970,9 +3989,16 @@ Later phases (ordered, planned one at a time after this one closes; each gets it
   `apps/menubar/release.sh` → DMG 1.21; the owner's answer recorded.
 
 ### Backlog (ordered, uncommitted)
-`hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost), with phone on LAN, timeline / step graph and browser notifications as Phases 28–30 · notarized download (if the owner enrolls).
+`hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost, terminal style in 27.2b), with phone on LAN, timeline / step graph and browser notifications as Phases 28–30 · notarized download (if the owner enrolls).
 
 ## Review log
+
+### 2026-12-01 — Step 27.2b: terminal style and app icon (Claude, owner request)
+| # | Finding | Decision |
+|---|---|---|
+| 1 | Owner asked for better styling that mirrors the terminal, using UI/UX and anti-slop skill guidance from GitHub (Anthropic `frontend-design`, `agiwhitelist/auteur`, `bitjaru/styleseed`) | Accepted. Claude captured `multi-link tui` on `sessions-phase14` and built a CSS-only prototype on the real page code; owner approved it (2026-12-01). Kept from the skills: one role per colour, status never by colour alone (glyph + words), no shadows / gradients / rounded tiles / motion, visible focus, data first. Rejected: "avoid a near-black terminal background by reflex" — here it is deliberate, it is the TUI's own `screen` colour |
+| 2 | Owner: the tab icon must be the app's icon (the one on its desktop notifications) | Accepted. `icon.svg` becomes `apps/menubar/Resources/AppIcon.svg` byte for byte, guarded by a test, rather than an `include_str!` across crate roots, so `crates/cli` still builds on its own files |
+| 3 | Why a step of its own rather than reopening 27.2 | 27.2 is committed and reviewed against board W-B; the change is style only, so W-B's rules and tests stand and the diff stays small |
 
 ### 2026-11-30 — Step 27.2 Verify amendment: `node --test` and directories (Claude, Codex blocker)
 | # | Finding | Decision |
