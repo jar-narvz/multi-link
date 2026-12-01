@@ -224,53 +224,87 @@ pub fn run(args: MenubarArgs) -> Result<(), WatchError> {
     if args.watch && parent == 1 {
         return Ok(());
     }
-    let fixture_probe = FixtureProcessProbe;
-    let real_probe = RealProcessProbe::default();
-    let (root, mode, probe): (_, _, &dyn ProcessProbe) = match args.root {
-        Some(root) => (root, RepoMode::Fixture, &fixture_probe),
-        None => (super::home()?, RepoMode::Real, &real_probe),
-    };
-    let mut scanner = Scanner::default();
-    let mut cache = TurnCache::default();
-    let markers = FileMarkers(super::state_dir(&root));
-    let mut pass = |now| {
-        let options = Options {
-            state_dir: super::state_dir(&root),
-            now,
-            since: Some(WINDOW),
-            repo_mode: mode,
-            probe,
-        };
-        let refresh = super::tui::refresh_with_live(&mut scanner, &root, &options, None, false)?;
-        let all = Options {
-            since: None,
-            state_dir: options.state_dir.clone(),
-            ..options
-        };
-        let (sessions, links) = scanner.refresh(&root, &all)?;
-        let sessions = sessions.report.sessions;
-        let resolver = scanner.open_resolver(&root)?;
-        let report = project(&refresh, &sessions, &root, mode, &resolver, &mut cache)?;
-        let mut runs = Vec::new();
-        if args.notify {
-            for repo in completion_repos(&sessions, now) {
-                runs.extend(rows::done_runs(
-                    &root,
-                    repo,
-                    &sessions,
-                    &links.report.links,
-                    &mut cache,
-                ));
-            }
-        }
-        Ok((serde_json::to_value(report)?, runs))
-    };
+    let mut source = MenubarSource::new(args.root)?;
+    let markers = FileMarkers(super::state_dir(&source.root));
+    let mut pass = |now| source.pass(now, args.notify);
     let mut out = io::stdout().lock();
     if args.watch {
         watch(&mut out, &mut runtime, parent, args.notify, &markers, pass)
     } else {
         super::json(&mut out, &pass(runtime.now()?)?.0)?;
         Ok(())
+    }
+}
+
+/// Warm all-repository scan source, shared by the menu-bar and web watchers.
+pub(crate) struct MenubarSource {
+    root: PathBuf,
+    mode: RepoMode,
+    scanner: Scanner,
+    cache: TurnCache,
+    real_probe: RealProcessProbe,
+}
+impl MenubarSource {
+    pub(crate) fn new(root: Option<PathBuf>) -> Result<Self, WatchError> {
+        let (root, mode) = match root {
+            Some(root) => (root, RepoMode::Fixture),
+            None => (super::home()?, RepoMode::Real),
+        };
+        Ok(Self {
+            root,
+            mode,
+            scanner: Scanner::default(),
+            cache: TurnCache::default(),
+            real_probe: RealProcessProbe::default(),
+        })
+    }
+    pub(crate) fn pass(
+        &mut self,
+        now: Timestamp,
+        notify: bool,
+    ) -> Result<(Value, Vec<DoneRun>), WatchError> {
+        let probe: &dyn ProcessProbe = match self.mode {
+            RepoMode::Fixture => &FixtureProcessProbe,
+            RepoMode::Real => &self.real_probe,
+        };
+        let options = Options {
+            state_dir: super::state_dir(&self.root),
+            now,
+            since: Some(WINDOW),
+            repo_mode: self.mode,
+            probe,
+        };
+        let refresh =
+            super::tui::refresh_with_live(&mut self.scanner, &self.root, &options, None, false)?;
+        let all = Options {
+            since: None,
+            state_dir: options.state_dir.clone(),
+            ..options
+        };
+        let (sessions, links) = self.scanner.refresh(&self.root, &all)?;
+        let sessions = sessions.report.sessions;
+        let resolver = self.scanner.open_resolver(&self.root)?;
+        let report = project(
+            &refresh,
+            &sessions,
+            &self.root,
+            self.mode,
+            &resolver,
+            &mut self.cache,
+        )?;
+        let mut runs = Vec::new();
+        if notify {
+            for repo in completion_repos(&sessions, now) {
+                runs.extend(rows::done_runs(
+                    &self.root,
+                    repo,
+                    &sessions,
+                    &links.report.links,
+                    &mut self.cache,
+                ));
+            }
+        }
+        Ok((serde_json::to_value(report)?, runs))
     }
 }
 

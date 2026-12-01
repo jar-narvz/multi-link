@@ -518,6 +518,30 @@ fn write_line(out: &mut impl Write, value: &impl Serialize) -> Result<(), WatchE
     Ok(())
 }
 
+/// Shared report/tick/error transition for all report watchers.
+#[derive(Default)]
+pub(crate) struct WatchState {
+    previous: Option<serde_json::Value>,
+}
+impl WatchState {
+    pub(crate) fn step(&mut self, now: Timestamp, value: serde_json::Value) -> serde_json::Value {
+        let mut key = value.clone();
+        without_times(&mut key);
+        let line = if self.previous.as_ref() == Some(&key) {
+            serde_json::json!({"v":1,"tick":now})
+        } else {
+            value
+        };
+        self.previous = Some(key);
+        line
+    }
+
+    pub(crate) fn error(&mut self, error: WatchError) -> serde_json::Value {
+        self.previous = None;
+        serde_json::json!({"v":1,"error":error.to_string()})
+    }
+}
+
 pub(crate) fn watch_passes(
     out: &mut impl Write,
     runtime: &mut impl WatchRuntime,
@@ -526,7 +550,7 @@ pub(crate) fn watch_passes(
     markers: &impl MarkerStore,
     mut pass: impl FnMut(Timestamp) -> Result<(serde_json::Value, Vec<DoneRun>), WatchError>,
 ) -> Result<(), WatchError> {
-    let mut previous = None;
+    let mut state = WatchState::default();
     let mut known = HashMap::new();
     while parent != 1 && runtime.parent() == parent {
         let tick_start = runtime.elapsed();
@@ -583,23 +607,14 @@ pub(crate) fn watch_passes(
                         }
                     }
                 }
-                if let Some(error) = claim_error {
-                    write_line(out, &serde_json::json!({"v":1,"error":error.to_string()}))?;
-                    previous = None;
-                } else {
-                    let mut key = value.clone();
-                    without_times(&mut key);
-                    if previous.as_ref() == Some(&key) {
-                        write_line(out, &serde_json::json!({"v":1,"tick":now}))?;
-                    } else {
-                        write_line(out, &value)?;
-                    }
-                    previous = Some(key);
-                }
+                let line = match claim_error {
+                    Some(error) => state.error(error.into()),
+                    None => state.step(now, value),
+                };
+                write_line(out, &line)?;
             }
             Err(error) => {
-                write_line(out, &serde_json::json!({"v":1,"error":error.to_string()}))?;
-                previous = None;
+                write_line(out, &state.error(error))?;
             }
         }
         runtime.wait(TICK.saturating_sub(runtime.elapsed() - tick_start));
@@ -613,6 +628,23 @@ mod tests {
     use multi_link_core::{FixtureProcessProbe, Options, Scanner};
     use multi_link_model::Row;
     use std::fs;
+
+    #[test]
+    fn watch_error_resets_previous_report_without_a_clock() {
+        let mut state = WatchState::default();
+        let now = Timestamp::parse("2026-11-10T22:20:00Z").unwrap();
+        let report = serde_json::json!({"v":1,"repos":[]});
+        assert_eq!(state.step(now, report.clone()), report);
+        assert_eq!(
+            state.step(now, report.clone()),
+            serde_json::json!({"v":1,"tick":now})
+        );
+        assert_eq!(
+            state.error(io::Error::other("scan failed").into()),
+            serde_json::json!({"v":1,"error":"scan failed"})
+        );
+        assert_eq!(state.step(now, report.clone()), report);
+    }
 
     const REPO: &str = "/home/dev/repo-m";
     const OWNER: &str = "14110000-0000-4000-8000-000000001411";
