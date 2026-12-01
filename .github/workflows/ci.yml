@@ -40,6 +40,13 @@ jobs:
           printf '%s\n' "$rust_version"
           [[ "$rust_version" == 'rustc 1.99.1 '* ]]
           cargo --version
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - name: Web renderer tests
+        run: |
+          node --version
+          node --test 'crates/cli/web/tests/*.test.mjs'
       - name: Cask automation tests
         run: sh tools/tests/cask.sh
       - name: Rust tests
