@@ -1,6 +1,111 @@
-export function reduce(state, line) {
-  if (line.repos) return line;
-  if (line.tick) return { ...state, now: line.tick };
-  return { ...state, error: line.error };
+// Pure report presentation. The browser supplies clock time and persisted preferences.
+const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[character]));
+const active = row => ['busy', 'waiting', 'stale'].includes(row.state);
+
+export function reduce(state, line, receivedAt = state.receivedAt) {
+  if (Array.isArray(line.repos)) {
+    return { ...line, receivedAt, connection: 'live', error: null };
+  }
+  if (line.reconnecting) return { ...state, connection: 'reconnecting' };
+  if (line.tick) {
+    return { ...state, now: line.tick, receivedAt, connection: 'live', error: null };
+  }
+  if (line.error != null || line.starting) {
+    const error = line.starting ? 'starting' : line.error;
+    return { ...state, receivedAt, error, connection: error === 'starting' ? 'starting' : 'error' };
+  }
+  return state;
 }
-export function render(report) { return JSON.stringify(report, null, 2); }
+
+export function title(report) {
+  return report.waiting > 0 ? `(${report.waiting}) multi-link` : 'multi-link';
+}
+
+export function statusText(state, now = state.receivedAt) {
+  if (state.connection === 'reconnecting') return 'reconnecting…';
+  if (state.connection === 'error') return state.error;
+  if (!state.repos || state.connection === 'starting') return 'starting…';
+  return `checked ${Math.max(0, Math.floor((now - state.receivedAt) / 1000)) || 0}s ago`;
+}
+
+// Greedy shortest-column placement, preserving report order within each column.
+export function place(heights, n) {
+  const columns = Array.from({ length: n }, () => []);
+  const used = new Array(n).fill(0);
+  heights.forEach((height, index) => {
+    const column = used.indexOf(Math.min(...used));
+    columns[column].push(index);
+    used[column] += height;
+  });
+  return columns;
+}
+
+function symbol(state, harness) {
+  const mark = { busy: '●', waiting: '◆', stale: '◆', idle: '○', finished: '✓' }[state] || '·';
+  const tint = state === 'busy' ? (harness === 'claude' ? 'claude' : 'codex')
+    : ({ waiting: 'warn', stale: 'stale', finished: 'ok' }[state] || 'dim');
+  return `<span class="sym t-${tint}" aria-hidden="true">${mark}</span>`;
+}
+
+function stepText(step) {
+  return step ? `step ${esc(step.id)}${step.title ? ` ${esc(step.title)}` : ''}${step.more ? ` +${step.more}` : ''}` : '';
+}
+
+function rowHtml(row, child, hidePrompts) {
+  const label = child ? `└ ${esc(row.harness)} · ${esc(row.match === 'heuristic' ? 'likely' : row.match)}`
+    : `${esc(row.harness)} · ${esc(row.label)}`;
+  const prompt = hidePrompts ? '' : row.harness === 'codex' && row.said != null
+    ? `<span class="said">said: ${esc(row.said)}</span>`
+    : `<span class="ask">“${esc(row.asked)}”</span>`;
+  return `<div class="b-row${child ? ' child' : ''}" data-id="${esc(row.id)}">${symbol(row.state, row.harness)}<span class="lab${child ? ' t-dim' : ''}">${label}</span><button type="button" class="copy" data-copy="${esc(row.id)}" title="${esc(row.id)}">Copy id</button><span class="ph">${esc(row.phrase)}</span>${prompt}</div>`;
+}
+
+function card(repo, open, hidePrompts) {
+  const isOpen = open.has(repo.repo);
+  const hasActive = repo.rows.some(active);
+  const toggle = `data-repo="${esc(repo.repo)}" aria-expanded="${isOpen}"`;
+  if (!hasActive && !isOpen) {
+    const count = repo.rows.length;
+    return { lines: 1, html: `<section class="b-card other quiet" data-card="${esc(repo.repo)}"><button type="button" class="qhead" ${toggle}><span class="chev">▸</span><span class="repo-name">${esc(repo.name)}</span><span class="stp">${count} ${count === 1 ? 'session' : 'sessions'} · ${esc(repo.rows[0]?.phrase)}</span></button></section>` };
+  }
+  const working = repo.rows.filter(row => row.state === 'busy');
+  const kept = new Set(working.slice(0, 2));
+  const shown = isOpen ? repo.rows : repo.rows.filter(row => row.state === 'waiting' || row.state === 'stale' || kept.has(row));
+  const moreWorking = Math.max(0, working.length - 2);
+  const recent = repo.rows.filter(row => !active(row)).length;
+  const label = [moreWorking ? `+${moreWorking} more working` : '', recent ? `${recent} recent` : ''].filter(Boolean).join(' · ');
+  const button = !hasActive ? '' : isOpen
+    ? `<button type="button" class="more" ${toggle}>Show less</button>`
+    : label ? `<button type="button" class="more${moreWorking ? ' running' : ''}" ${toggle}>${moreWorking ? symbol('busy', 'claude') : ''}${label}</button>` : '';
+  const tier = repo.tier === 'waiting' ? '<span class="tier t-warn">◆ waiting</span>'
+    : !working.length && repo.rows.some(row => row.state === 'stale')
+      ? '<span class="tier t-stale">◆ stale</span>'
+      : '<span class="tier t-dim">working</span>';
+  const header = hasActive ? `<h3><span class="repo-name">${esc(repo.name)}</span><span class="stp">${stepText(repo.step)}</span>${tier}</h3>`
+    : `<button type="button" class="qhead" ${toggle}><span class="chev">▾</span><span class="repo-name">${esc(repo.name)}</span></button>`;
+  let lines = 1 + (button ? 1 : 0);
+  const rows = shown.map(row => {
+    const children = row.children || [];
+    const handoffs = row.handoffs || [];
+    lines += (1 + children.length) * (hidePrompts ? 2 : 3) + handoffs.length;
+    return rowHtml(row, false, hidePrompts) + children.map(child => rowHtml(child, true, hidePrompts)).join('')
+      + handoffs.map(hand => `<div class="hand">⚠ hand-off: ${esc(hand.outcome)}</div>`).join('');
+  }).join('');
+  const tierClass = repo.tier === 'waiting' ? 'waiting' : hasActive ? 'busy' : 'other';
+  return { lines, html: `<section class="b-card ${tierClass}" data-card="${esc(repo.repo)}">${header}${rows}${button}</section>` };
+}
+
+export function render(report, { open = new Set(), hidePrompts = false, columns = 1, now = report.receivedAt } = {}) {
+  const repos = report.repos || [];
+  const cards = repos.map(repo => card(repo, open, hidePrompts));
+  const grid = `<div class="b-grid">${place(cards.map(card => card.lines), columns).map(column => `<div class="b-col">${column.map(index => cards[index].html).join('')}</div>`).join('')}</div>`;
+  const connection = report.connection === 'reconnecting' ? 'recon' : report.connection === 'error' ? 'err' : '';
+  const banner = connection === 'recon' ? '<div class="banner recon">Lost the connection to multi-link web. Retrying… The rows below are from before.</div>'
+    : connection === 'err' ? `<div class="banner">${esc(report.error)} · Showing the last good data.</div>` : '';
+  const body = cards.length ? grid : report.repos
+    ? '<div class="empty"><b>No sessions in the last 2 hours</b>Waiting and stale sessions show here at any age.</div>'
+    : '<div class="empty">Starting…</div>';
+  return `<header class="top"><h1 class="brand">multi-link</h1>${report.waiting ? `<span class="pill warn">${esc(report.waiting)} waiting</span>` : ''}<span class="pill ${report.running ? 'run' : 't-dim'}">${report.running ? 'running' : 'nothing running'}</span><button type="button" class="sw" id="hide-prompts" role="switch" aria-checked="${hidePrompts}"><span class="knob" aria-hidden="true"></span>Hide prompts</button><span class="status ${connection}" role="status"><span class="dot" aria-hidden="true"></span><span id="status-text">${esc(statusText(report, now))}</span></span></header>${banner}${body}<footer class="footer"><span>${repos.length} repos · last 2 h</span><span>read-only</span></footer>`;
+}

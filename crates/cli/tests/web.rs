@@ -93,16 +93,37 @@ fn check(response: &str, status: u16) {
 #[test]
 fn routes_guards_and_snapshot_match_contract() {
     let web = Web::start();
-    for (path, mime) in [
-        ("/", "text/html; charset=utf-8"),
-        ("/app.mjs", "text/javascript; charset=utf-8"),
-        ("/main.mjs", "text/javascript; charset=utf-8"),
-        ("/app.css", "text/css; charset=utf-8"),
-        ("/icon.svg", "image/svg+xml"),
+    for (path, mime, embedded) in [
+        (
+            "/",
+            "text/html; charset=utf-8",
+            include_str!("../web/index.html"),
+        ),
+        (
+            "/app.mjs",
+            "text/javascript; charset=utf-8",
+            include_str!("../web/app.mjs"),
+        ),
+        (
+            "/main.mjs",
+            "text/javascript; charset=utf-8",
+            include_str!("../web/main.mjs"),
+        ),
+        (
+            "/app.css",
+            "text/css; charset=utf-8",
+            include_str!("../web/app.css"),
+        ),
+        (
+            "/icon.svg",
+            "image/svg+xml",
+            include_str!("../web/icon.svg"),
+        ),
     ] {
         let r = web.get(&format!("{path}?ignored=yes"));
         check(&r, 200);
         assert!(r.contains(mime));
+        assert_eq!(r.split_once("\r\n\r\n").unwrap().1, embedded, "{path}");
     }
     check(&web.get("/nope"), 404);
     for method in ["POST", "HEAD", "OPTIONS"] {
