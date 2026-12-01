@@ -91,6 +91,22 @@ fn check(response: &str, status: u16) {
     assert!(!lower.contains("access-control-allow"));
 }
 #[test]
+fn served_icon_matches_app_icon() {
+    let expected = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../apps/menubar/Resources/AppIcon.svg"),
+    )
+    .unwrap();
+    let web = Web::start();
+    let response = web.get("/icon.svg");
+    check(&response, 200);
+    assert_eq!(
+        response.split_once("\r\n\r\n").unwrap().1.as_bytes(),
+        expected
+    );
+}
+
+#[test]
 fn routes_guards_and_snapshot_match_contract() {
     let web = Web::start();
     for (path, mime, embedded) in [
