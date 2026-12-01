@@ -14,6 +14,7 @@ uninstall and hook setup are in [install.md](install.md).
 - [Loading screen](#loading-screen)
 - [Claude Code pane (retired)](#claude-code-pane-retired)
 - [Menu-bar app (macOS)](#menu-bar-app-macos)
+- [Web page](#web-page)
 - [States and links (Release 1.6)](#states-and-links-release-16)
 - [Run](#run)
 - [Limitations and validation](#limitations-and-validation)
@@ -41,7 +42,8 @@ the app installs with `brew` and the CLI can be used from Terminal ([install](in
 Release 1.20 fixes two setup bugs: the setup window no longer keeps a stale "Notifications are not allowed" line under
 a green row, and hooks owned by another copy of multi-link are reported as `other copy` (exit 0, no fix command)
 instead of `outdated`; only `--take-over` or the app's **Turn on** moves them ([hook setup](install.md#hook-setup),
-[check](history/phase24-check.md)).
+[check](history/phase24-check.md)). Release 1.21 adds [`multi-link web`](#web-page): the menu bar's view in a browser
+tab on this Mac, in the terminal dashboard's style ([check](history/phase27-check.md)).
 
 What the releases add up to:
 
@@ -54,6 +56,7 @@ What the releases add up to:
 - Draws one PLAN.md step as boxes along time: who planned, implemented, reviewed and fixed, in order.
 - Shows every live session at once as a card: its state, for how long, its last few calls and the run it handed to.
 - Opens in about 2 s, with a school of fish and a real file counter while the first load runs.
+- Shows the menu bar's view in a browser tab, live, on this Mac only.
 
 ## Home screen
 
@@ -254,6 +257,27 @@ Release 1.18 ships it as one download with the CLI inside and a setup window ([i
 - On a MacBook with a notch and a full menu bar, macOS hides new items behind the notch. If `ml` doesn't appear, remove
   or ⌘-drag away a menu-bar icon or two.
 
+## Web page
+
+`multi-link web` (Release 1.21) serves the menu bar's report as a page on `http://127.0.0.1:4747/` (board 27, layout
+W-B, terminal style; [design](design.md#phase-27-decisions)). One card per repo, placed in as many 320 px columns as
+fit (one on a phone-width window):
+
+- A repo with no working, waiting or stale session shows one line, `▸ name · N sessions · <latest phrase>`; click it to
+  open the card.
+- An active card shows every waiting or stale session and the first 2 working ones, with their Codex hand-offs, then
+  `● +k more working · m recent`; click it for every row, `Show less` to fold again.
+- Codex rows show what Codex last said (or the prompt, when nothing was said yet); other rows show the prompt. **Hide prompts** hides both. The folds and the
+  switch are remembered per browser.
+- The tab title is `(N) multi-link` while N sessions wait on you. If the server stops, a banner says so and the page
+  reconnects by itself when it is back.
+- The only action is **Copy id**. Colours are the terminal dashboard's (dark) or the same roles on white (light), by
+  your system setting; the tab icon is the app's icon.
+
+It binds `127.0.0.1` only and answers only requests whose `Host` is `127.0.0.1:<port>` or `localhost:<port>`
+(otherwise `421`), refuses any request that carries another site's `Origin` header (`403`), and sends a strict Content-Security-Policy. At most 16 tabs
+stream at once. It never writes notification markers or takes the menu-bar app's lock, so it can run beside the app.
+
 ## States and links (Release 1.6)
 
 Each rule below reads a format that Claude Code or Codex does not document; only the `SessionEnd` hook event is
@@ -333,11 +357,10 @@ corresponding external program; hook recording writes multi-link's own state dir
 
 `multi-link --version` (or `-V`) prints the installed CLI version.
 
-`multi-link web --open` opens a read-only report view in your browser at `http://127.0.0.1:4747/`.
-Use `--port 0` for a free port (the command prints its URL), or `--port <n>` to choose one.
-It refreshes every 3 seconds while running; Ctrl-C stops it. The current page shows the raw report;
-the card layout is a later step. It accepts `--root` and `--now` for fixture data, makes no outbound
-network calls, and never writes notification markers or takes the menu-bar app's lock.
+`multi-link web --open` opens the [web page](#web-page) in your browser at `http://127.0.0.1:4747/`.
+Use `--port 0` for a free port (the command prints its URL), or `--port <n>` to choose one; a port in use exits 1
+with a hint. It refreshes every 3 seconds while running; Ctrl-C stops it. It accepts `--root` and `--now` for fixture
+data and makes no outbound network calls.
 
 Use ↑/↓ to select, Enter (or `t`) to open a repo view, `o` to open (or jump to a running session's terminal tab,
 without leaving the TUI), `f` to fork, Esc to return, and

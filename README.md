@@ -115,6 +115,12 @@ and the hook details are in [docs/install.md](docs/install.md).
 hand-offs. Click a session row to open it or jump to its terminal tab; click a Codex row to copy its id.
 `Open TUI` opens the terminal dashboard, and `Setup…` reopens the setup window.
 
+**Browser.** Run `multi-link web --open` to see the menu bar's view in a browser tab at `http://127.0.0.1:4747/`:
+one card per repo, styled like the terminal dashboard. Repos with nothing working, waiting or stale fold to one line,
+and each card shows its first 2 working sessions (click to see the rest). **Hide prompts** hides the quoted prompts.
+The tab title shows how many sessions wait on you. It is read-only (only **Copy id**) and updates every 3 seconds.
+Ctrl-C stops it.
+
 **Terminal dashboard.** Run `multi-link tui` (or `multi-link tui --live` to start on the live grid).
 
 | Key | What it does |
@@ -145,7 +151,8 @@ multi-link open <session-id-prefix> --dry-run
 - It reads the transcript files Claude Code and Codex already write on your Mac (`~/.claude`, `~/.codex`), plus each
   repo's git metadata and plan files.
 - An optional Claude Code hook records hand-offs as they happen, so more links are `confirmed`.
-- Nothing leaves your machine: multi-link itself makes no network calls (only Homebrew or your browser download it).
+- Nothing leaves your machine: multi-link itself makes no outbound network calls (only Homebrew or your browser
+  download it). `multi-link web` listens on `127.0.0.1` only, for your own browser.
 - Built with Rust (the CLI and the terminal dashboard, `crates/`) and SwiftUI (the menu-bar app, `apps/menubar/`).
   The app runs the CLI bundled inside it.
 - Neither tool documents its transcript format, so every rule is a reading of real files, built to fall back to
@@ -161,6 +168,8 @@ multi-link open <session-id-prefix> --dry-run
 - **Links matched by time can be wrong.** Only `confirmed` links are certain.
 - **Codex "waiting on you" is not detected**, and Codex "done" only means its last turn completed.
 - **The terminal jump works in Terminal.app**; iTerm2 is untested, and tmux and other terminals are not supported.
+- **The browser page listens on this Mac only** (`127.0.0.1`), but any other user account on the same Mac can open
+  it while it runs. Phone access over your network is not built yet.
 - **JSON output includes prompt text** (prompts of up to 120 characters each, and the graph's last messages). Check
   before you share it.
 

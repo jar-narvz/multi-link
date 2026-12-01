@@ -82,7 +82,8 @@ sudo mkdir -p /usr/local/bin && sudo ln -s '/Applications/multi-link.app/Content
 (The window fills in the app's real path.) `ln` has no `-f`, so it never replaces a file already at that path, and the
 app never runs `sudo` itself. If a path holds something else, the window shows it and offers nothing over it. Check
 with `command -v multi-link`: an earlier `PATH` entry wins (for example `~/.cargo/bin` from a source build). Through
-any of these links, `multi-link setup` and `hook apply` still write the app's own path into the hooks.
+any of these links, `multi-link setup` and `hook apply` still write the app's own path into the hooks. The same link
+gives you `multi-link web --open`, the browser view ([reference](reference.md#web-page)).
 
 
 ### Build from source
