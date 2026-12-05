@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  workflow_call:
 
 permissions:
   contents: read
@@ -49,6 +48,8 @@ jobs:
           node --test 'crates/cli/web/tests/*.test.mjs'
       - name: Cask automation tests
         run: sh tools/tests/cask.sh
+      - name: Release gate tests
+        run: sh tools/tests/ci-gate.sh
       - name: Rust tests
         run: TZ=UTC cargo test --workspace --locked
       - name: Clippy

@@ -14,23 +14,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check:
-    runs-on: macos-15
-    timeout-minutes: 10
+  # CI already ran on this commit when it was pushed to main. Re-running it here took a second macOS runner per
+  # tag, and run 46769391783 (v1.21) died waiting for one. This job only asks GitHub for that result, on Ubuntu.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - name: Check release tag
-        run: tools/release-check.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
-
-  ci:
-    needs: check
-    uses: ./.github/workflows/ci.yml
+      - name: Wait for CI on main to pass for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci-gate.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA"
 
   release:
-    needs: [check, ci]
+    needs: gate
     runs-on: macos-15
     timeout-minutes: 60
     permissions:
@@ -41,6 +43,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      # Needs PlistBuddy, so it runs here on macOS rather than in a job of its own (one macOS runner per tag).
+      - name: Check release tag
+        run: tools/release-check.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
       - name: Select and verify toolchains
         run: |
           set -euo pipefail

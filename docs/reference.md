@@ -500,8 +500,12 @@ For the maintainer. Releases are built by GitHub Actions, never by hand.
    for the [CI workflow](../.github/workflows/ci.yml) to pass.
 2. Tag that commit and push the tag: `git tag v1.20 && git push origin v1.20` (with the new version). The
    [release workflow](../.github/workflows/release.yml) refuses a tag that doesn't equal `v` + the plist version or whose
-   commit is not on `main`, runs the CI job on it, builds the DMG with `apps/menubar/release.sh`, and opens a **draft**
-   release with exactly two files: `multi-link-<version>-arm64.dmg` and its `.sha256`.
+   commit is not on `main`, waits (up to 45 min, on Ubuntu) until the CI run from pushing that commit to `main` has
+   passed, builds the DMG with `apps/menubar/release.sh` on the only macOS runner it uses, and opens a **draft**
+   release with exactly two files: `multi-link-<version>-arm64.dmg` and its `.sha256`. Tag the commit CI ran on: if a
+   later push cancelled that commit's CI run, re-run it first (`gh run rerun <id>`).
+   If a job fails with "not acquired by Runner" (GitHub's macOS capacity, no code error), re-run it:
+   `gh run rerun <release run id> --failed`.
 3. Check the draft on the releases page (the two files and their sizes), then click **Publish release**.
 4. Publishing runs the [cask workflow](../.github/workflows/cask.yml), which checks the two files and their checksum and
    pushes `Casks/multi-link.rb` at the new version to [`jar-narvz/homebrew-tap`](https://github.com/jar-narvz/homebrew-tap)
