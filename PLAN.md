@@ -3988,10 +3988,44 @@ Later phases (ordered, planned one at a time after this one closes; each gets it
   `(cd apps/menubar && swift test)` → 48 pass (unchanged); `python3 -I tools/check-links.py` → exit 0;
   `apps/menubar/release.sh` → DMG 1.21; the owner's answer recorded.
 
+### Step 27.3b — Release survives a macOS runner shortage (Claude)
+- Why: Release run 46769391783 (tag `v1.21`, 2026-12-01) failed with no code error: its reusable `ci / test` job
+  was "not acquired by Runner of type hosted even after multiple attempts" and GitHub cancelled it after 15 min
+  (annotation: macOS arm64 capacity). The same commit had passed CI on `main` 20 min earlier (run 46766276298).
+  The Release workflow queued three macOS jobs in a row (check, a full CI re-run, release), so each tag took three
+  chances on a macOS runner, and one of them only repeated work already done.
+- Scope: `release.yml` drops the `ci` re-run. A new `gate` job on `ubuntu-latest` (plenty of capacity) runs
+  `tools/ci-gate.sh`, which asks the GitHub API for CI runs of the tagged commit pushed to `main`: any success → pass;
+  any queued or running → wait and ask again (default every 30 s, up to 45 min); otherwise (none, or all failed or
+  cancelled) → fail with a message saying to re-run CI on `main`. The `check` job's tag checks move into the
+  `release` job (they need `PlistBuddy`, so macOS), leaving one macOS job per release. A shape test fails if
+  `release.yml` runs more than one macOS job or calls `ci.yml` again.
+- Not in scope: auto-retrying runner failures (GitHub has no setting for it, and a retry loop could spin without
+  bound); the one remaining macOS job can still hit the shortage, the remedy is `gh run rerun <id> --failed`.
+- Files: `.github/workflows/release.yml`, `.github/workflows/ci.yml` (one step runs the new test; unused
+  `workflow_call` removed), `tools/ci-gate.sh`, `tools/tests/ci-gate.sh`, `docs/reference.md` (release steps),
+  `PROGRESS.md`
+- Verify: `sh tools/tests/ci-gate.sh` → all PASS, exit 0; `sh tools/tests/release.sh` → exit 0 (unchanged);
+  `actionlint` → no output, exit 0. On GitHub (owner, after push): the next tag's Release run shows jobs `gate`
+  (ubuntu) and `release` (macOS) only.
+
 ### Backlog (ordered, uncommitted)
 `hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost, terminal style in 27.2b), with phone on LAN, timeline / step graph and browser notifications as Phases 28–30 · notarized download (if the owner enrolls).
 
 ## Review log
+
+### 2026-12-04 — Step 27.3b: release gate (adversarial Claude subagent review)
+| # | Finding | Decision |
+|---|---|---|
+| 1 | A tagged commit whose main CI run was cancelled by a later push (or skipped in a multi-commit push) now fails the gate; the old flow ran CI on the tag itself | Accepted as docs: reference says tag the commit CI ran on, or `gh run rerun` its cancelled run; the gate's error says the same. Rejected "accept a passing descendant": it would release code CI never tested as such |
+| 2 | No CI run yet (tag pushed with main) fails at once | Accepted: the first `CI_GATE_EMPTY_TRIES` (4, 2 min) asks treat "no run" as pending; tested |
+| 3 | `docs/reference.md` still said the workflow runs CI on the tag | Accepted: rewritten, plus the runner-shortage rerun command; file added to the step |
+| 4 | A 4xx (permissions, renamed workflow) was retried for 45 min | Accepted: fail at once on HTTP 4xx, retry others; tested |
+| 5 | A bad tag is caught only after the gate's wait, on macOS | Rejected: tags are made from the reference steps, and a second macOS job is what this step removes |
+| 6 | Tests never exercised the `--jq` filter | Accepted: the fake `gh` builds raw API JSON and runs real `jq` with the gate's filter |
+| 7 | The shape grep can be fooled (`matrix.os`, odd spacing) | Rejected: low risk; it guards against the plain regression (re-adding the `ci` job) |
+| 8 | Annotated tags | Rejected: `GITHUB_SHA` is the commit (run 46769391783 `headSha` = `v1.21^{commit}`) |
+| 9 | `workflow_call` in ci.yml is now unused | Accepted: removed |
 
 ### 2026-12-01 — Step 27.2b: terminal style and app icon (Claude, owner request)
 | # | Finding | Decision |
