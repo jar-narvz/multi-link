@@ -1,6 +1,13 @@
 # PROGRESS.md — multi-link
 
 ## Current state
+**Step 27.3b is done locally (2026-12-04): a tag now needs one macOS runner, not three.**
+- Release run 46769391783 (`v1.21`) failed only because GitHub never gave its `ci / test` job a macOS runner. CI
+  already passed on that commit (run 46766276298). Owner: `gh run rerun 46769391783 --failed` to finish 1.21 (the
+  rerun uses the tag's old workflow file); the new flow starts with the next tag.
+- `release.yml` = `gate` (Ubuntu, `tools/ci-gate.sh` waits for main's CI on the commit) → `release` (macOS, tag
+  check + build). Tag the commit CI ran on; a runner shortage is fixed by `gh run rerun <id> --failed`.
+
 **Phase 27: Step 27.3 Claude side is done (2026-12-01); waiting on the owner checklist (stop and ask).**
 - Release 1.21 is ready locally: docs (README "Browser", reference "Web page", install, limitations), version 1.21 /
   1.21.0, `docs/history/phase27-check.md` with Claude's real check and the 8-item owner checklist.
@@ -1133,6 +1140,23 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-04 — Step 27.3b: Release survives a macOS runner shortage — Claude (adversarial subagent review)
+- Did: Diagnosed run 46769391783: annotation "The job was not acquired by Runner of type hosted even after multiple
+  attempts" on `ci / test`, cancelled at 15 min, `release` skipped; same SHA 670fb57 green in CI run 46766276298.
+  Replaced the Release workflow's `check` + reusable `ci` macOS jobs with an Ubuntu `gate` job and moved the tag check
+  into the one macOS `release` job. Added a CI step for the gate tests; removed the unused `workflow_call`.
+- Changed: `.github/workflows/release.yml`, `.github/workflows/ci.yml`, `tools/ci-gate.sh`, `tools/tests/ci-gate.sh`,
+  `docs/reference.md`, `PLAN.md`, `PROGRESS.md`.
+- Verify (Claude, 2026-12-04): `sh tools/tests/ci-gate.sh` → 15 PASS, exit 0 (also under `dash`); `sh
+  tools/tests/release.sh` → exit 0; `actionlint` → no output, exit 0; `python3 -I tools/check-links.py` →
+  `check-links: 142 links ok`. Live read-only API: `CI_GATE_TRIES=1 tools/ci-gate.sh jar-narvz/multi-link 670fb57…`
+  → "CI passed", exit 0; an all-zero SHA → "no successful CI run", exit 1. Mutation: breaking the jq path
+  (`.runs[]`) fails the tests. Not verifiable locally: the workflow on GitHub runs at the next tag.
+- Review: Claude-only (direct owner request, no Codex). Adversarial Claude subagent, 9 findings: 5 accepted and
+  fixed, 1 as docs, 3 rejected with reasons (PLAN.md Review log, 2026-12-04).
+- Gotchas: Dropping `// ""` from the jq filter is harmless (jq prints `null`, still not "completed success"), so a
+  mutation test must break the path instead. GitHub has no auto-retry for runner acquisition; a rerun is manual.
 
 ### 2026-12-01 — Step 27.3: Real check, docs, Release 1.21 (Claude side) — Claude (Codex review)
 - Did: Real check of `multi-link web` on this Mac (built-in browser, real `~`): rows equal to `menubar --json` from
