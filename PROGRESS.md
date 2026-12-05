@@ -1,6 +1,14 @@
 # PROGRESS.md — multi-link
 
 ## Current state
+**Phase 27 is closed (2026-12-04): Release 1.21 is published; owner check all pass** (`docs/history/phase27-check.md`
+→ "Owner answer"). The owner runs 1.21 from Homebrew; `multi-link web` works from `/opt/homebrew/bin`.
+- Next: nothing is planned; the owner picks. Ordered options in PLAN.md: Phase 28 (phone on LAN; owner decides plain
+  HTTP vs self-signed HTTPS vs Tailscale first), Phase 29 (repo timeline / step graph), Phase 30 (browser
+  notifications), notarized download (if the owner enrolls), tmux / Herdr panes.
+- The next tag is the first to use Step 27.3b's `gate` → `release` flow; watch that run once.
+- Chrome caches favicons per origin: a page icon change may need a hard reload of `/icon.svg` (seen in item 8).
+
 **Step 27.3b is done locally (2026-12-04): a tag now needs one macOS runner, not three.**
 - Release run 46769391783 (`v1.21`) failed only because GitHub never gave its `ci / test` job a macOS runner. CI
   already passed on that commit (run 46766276298). Owner: `gh run rerun 46769391783 --failed` to finish 1.21 (the
@@ -1140,6 +1148,18 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-04 — Phase 27 close: owner check, Release 1.21 published — Claude (with the owner)
+- Did: Walked the owner through `docs/history/phase27-check.md` items 4–8 (1–3 done before the session) and checked
+  each read-only; recorded the results under "Owner answer".
+- Changed: `docs/history/phase27-check.md`, `PROGRESS.md`.
+- Verify (Claude, 2026-12-04): `gh release view v1.21` → `isDraft` false, Latest; cask run 47484799740 `success`, tap
+  `version "1.21"`, cask `sha256` = release `.sha256` (`1d857a9f…5161`); `brew list --cask --versions multi-link` →
+  `multi-link 1.21`; `/opt/homebrew/bin/multi-link --version` → `multi-link 1.21.0`; `python3 -I
+  tools/check-links.py` → `check-links: 142 links ok`. Item 8 (Safari, Copy id, Ctrl-C): owner answer "all pass".
+- Review: none needed (docs only, no code).
+- Gotchas: Chrome showed Step 27.2's placeholder favicon from a Dec 1 visit; the server sent the right icon
+  (byte-identical to `AppIcon.svg`); a hard reload of `/icon.svg` fixed it.
 
 ### 2026-12-04 — Step 27.3b: Release survives a macOS runner shortage — Claude (adversarial subagent review)
 - Did: Diagnosed run 46769391783: annotation "The job was not acquired by Runner of type hosted even after multiple

@@ -126,3 +126,25 @@ read-only (the "Claude checks" line).
    **Hide prompts** hides the quoted lines; clicking a `[copy id]` shows `Copied` and pastes a session id. Ctrl-C in
    Terminal stops it, and the page then says it lost the connection.
    Claude checks: nothing more to read here; your answer is the result.
+
+## Owner answer
+
+2026-12-04: **all pass.** The owner ran items 1–8 with Claude; Claude checked each read-only.
+
+| Item | Result |
+|---|---|
+| 1 push | `main` fast-forwarded and pushed; `origin/main` later at `80f53f3` (with Step 27.3b), Info.plist `1.21` |
+| 2 CI | run 46766276298 on `670fb57` → `success` |
+| 3 tag | `v1.21` → `670fb57`; release run 46769391783 first failed only because `ci / test` never got a macOS runner (the reason for Step 27.3b); `gh run rerun --failed` → `check`, `ci / test`, `release` all `success` |
+| 4 draft | `multi-link 1.21`, `isDraft` true, exactly `multi-link-1.21-arm64.dmg` 3,129,327 bytes and `.sha256` 92 bytes |
+| 5 publish | `gh release edit v1.21 --draft=false --latest`; `isDraft` false, `publishedAt` 2026-12-05T05:37:41Z, marked Latest |
+| 6 tap | `cask.yml` run 47484799740 (event `release`) → `success`; tap cask `version "1.21"`, `sha256 "1d857a9f…5161"` = the release `.sha256` |
+| 7 brew upgrade | owner quit the app, ran `brew update && brew upgrade --cask multi-link` (1.20 → 1.21), opened it: no prompt. `brew list --cask --versions` → `multi-link 1.21`; `/opt/homebrew/bin/multi-link --version` → `multi-link 1.21.0`; quarantine `03c1;…` (approval kept); `multi-link-menubar` and its watcher running |
+| 8 page | `multi-link web --open` printed `multi-link web: http://127.0.0.1:4747/` and opened the default browser (Chrome). In Safari: app icon, real repos as cards, Copy id → `Copied` and a pasted session id, Ctrl-C → the page reports the lost connection. Claude, in the built-in browser on the same server: title `(1) multi-link`, `/icon.svg` byte-identical to `AppIcon.svg`, Hide prompts hides and restores the quoted lines, cards update live |
+
+Found during item 8: Chrome showed Step 27.2's old placeholder favicon (orange square with arrows), cached from the
+owner's Dec 1 visit to the same origin. The server already sent the app icon; a hard reload of `/icon.svg` fixed
+it. No released build ever served the old icon, so no change was made.
+
+Phase 27 is closed. Still not covered live: a real server restart seen from Safari (reconnect was checked in the
+built-in browser on Dec 1).
