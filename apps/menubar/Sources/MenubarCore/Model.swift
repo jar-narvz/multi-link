@@ -31,6 +31,8 @@ public struct Row: Decodable, Equatable, Sendable {
     public let label: String
     public let step: String?
     public let state: String
+    public let status: String?
+    public let needs: String?
     public let phrase: String
     public let asked: String?
     public let said: String?
@@ -44,6 +46,8 @@ public struct Child: Decodable, Equatable, Sendable {
     public let id: String
     public let harness: String
     public let state: String
+    public let status: String?
+    public let needs: String?
     public let phrase: String
     public let asked: String?
     public let said: String?
