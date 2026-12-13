@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board: session states at a glance</title>
+<!-- State-colour board (2026-12-12, Phase 28 on hold). Rows come from fixtures/expected/menubar/multi-repo.json;
+     rows marked † are added because no fixture has a question or a your-turn session yet. Owner picks a palette. -->
+<style>
+:root {
+  --page: #f4f4f2; --panel: #ffffff; --ink: #1f2329; --dim: #5d6573; --line: #d5d9e0;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] { --page: #08090c; --panel: #121419; --ink: #d7dae0; --dim: #9aa1ae; --line: #2a2f3a; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 var(--sans); }
+.wrap { max-width: 1500px; margin: 0 auto; padding: 24px 24px 60px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 0; }
+.lede { color: var(--dim); max-width: 900px; margin: 0 0 16px; }
+.bar { position: sticky; top: 0; z-index: 5; background: var(--page); padding: 10px 0; display: flex; gap: 10px; align-items: center; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+.bar button { font: inherit; padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.bar button[aria-pressed="true"] { border-color: var(--ink); font-weight: 600; }
+.bar .note { color: var(--dim); margin-left: auto; font-size: 13px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 28px; }
+.fact { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font-size: 13px; }
+.fact b { display: block; margin-bottom: 4px; font-size: 14px; }
+table.vocab { border-collapse: collapse; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 32px; font-size: 13px; }
+.vocab th, .vocab td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.vocab th { color: var(--dim); font-weight: 600; }
+.vocab td.sym { font-family: var(--mono); white-space: nowrap; }
+.tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); white-space: nowrap; }
+.tag.new { border-color: #b07d00; color: #b07d00; }
+
+section.pal { margin: 0 0 44px; }
+.pal-head { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+.pal-head p { margin: 0; color: var(--dim); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 14px; font: 13px var(--mono); }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+.surfaces { display: grid; grid-template-columns: minmax(0, 1.25fr) 340px minmax(0, 1.25fr); gap: 16px; align-items: start; }
+@media (max-width: 1150px) { .surfaces { grid-template-columns: 1fr; } }
+.surface-label { font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 6px; }
+
+/* ---------- state colours, per palette and theme (set on .pal) ---------- */
+.pal { --claude: #b4582a; --codex: #2c64c4; }
+:root[data-theme="dark"] .pal, .term { --claude: #f2a36b; --codex: #7db3ff; }
+
+/* A: green = working (owner's idea) */
+.pal.A { --work: #1b7d3e; --work-bg: #eef8f1; --ask: #8c6400; --ask-bg: #fdf6e3; --turn: #6b4fc8; --turn-bg: #f4f0fe; --stuck: #c03d3d; --stuck-bg: #fdf0f0; --ended: #6b7380; }
+:root[data-theme="dark"] .pal.A, .pal.A .term { --work: #5fd38a; --work-bg: #0f1a13; --ask: #e8c468; --ask-bg: #1b170c; --turn: #b79cff; --turn-bg: #161222; --stuck: #e86f6f; --stuck-bg: #1e1111; --ended: #8a919c; }
+/* B: green = done (your turn), working = teal */
+.pal.B { --work: #0e7490; --work-bg: #ecf7fa; --ask: #8c6400; --ask-bg: #fdf6e3; --turn: #2f7d45; --turn-bg: #eef8f1; --stuck: #c03d3d; --stuck-bg: #fdf0f0; --ended: #6b7380; }
+:root[data-theme="dark"] .pal.B, .pal.B .term { --work: #4fc3dc; --work-bg: #0c171b; --ask: #e8c468; --ask-bg: #1b170c; --turn: #7ccb8e; --turn-bg: #0f1a13; --stuck: #e86f6f; --stuck-bg: #1e1111; --ended: #8a919c; }
+/* C: only what needs you is loud; working is a small green dot on neutral */
+.pal.C { --work: #1b7d3e; --work-bg: transparent; --ask: #8c6400; --ask-bg: #fdf6e3; --turn: #6b4fc8; --turn-bg: transparent; --stuck: #c03d3d; --stuck-bg: transparent; --ended: #6b7380; }
+:root[data-theme="dark"] .pal.C, .pal.C .term { --work: #5fd38a; --work-bg: transparent; --ask: #e8c468; --ask-bg: #1b170c; --turn: #b79cff; --turn-bg: transparent; --stuck: #e86f6f; --stuck-bg: transparent; --ended: #8a919c; }
+
+.s-work { color: var(--work); } .s-ask { color: var(--ask); } .s-turn { color: var(--turn); }
+.s-stuck { color: var(--stuck); } .s-ended { color: var(--ended); }
+.pulse { display: inline-block; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+.h-claude { color: var(--claude); } .h-codex { color: var(--codex); }
+.pal.C .row.st-work .phrase { color: inherit; }
+.pal.C .row.st-turn .phrase { font-weight: 400; }
+
+/* ---------- terminal (TUI home cards; the TUI is dark only) ---------- */
+.term { background: #0e1014; color: #d7dae0; font: 12.5px/1.45 var(--mono); border-radius: 8px; padding: 10px 12px 12px; border: 1px solid #2a2f3a; }
+.term .sum { display: flex; gap: 16px; flex-wrap: wrap; padding-bottom: 6px; border-bottom: 1px solid #2a2f3a; margin-bottom: 8px; }
+.term .sum b { color: #d7dae0; }
+.term .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.term .card { border: 1px solid #2a2f3a; padding: 2px 8px 6px; min-width: 0; }
+.term .card .hd { display: flex; gap: 8px; padding: 2px 0 4px; }
+.term .card .hd b { white-space: nowrap; }
+.term .card .hd .st { margin-left: auto; white-space: nowrap; }
+.term .dimt { color: #9aa1ae; }
+
+.row { display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto; column-gap: 1ch; padding: 2px 0; }
+.row .lab { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .phrase { grid-column: 2 / 4; font-weight: 600; }
+.row .phrase.quiet { font-weight: 400; }
+.row.child { margin-left: 2ch; }
+.row.child .lab { opacity: .8; }
+.row .ask { grid-column: 2 / 4; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dag { opacity: .55; font-size: 11px; }
+
+/* ---------- menu bar popover ---------- */
+.mb { font: 13px/1.35 var(--sans); }
+.mb .menubar { height: 24px; border-radius: 8px 8px 0 0; display: flex; justify-content: flex-end; align-items: center; gap: 14px; padding: 0 12px; font-size: 13px; background: #e6e6e6; color: #1d1d1f; }
+:root[data-theme="dark"] .mb .menubar { background: #2b2b2e; color: #f5f5f7; }
+.mb .menubar .ml { padding: 1px 6px; border-radius: 4px; background: rgba(0,0,0,.12); font-weight: 600; }
+:root[data-theme="dark"] .mb .menubar .ml { background: rgba(255,255,255,.18); }
+.mb .pop { background: #f6f6f6; color: #1d1d1f; border: 1px solid #d0d0d0; border-radius: 0 0 10px 10px; padding: 8px 10px 10px; box-shadow: 0 8px 24px rgba(0,0,0,.15); }
+:root[data-theme="dark"] .mb .pop { background: #2a2a2d; color: #f5f5f7; border-color: #3d3d42; }
+.mb .pop .sum { font-size: 12px; display: flex; gap: 12px; padding: 2px 2px 8px; }
+.mb .blk { border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; background: rgba(0,0,0,.04); border: 1px solid transparent; }
+:root[data-theme="dark"] .mb .blk { background: rgba(255,255,255,.05); }
+.mb .blk.c-ask { border-color: var(--ask); background: var(--ask-bg); }
+.mb .blk .hd { display: flex; gap: 6px; font-weight: 600; margin-bottom: 2px; }
+.mb .blk .hd .st { margin-left: auto; font-weight: 500; font-size: 12px; }
+.mb .row { grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 6px; font-size: 12.5px; }
+.mb .row .phrase { font-weight: 500; font-size: 12px; }
+.mb .row .ask { font-size: 12px; }
+
+/* ---------- web page (mockup T look, light or dark) ---------- */
+.web { --wbg: #f7f7f5; --wcard: #ffffff; --wfg: #1f2329; --wdim: #5d6573; --wline: #d5d9e0; background: var(--wbg); color: var(--wfg); font: 12.5px/1.45 var(--mono); border: 1px solid var(--wline); border-radius: 8px; padding: 10px 12px 12px; }
+:root[data-theme="dark"] .web { --wbg: #0e1014; --wcard: #0e1014; --wfg: #d7dae0; --wdim: #9aa1ae; --wline: #2a2f3a; }
+.web .sum { display: flex; gap: 14px; flex-wrap: wrap; padding-bottom: 6px; border-bottom: 1px solid var(--wline); margin-bottom: 10px; }
+.web .sum .right { margin-left: auto; color: var(--wdim); }
+.web .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+.web .card { background: var(--wcard); border: 1px solid var(--wline); border-radius: 2px; padding: 3px 9px 6px; min-width: 0; }
+.web .card .hd { display: flex; gap: 8px; padding: 2px 0 5px; }
+.web .card .hd .st { margin-left: auto; }
+.web .row { border-top: 1px solid color-mix(in srgb, var(--wline) 60%, transparent); padding: 3px 0; }
+.web .row.child { border-top: 0; padding-top: 0; }
+.web .cp { color: var(--wdim); }
+.web .tabtitle { font: 12px var(--sans); color: var(--wdim); margin: -2px 0 8px; }
+.web .tabtitle span { border: 1px solid var(--wline); border-bottom: 0; border-radius: 6px 6px 0 0; padding: 2px 10px; }
+/* card emphasis shared by terminal and web */
+.surfaces .card.c-ask { border-color: var(--ask); background: var(--ask-bg); }
+.surfaces .card.c-work { border-color: color-mix(in srgb, var(--work) 55%, transparent); background: var(--work-bg); }
+.surfaces .card.c-turn { border-color: color-mix(in srgb, var(--turn) 55%, transparent); background: var(--turn-bg); }
+.surfaces .card.c-stuck { border-color: color-mix(in srgb, var(--stuck) 55%, transparent); background: var(--stuck-bg); }
+.pal.C .surfaces .card.c-work, .pal.C .surfaces .card.c-turn, .pal.C .surfaces .card.c-stuck { border-color: #2a2f3a; }
+.pal.C .surfaces .web .card.c-work, .pal.C .surfaces .web .card.c-turn, .pal.C .surfaces .web .card.c-stuck { border-color: var(--wline); }
+
+</style></head>
+<body>
+<div class="wrap">
+<h1>Session states at a glance</h1>
+<p class="lede">Need (owner, 2026-12-12): on every dashboard, see quickly which sessions are <b>working</b>, which are
+<b>done</b>, and which are <b>stopped waiting on me</b> (a question, an approval, or just my next message). Same rows
+everywhere; only the colours differ between palettes. Pick one palette (or mix: say which parts).</p>
+
+<div class="bar">
+  <button id="light" aria-pressed="true">Light</button>
+  <button id="dark" aria-pressed="false">Dark</button>
+  <span class="note">The terminal is always dark (the TUI has no light mode). Working dots pulse; reduced-motion stops it.</span>
+</div>
+
+<div class="facts">
+  <div class="fact"><b>1. Working is Claude's orange today</b>Busy cards and dots use <code>--claude</code> / <code>busy_card</code>, the same colour as the word “claude”. State and tool blur together. On every palette below, Claude/Codex colour stays on the tool name only.</div>
+  <div class="fact"><b>2. Green already means “done”</b>The TUI's <code>done</code> and the page's “checked” dot are green (<code>#7ccb8e</code>). Making working green (A, C) means done must move to another colour; B keeps green for done.</div>
+  <div class="fact"><b>3. “Your turn” is invisible</b>A Claude session whose turn ended and waits for your next message shows plain <code>idle · last active 47 min ago</code>, grey, the same as one you walked away from.</div>
+  <div class="fact"><b>4. Questions aren't detected</b>“Waiting on you” is only a permission prompt (session record <code>status: waiting</code>). A multiple-choice question or plan approval is not seen yet; that needs a real-data check of the transcript (undocumented). Fallback: one “needs you” state.</div>
+</div>
+
+<table class="vocab">
+  <thead><tr><th>State</th><th>Symbol and words</th><th>Means</th><th>Detected today?</th></tr></thead>
+  <tbody>
+    <tr><td>Needs you: question</td><td class="sym">◆ question: …</td><td>Claude asked a question (multiple choice, plan approval) and stopped.</td><td><span class="tag new">new</span> transcript check needed</td></tr>
+    <tr><td>Needs you: approve</td><td class="sym">◆ approve: Bash …</td><td>A permission prompt is open.</td><td>yes (<code>waiting</code>); the tool name is new</td></tr>
+    <tr><td>Your turn</td><td class="sym">◇ done · your turn</td><td>The turn finished; the session waits for your next message.</td><td><span class="tag new">new</span> today shown as <code>idle</code></td></tr>
+    <tr><td>Working</td><td class="sym">● working · 28 min</td><td>A turn is running.</td><td>yes (<code>busy</code>)</td></tr>
+    <tr><td>Stuck</td><td class="sym">! stuck · quiet since …</td><td>Said it was busy, but nothing happened for a long time.</td><td>yes (<code>stale</code>), renamed</td></tr>
+    <tr><td>Ended</td><td class="sym">○ ended 9:49pm</td><td>Process gone, or a Codex run finished its job.</td><td>yes (<code>finished</code>, Codex “done”)</td></tr>
+    <tr><td>Unknown</td><td class="sym">? state unknown</td><td>No signal either way.</td><td>yes (<code>unknown</code>)</td></tr>
+  </tbody>
+</table>
+
+<div id="palettes"></div>
+<p class="lede">† Rows added for the board: the fixture (<code>fixtures/expected/menubar/multi-repo.json</code>, now 10:20pm) has no
+question or your-turn session yet. Repo names, steps and times are the fixture's; the approve command text is made up.</p>
+</div>
+
+<script>
+// One data set, rendered three ways. st: ask | work | turn | stuck | ended | unknown
+const REPOS = [
+  { name: "repo-n", step: "step 4.1", rows: [
+    { h: "claude", lab: "step 4.1", st: "ask", phrase: "approve · since 10:12pm", ask: "Bash: rm -rf build/ && make", dag: true,
+      kids: [{ h: "codex", lab: "", st: "ended", phrase: "ended 9:49pm" }] } ] },
+  { name: "repo-m", step: "step 2.4", more: 2, rows: [
+    { h: "claude", lab: "step 2.5", st: "ask", phrase: "question · since 10:16pm", ask: "Tailscale, plain HTTP, or self-signed?", dag: true },
+    { h: "claude", lab: "step 2.4", st: "work", phrase: "working · 28 min",
+      kids: [{ h: "codex", lab: "", st: "work", phrase: "working · 12 min" }] },
+    { h: "claude", lab: "step 2.5", st: "turn", phrase: "done · your turn · 47 min", dag: true },
+    { h: "claude", lab: "step 2.3", st: "unknown", phrase: "state unknown" } ] },
+  { name: "repo-p", step: "step 3.2", rows: [
+    { h: "claude", lab: "step 3.2", st: "work", phrase: "working · 22 min",
+      kids: [{ h: "codex", lab: "", st: "work", phrase: "working · 59 min" }] },
+    { h: "codex", lab: "“run the roads checks by hand”", st: "stuck", phrase: "stuck · quiet since 9:50pm" } ] },
+  { name: "repo-q", step: "step 3.2", rows: [
+    { h: "codex", lab: "step 3.2", st: "work", phrase: "working · 54 min" } ] },
+  { name: "repo-r", step: "", rows: [
+    { h: "codex", lab: "“check the bridge script”", st: "ended", phrase: "ended 10:02pm" },
+    { h: "claude", lab: "step 5.1", st: "unknown", phrase: "state unknown" } ] },
+];
+const SYM = { ask: "◆", work: "●", turn: "◇", stuck: "!", ended: "○", unknown: "?" };
+const CLS = { ask: "s-ask", work: "s-work", turn: "s-turn", stuck: "s-stuck", ended: "s-ended", unknown: "s-ended" };
+const RANK = { ask: 0, stuck: 1, turn: 2, work: 3, unknown: 4, ended: 5 };
+const PALS = [
+  { id: "A", name: "A · Green means working", text: "Owner's idea. Working is green; your turn moves to violet; done/ended is grey. Working cards get a faint green tint." },
+  { id: "B", name: "B · Green means done", text: "Working is teal; your turn is green with ◇ (the usual “done” colour). Teal sits closer to Codex blue, so it leans on the symbol." },
+  { id: "C", name: "C · Only what needs you is loud", text: "Same colours as A, but only “needs you” cards are tinted. Working is a small pulsing green dot on plain text; the eye goes to amber first." },
+];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const allRows = () => REPOS.flatMap(r => r.rows.flatMap(x => [x, ...(x.kids || [])]));
+const count = st => allRows().filter(x => x.st === st).length;
+const repoState = r => r.rows.map(x => x.st).sort((a, b) => RANK[a] - RANK[b])[0];
+const sorted = () => [...REPOS].sort((a, b) => RANK[repoState(a)] - RANK[repoState(b)]);
+const symHtml = st => `<span class="${CLS[st]}${st === "work" ? " pulse" : ""}">${SYM[st]}</span>`;
+const summary = () => `<span class="s-ask"><b class="s-ask">◆ ${count("ask")} need you</b></span>` +
+  `<span class="s-turn">◇ ${count("turn")} your turn</span><span class="s-work">● ${count("work")} working</span>` +
+  `<span class="s-stuck">! ${count("stuck")} stuck</span>`;
+function row(x, child) {
+  const lab = (x.lab ? `<span class="h-${x.h}">${x.h}</span> · ${esc(x.lab)}` : `<span class="h-${x.h}">${x.h}</span>`) +
+    (x.dag ? ` <span class="dag">†</span>` : "");
+  const quiet = x.st === "ended" || x.st === "unknown";
+  return `<div class="row st-${x.st}${child ? " child" : ""}"><span>${child ? "└" : symHtml(x.st)}</span>` +
+    `<span class="lab">${child ? symHtml(x.st) + " " : ""}${lab}</span><span class="cp"></span>` +
+    `<span class="phrase ${CLS[x.st]}${quiet ? " quiet" : ""}">${esc(x.phrase)}</span>` +
+    (x.ask ? `<span class="ask">“${esc(x.ask)}”</span>` : "") + `</div>` +
+    (x.kids || []).map(k => row(k, true)).join("");
+}
+function cardHtml(r, cpy) {
+  const st = repoState(r);
+  const word = { ask: "needs you", stuck: "stuck", turn: "your turn", work: "working", ended: "", unknown: "" }[st];
+  return `<div class="card c-${st}"><div class="hd"><b>${symHtml(st)} ${r.name}</b><span class="dimt" style="opacity:.75">${r.step}${r.more ? " (+" + r.more + ")" : ""}</span>` +
+    `<span class="st ${CLS[st]}">${word}</span></div>` +
+    r.rows.map(x => row(x).replace('<span class="cp"></span>', cpy ? '<span class="cp">[copy id]</span>' : "<span></span>")).join("") + `</div>`;
+}
+function columns(list) { // two columns, shortest first, like the page
+  const cols = [[], []], h = [0, 0];
+  for (const r of list) { const i = h[0] <= h[1] ? 0 : 1; cols[i].push(r); h[i] += 2 + r.rows.length * 2; }
+  return cols;
+}
+function term() {
+  const c = columns(sorted());
+  return `<div class="term"><div class="sum"><b>multi-link</b>${summary()}</div><div class="grid">` +
+    c.map(col => `<div style="display:flex;flex-direction:column;gap:8px">${col.map(r => cardHtml(r, false)).join("")}</div>`).join("") + `</div></div>`;
+}
+function menubar() {
+  const blocks = sorted().map(r => {
+    const st = repoState(r);
+    return `<div class="blk c-${st}"><div class="hd">${symHtml(st)} ${r.name}<span class="dimt" style="font-weight:400;opacity:.7">${r.step}</span>` +
+      `<span class="st ${CLS[st]}">${{ ask: "needs you", stuck: "stuck", turn: "your turn", work: "working", ended: "", unknown: "" }[st]}</span></div>` +
+      r.rows.map(x => row(x).replace('<span class="cp"></span>', "<span></span>")).join("") + `</div>`;
+  }).join("");
+  return `<div class="mb"><div class="menubar"><span>Fri 10:20 PM</span><span class="ml">ml <span class="s-ask">◆2</span></span></div>` +
+    `<div class="pop"><div class="sum">${summary()}</div>${blocks}</div></div>`;
+}
+function web() {
+  const c = columns(sorted());
+  return `<div class="web"><div class="tabtitle"><span>(2) multi-link</span></div><div class="sum"><b>multi-link</b>${summary()}<span class="right">● checked 1s ago</span></div><div class="grid">` +
+    c.map(col => `<div style="display:flex;flex-direction:column;gap:10px">${col.map(r => cardHtml(r, true)).join("")}</div>`).join("") + `</div></div>`;
+}
+document.getElementById("palettes").innerHTML = PALS.map(p => `<section class="pal ${p.id}">
+  <div class="pal-head"><h2>${p.name}</h2><p>${p.text}</p></div>
+  <div class="legend">${["ask", "turn", "work", "stuck", "ended"].map(s => `<span>${symHtml(s)}<span class="${CLS[s]}">${{ ask: "needs you", turn: "your turn", work: "working", stuck: "stuck", ended: "ended" }[s]}</span></span>`).join("")}
+    <span><span class="h-claude">claude</span> / <span class="h-codex">codex</span> = tool name only</span></div>
+  <div class="surfaces">
+    <div><p class="surface-label">Terminal (multi-link tui)</p>${term()}</div>
+    <div><p class="surface-label">Menu bar</p>${menubar()}</div>
+    <div><p class="surface-label">Web page</p>${web()}</div>
+  </div></section>`).join("");
+const setTheme = t => {
+  document.documentElement.dataset.theme = t;
+  document.getElementById("light").setAttribute("aria-pressed", t === "light");
+  document.getElementById("dark").setAttribute("aria-pressed", t === "dark");
+};
+document.getElementById("light").onclick = () => setTheme("light");
+document.getElementById("dark").onclick = () => setTheme("dark");
+setTheme(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+</script>
+</body></html>
