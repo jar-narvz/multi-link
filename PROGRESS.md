@@ -1,6 +1,12 @@
 # PROGRESS.md — multi-link
 
 ## Current state
+**Phase 28 is on hold (owner, 2026-12-12) for a state-colour board.** Owner's words: "build the board but can we do
+it in the current main session, putting the current tailscale phase step on hold until now". Need: on every
+dashboard (TUI, menu bar, web, later ones), see at a glance which sessions are working, done, or waiting on a reply
+(a question, an approval, or just my next message). Board first, owner picks a palette, then it is planned as its
+own phase; Phase 28 resumes after that, at Step 28.0 (Tailscale is installed on the Mac; owner sign-in pending).
+
 **Phase 28 is planned (2026-12-12): the page on the owner's phone through Tailscale; waiting on the owner (stop and ask).**
 - Owner picked Tailscale over plain HTTP + token or self-signed HTTPS; the server stays loopback-only. Plan in PLAN.md
   → Phase 28 (P1–P5, Steps 28.0–28.2); Codex critique: 10 findings, all accepted (Review log, 2026-12-12).
