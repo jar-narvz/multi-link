@@ -4138,22 +4138,37 @@ Decisions:
   precedent). Why a new field, not new `state` values: `state` is the evidence-backed contract every key and sort
   rule uses; `status` is the human reading of it, so surfaces stop deriving looks from `state` themselves.
 - **V2 Mapping (assumptions until 29.0 confirms on real data):** `waiting` → `needs_you`; `busy` → `working`;
-  `stale` → `stuck`; Claude `idle` (record `status: idle`, process not gone) → `your_turn`; `finished` → `ended`;
-  Codex `unknown` / `turns_complete` (a finished run, today "done 9:49pm") → `ended`; other `unknown` → `unknown`.
-  `needs`: `question` when 29.0 finds a reliable signal for a pending AskUserQuestion or plan approval, else
-  `approve` for every `waiting`. If no reliable question signal exists, `needs` stays `approve`-or-null and the word
-  is plain "needs you" (the fallback the owner accepted). Codex has no waiting signal (unchanged limitation).
+  `stale` → `stuck`; `finished` → `ended`; other `unknown` → `unknown`. Claude `idle` keeps today's liveness rule
+  (`state.rs`: a record is trusted as written unless the probe says `Gone`): record `idle` with probe `Alive` or
+  `Unavailable` → `your_turn`; `Gone` is already `finished` → `ended`; a record with an unrecognised `status` stays
+  `unknown`; a transcript without a record stays `unknown`. Codex `turns_complete` proves the last turn ended, not
+  that the session did: if 29.0 finds the rollout tells a `codex exec` run from an interactive one, a finished exec
+  run → `ended` (its result went to its Claude parent; word stays "done 9:49pm") and a finished interactive turn →
+  `your_turn`; if not, every finished Codex turn → `ended` with word "done …" and the limitation is documented.
+  `ended` therefore means "nothing more happens unless someone starts a new turn", not always "process exited".
+  `needs`: `question` only if 29.0 observes a signal while the question is pending, with a pinned precedence (which
+  base statuses it can override) and a pinned clear rule (answer, cancel, interrupt, resume); else `approve` for
+  every `waiting` and plain "needs you" words (the fallback the owner accepted). A question is never inferred after
+  the fact. Codex has no waiting signal (unchanged limitation).
 - **V3 Words, decided once with the status** (the existing phrase code in `crates/tui/src/view.rs`): `question ·
   since 10:16pm` + the question text when known; `approve · since 10:12pm` + the tool and a short input when known
   (else today's `waiting on you · since …`); `done · your turn · 47 min`; `working · 28 min`; `stuck · quiet since
   9:50pm`; `ended 9:49pm`; `state unknown`. Symbols: ◆ needs you, ◇ your turn, ● working, ! stuck, ○ ended, ? unknown.
-  Every state keeps symbol and word, so NO_COLOR and colour-blind readers lose nothing.
-- **V4 Palette G pinned in `docs/design.md`** (light and dark hex, TUI truecolor and 256-colour indexes, the brighter
+  Every state keeps symbol and word, so NO_COLOR and colour-blind readers lose nothing. Two more optional fields
+  carry what the words need: `detail` (string | null: the question text, or `Bash: <input ≤ 60 chars>`) and
+  `status_since` (timestamp | null), with sources pinned by 29.0. No fake times: with `status_since` null the word
+  has no time (`done · your turn`), and `last_activity` is never shown as an end time.
+- **V4 Palette G pinned in `docs/design.md`**, with `docs/boards/board-states.html` (palette G) as the acceptance
+  authority for all three surfaces; `board27-mockup-t.html` is synced from it first, then copied to the page (the
+  27.2b rule). Values: light and dark hex, TUI truecolor and 256-colour indexes, the brighter
   menu-bar edge colours) from `docs/boards/board-states.html`. Every state text colour ≥ 4.5:1 on its background
   (checked on the board). Each surface maps `status` → look and nothing else; Claude/Codex colours only colour the
   tool name.
-- **V5 Order unchanged.** Sorting, tiers, `waiting` counts and visibility rules keep using `state` (non-goal to
-  re-rank `your_turn` above `working`; revisit after use). The summary lines gain counts by `status` (`◆ 2 need you
+- **V5 Order unchanged, visibility widened for `your_turn`.** Sorting, tiers and `waiting` counts keep using `state`
+  (non-goal to re-rank `your_turn` above `working`; revisit after use). But a `your_turn` row is never folded away
+  where a `waiting` row would show: the TUI attention list, the live grid's idle line (it counts `◇ N your turn`),
+  the web page's collapsed active cards and the menu-bar blocks all keep it visible, within the same `--since`
+  window as today. The summary lines gain counts by `status` (`◆ 2 need you
   · ◇ 1 your turn · ● 5 working · ! 1 stuck`).
 - **V6 Release 1.22** through the Phase 22 pipeline with Step 27.3b's gate (its first tag). Phase 28 moves to 1.23.
 
@@ -4168,80 +4183,120 @@ TUI theme; new surfaces.
   permission prompt; (b) a Claude session asks the owner an AskUserQuestion; (c) a plan-mode approval is open;
   (d) a session finishes its turn and sits idle, then the owner sends a message. Record per case: the record's
   `status` / `waitingFor`, the last transcript entries (a pending `tool_use` name and input without its
-  `tool_result`?), and how long each lags. **Owner joins (b)–(d) by answering in their own session (stop and ask).**
-  Also: over all of today's real records, does `status: idle` with a live process ever mean anything but "turn done,
-  waiting for a message"?
-- Decide from the log: the `question` signal (pinned, or V2's fallback), the `approve` detail source (tool name and
-  a ≤ 60-char input, or none), and the `your_turn` rule.
+  `tool_result`?), and how long each lags. Logging starts before each prompt and runs through its end: answered,
+  cancelled, interrupted, and resumed later, so the clear rule is seen, not guessed. (b) and (c) run in a separate
+  interactive session the owner drives, not this one. **Owner joins (b)–(d) (stop and ask).** Also: over all of
+  today's real records, does `status: idle` with probe `Alive` ever mean anything but "turn done, waiting for a
+  message"? And for Codex: does a rollout tell `codex exec` from interactive / resumed sessions (both observed)?
+- Decide from the log: the `question` signal with its precedence and clear rule (or V2's fallback), the `approve`
+  detail source (tool name and a ≤ 60-char input, or none), the `your_turn` rule, the Codex split, and the
+  `status_since` source per status (or null).
+- Inventory (so Codex's Files lists are complete): every constructor and deserializer of Session, SessionRow and
+  the live `Card` (`rg 'Session \{|SessionRow \{|Card \{'`), and every place a surface turns `state` into a look
+  (`rg 'State::|"busy"|state ==' crates apps`); 29.1–29.4's Files are amended in PLAN.md from it.
 - Pins: `docs/design.md` → "Phase 29 decisions" (V1–V6 as confirmed, the observed fields, palette G hex values and
-  TUI indexes from the board); `docs/output-schema.md` → `status` / `needs` (marked planned). Keys: a new fixture
-  `fixtures/sessions-phase29` (session records and transcripts for each status: question, approve, your turn,
-  working, stuck, ended, unknown; built from the spike's shapes with made-up text) and its expected
-  `sessions --json`, `overview` and `menubar --json` under `fixtures/expected/phase29/`, plus a `check.sh`.
+  TUI indexes from the board); `docs/output-schema.md` → `status`, `needs`, `detail`, `status_since` (marked
+  planned). Keys: a new fixture `fixtures/sessions-phase29` (session records and transcripts for each status the
+  spike confirmed: approve, your turn, working, stuck, ended, unknown, and a question only if detection is pinned,
+  else a question-shaped `waiting` that must read plain "needs you"; built from the spike's shapes with made-up text)
+  and its expected `sessions --json`, `overview` and `menubar --json` under `fixtures/expected/phase29/`, plus a
+  bash `check.sh` with a fixed `--now`.
 - Files: `docs/design.md`, `docs/output-schema.md`, `fixtures/sessions-phase29/**`, `fixtures/expected/phase29/**`,
   `PROGRESS.md`
-- Verify: `sh fixtures/expected/phase29/check.sh` → exit 2 "status field missing" (keys ahead of code), after its
-  own sanity checks pass; `TZ=UTC cargo test --workspace` unchanged (0 failed); the spike's findings per case in
+- Verify: `bash fixtures/expected/phase29/check.sh` → exit 2 "status field missing" (keys ahead of code), after
+  its own sanity checks pass; `TZ=UTC cargo test --workspace` unchanged (0 failed); the spike's findings per case in
   PROGRESS.md (no real prompts or paths committed).
 
 ### Step 29.1 — `status`, `needs` and the words, in Rust (Codex)
 - Depends on: 29.0. V1–V3, V5.
-- Files: `crates/model/src/lib.rs` (Status, Needs on Session and SessionRow), `crates/claude/src/lib.rs` (fields
-  29.0 pinned, e.g. `waitingFor` or the pending tool_use), `crates/core/src/state.rs` (pure `status()`),
-  `crates/core/src/sessions.rs`, `crates/core/src/overview.rs`, `crates/tui/src/view.rs` (phrases),
-  `crates/cli/src/rows.rs`, `crates/cli/src/menubar.rs` (summary counts), tests next to each, `docs/output-schema.md`
-  (planned → current), `PROGRESS.md`. Existing answer keys may change only where a phrase changes; each such file is
-  named in the PROGRESS entry with the reason.
-- Verify: `TZ=UTC cargo test --workspace` (0 failed), clippy `-D warnings`, `cargo fmt --check`;
-  `sh fixtures/expected/phase29/check.sh` → exit 0; `fixtures/expected/menubar/check.sh` and the other existing
-  `check.sh` keys → exit 0 (updated phrases only); unit tests for every V2 row, including probe `Unavailable`, an
-  `idle` record whose process is gone (→ `ended`), and the question fallback when the signal is absent.
+- Files: `crates/model/src/lib.rs` (Status, Needs, `detail`, `status_since` on Session, SessionRow and the live
+  `Card`), `crates/model/tests/model.rs` (round trips), `crates/claude/src/lib.rs` (fields 29.0 pinned),
+  `crates/codex/src/lib.rs` (the exec / interactive split, if pinned), `crates/core/src/state.rs` (pure `status()`,
+  taking liveness), `crates/core/src/sessions.rs`, `crates/core/src/overview.rs`, `crates/core/src/live.rs` (Card,
+  idle line counts), `crates/core/src/open.rs` (constructors), `crates/tui/src/view.rs` (phrases, attention list),
+  `crates/cli/src/rows.rs`, `crates/cli/src/menubar.rs` (summary counts), tests next to each, the existing answer
+  keys under `fixtures/expected/**` that gain the fields, `docs/output-schema.md` (planned → current),
+  `PROGRESS.md`, plus any file 29.0's inventory named.
+- Answer keys: every existing key that serialises Session / SessionRow / Card gains the new fields. Codex
+  regenerates them and lists each; a guard proves nothing else moved: for each changed key, `jq 'walk(if type ==
+  "object" then del(.status, .needs, .detail, .status_since) else . end)'` of the new file equals the old file
+  except the phrase changes V3 names (listed per file). Old JSON without the fields deserialises with defaults
+  (`unknown`, null); the round-trip tests are updated to the new shape.
+- Verify (exact, from the repo root, `export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"`):
+  `TZ=UTC cargo test --workspace --locked` (0 failed); `cargo clippy --workspace --all-targets --locked -- -D
+  warnings`; `cargo fmt --check`; `bash fixtures/expected/phase29/check.sh` → exit 0; `bash
+  fixtures/expected/menubar/check.sh`, `bash fixtures/expected/phase12/check.sh`, `bash
+  fixtures/expected/phase13/check.sh`, `bash fixtures/expected/phase14/check.sh`, `bash
+  fixtures/expected/open-jump/check.sh`, `for n in 1 2 3 4 5 6; do bash fixtures/expected/phase9/check.sh $n;
+  done` → each exit 0; the jq guard above → no differences. Socket-free, so Codex runs these itself; `sh
+  fixtures/expected/web/check.sh` binds loopback and is re-run by Claude. Unit tests for every V2 row, including
+  probe `Unavailable`, an `idle` record whose process is `Gone` (→ `ended`), an unrecognised record status, a
+  record-less transcript, both Codex cases, the question precedence and clear rule (or the fallback), and a null
+  `status_since` giving a word without a time.
 
 ### Step 29.2 — Terminal in palette G (Codex)
 - Depends on: 29.1. V3, V4.
-- Files: `crates/tui/src/theme.rs`, `crates/tui/src/home.rs`, `crates/tui/src/live.rs`, `crates/tui/src/view.rs`
-  (glyph and colour by `status`), `crates/tui/tests/*` (snapshots), `fixtures/expected/tui/**` (only re-rendered
-  snapshots, listed), `PROGRESS.md`
-- Verify: `TZ=UTC cargo test -p multi-link-tui` (0 failed) and the workspace suite; a truecolor render of
-  `fixtures/sessions-phase29` (`TZ=UTC cargo run -- tui --root fixtures/sessions-phase29 --now <pinned>` captured
-  with colours, as in Step 6.x) compared by Claude with the board's terminal column (blue working, green your turn,
-  amber needs you, faint card tints); `NO_COLOR=1` render keeps every symbol and word.
+- Files: `crates/tui/src/theme.rs`, `crates/tui/src/home.rs`, `crates/tui/src/live.rs`, `crates/tui/src/view.rs`,
+  `crates/tui/src/timeline.rs`, `crates/tui/src/graph.rs` (every place 29.0's inventory found turning `state` into a
+  look), `crates/tui/tests/*` (snapshots), `fixtures/expected/tui/**` (only re-rendered snapshots, listed),
+  `PROGRESS.md`
+- Verify: `TZ=UTC cargo test -p multi-link-tui --locked` (0 failed) and the workspace suite; a truecolor render of
+  `fixtures/sessions-phase29` at 29.0's pinned `--now` (`COLORTERM=truecolor`, captured through a pty with `script
+  -q` the way Step 6.x did, then rendered to HTML or a screenshot) compared by Claude with the board's terminal
+  column (blue working, green your turn, amber needs you, faint card tints); the same with `NO_COLOR=1` keeps every
+  symbol and word.
 
 ### Step 29.3 — Menu bar in palette G (Codex)
 - Depends on: 29.1. V3, V4.
 - Files: `apps/menubar/Sources/MenubarCore/Model.swift` (decode `status`, `needs`; missing → derive nothing, show
   today's look), `apps/menubar/Sources/MenubarCore/Presentation.swift` (palette G, outline-only blocks),
   `apps/menubar/Sources/MenubarApp/App.swift`, `apps/menubar/Tests/MenubarCoreTests/*`, `PROGRESS.md`
-- Verify: `(cd apps/menubar && swift test --disable-sandbox)` → all pass (48 + new); `./build.sh` passes (Claude,
-  outside Codex's sandbox); a screenshot of the built app's popover over `fixtures/sessions-phase29` in light and
+- Verify: `(cd apps/menubar && swift test --disable-sandbox)` → all pass (48 + new); `(cd apps/menubar &&
+  ./build.sh)` passes (Claude, outside Codex's sandbox: `iconutil` fails inside it); a screenshot of the built app's popover over `fixtures/sessions-phase29` in light and
   dark, compared by Claude with the board's menu-bar column: coloured outline only, no fill, bright state words.
 
 ### Step 29.4 — Web page in palette G (Codex)
 - Depends on: 29.1. V3, V4.
 - Files: `crates/cli/web/app.mjs` (symbol and class by `status`), `crates/cli/web/app.css` (palette G, light and
-  dark), `crates/cli/web/tests/*.test.mjs`, `docs/boards/board27-mockup-t.html` (first, per the 27.2b rule: the
-  board's stylesheet is the source), `PROGRESS.md`
-- Verify: `node --test 'crates/cli/web/tests/*.test.mjs'` → 0 failures (render covers every status and `needs`);
+  dark), `crates/cli/web/tests/*.test.mjs`, `docs/boards/board27-mockup-t.html` (synced first from
+  `board-states.html` palette G, then its `<style>` copied to `app.css` per the 27.2b rule), `PROGRESS.md`
+- Verify: `node --test 'crates/cli/web/tests/*.test.mjs'` → 0 failures (render covers every status, `needs`
+  question / approve / null, `detail`, a null `status_since`, and a `your_turn` row kept in a collapsed card);
   `sh fixtures/expected/web/check.sh` → exit 0 (Claude, outside the sandbox); the live page over
   `fixtures/sessions-phase29` in the built-in browser, light and dark, compared with the board's web column.
 
 ### Step 29.5 — Real check, docs, Release 1.22, owner check (Claude)
 - Depends on: 29.2–29.4. All three surfaces against real `~` at one moment: the same sessions read the same status
-  everywhere; a real question, approval and "your turn" show as pinned. README "Using it" and `docs/reference.md`
+  everywhere; a real approval and "your turn" show as pinned, and a real question shows as `question` if 29.0
+  pinned detection, else as plain "needs you". README "Using it" and `docs/reference.md`
   states table use the new words; Limitations keep "Codex waiting unsupported" and add the question fallback if
   used. `apps/menubar/Info.plist` and `Cargo.toml` to `1.22` / `1.22.0`; `docs/history/phase29-check.md` with
   Claude's checks and the owner checklist (push, CI, tag `v1.22` through the gate, publish, `brew upgrade`, a look
   at all three). **Owner: release and use it (stop and ask).** Then Phase 28 resumes at Step 28.0.
 - Files: `README.md`, `docs/reference.md`, `docs/history/phase29-check.md`, `docs/history/README.md`,
   `apps/menubar/Info.plist`, `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`
-- Verify (whole phase): `TZ=UTC cargo test --workspace` (0 failed), clippy, fmt; every `fixtures/expected/*/check.sh`
-  → exit 0; node tests 0 failures; `(cd apps/menubar && swift test --disable-sandbox)` all pass;
+- Verify (whole phase): the 29.1 Rust commands; every answer key exactly as listed in 29.1, plus `sh
+  fixtures/expected/web/check.sh` → exit 0; node tests 0 failures; `(cd apps/menubar && swift test --disable-sandbox)` all pass;
   `python3 -I tools/check-links.py` → exit 0; `apps/menubar/release.sh` → DMG 1.22; the owner's answer recorded.
 
 ### Backlog (ordered, uncommitted)
 `hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost, terminal style in 27.2b), phone through Tailscale in Phase 28 (owner choice 2026-12-12, replacing "phone on LAN"; on hold), state colours in Phase 29 (board-states, palette G), timeline / step graph and browser notifications as Phases 30–31 · notarized download (if the owner enrolls).
 
 ## Review log
+
+### 2026-12-12 — Phase 29 plan critique (Codex, read-only, Codex loop)
+| # | Finding | Decision |
+|---|---|---|
+| 1 | Question detection has no precedence or clear rule; a stale `tool_use` could survive an interrupt | Accepted: V2 needs a pinned precedence and clear rule, seen live (answer, cancel, interrupt, resume) in a separate session; never inferred afterwards; else fallback |
+| 2 | "Process not gone" overstates `your_turn`; `Unavailable` and unknown record statuses differ | Accepted: V2 spells out Alive / Unavailable (trusted, as `state.rs` already does) / Gone, unknown status, record-less; liveness passed to `status()` |
+| 3 | Codex `turns_complete` is not termination | Accepted: 29.0 checks exec vs interactive; `ended` defined as "nothing more without a new turn"; word stays "done …"; limitation documented if no split |
+| 4 | Additive fields change every key; round-trip test breaks | Accepted: Codex regenerates and lists keys; a jq guard proves only the new fields and named phrases moved; defaults for old JSON; round-trip tests updated |
+| 5 | Files lists miss constructors, round-trip tests, timeline | Accepted: 29.0 inventories constructors and state→look sites and amends Files; `open.rs`, `model.rs` tests, `live.rs`, `timeline.rs`, `graph.rs` added |
+| 6 | Live grid `Card` has no status; idle line aggregates | Accepted: Card gains the fields in 29.1; the idle line counts `◇ N your turn` |
+| 7 | No contract for question text / tool input / since-time | Accepted: optional `detail` and `status_since`, sources pinned by 29.0, no fake end times |
+| 8 | Unchanged visibility hides `your_turn` in collapsed cards and the attention list | Accepted: V5 keeps order but keeps `your_turn` visible wherever `waiting` would be, within the same window |
+| 9 | Verify commands inexact (clippy, build.sh dir, phase9 arg, bash vs sh, TUI capture) | Accepted: exact commands, PATH, arguments, `COLORTERM=truecolor` pty capture; loopback checks assigned to Claude |
+| 10 | Gates assume a question fixture; old web board as authority | Accepted: fixtures and final check conditional on detection; `board-states.html` palette G is the authority; mockup T synced from it |
 
 ### 2026-12-12 — Phase 28 plan critique (Codex, read-only, Codex loop)
 | # | Finding | Decision |
