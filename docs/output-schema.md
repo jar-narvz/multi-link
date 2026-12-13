@@ -58,12 +58,15 @@ An explicit resume id after options (`codex exec resume -c k=v <id>`) is recogni
 key change: `fixtures/expected/phase12/links.json` case (h)'s option-first resume → `exact` / `resume_arg`. New
 isolated fixture root `fixtures/sessions-phase13/` with key `fixtures/expected/phase13/links.json`.
 
-**Phase 29 changes (planned in Step 29.0, implemented in Step 29.1; all additive, design "Phase 29 decisions"
+**Phase 29 changes (Step 29.1; all additive, design "Phase 29 decisions"
 V1–V5):** Session, SessionRow and the live Card gain `status` (`needs_you | your_turn | working | stuck | ended |
 unknown`), `needs` (`question | approve | null`), `detail` (string | null) and `status_since` (Timestamp | null),
 derived from `state`, the session record's `waitingFor` and a pending `AskUserQuestion` / `ExitPlanMode` /
 tool call in the transcript; `state` and every rule built on it are unchanged. `menubar` rows use the V3 words in
-`phrase`, and the report gains `statuses` (`{needs_you, your_turn, working, stuck}` counts). Keys:
+`phrase`, and the report gains `statuses` (`{needs_you, your_turn, working, stuck}` counts of top-level rows).
+Old Session, SessionRow and Card JSON defaults to `status: "unknown"` and null for the other three fields.
+A null `status_since` omits the time from the phrase; `last_activity` is never used as an end time.
+The live report adds `idle.your_turn` (omitted when zero). Keys:
 `fixtures/expected/phase29/` over `fixtures/sessions-phase29`.
 
 **Phase 14 changes (Step 14.0, design L0–L5):** new report `live` and its section below (cards, groups, idle line,
@@ -1033,6 +1036,7 @@ rows and card links. No existing report changes.
 | `window_from` | timestamp \| null | `now − since`; `null` for `--since all`. The TUI's `<period>` is `now − window_from`. |
 | `counts` | `{"waiting", "busy", "stale"}` ints | Cards by `state` (L5). |
 | `groups` | Group[] | L2 order. Every card appears exactly once, as a `head` or in one `children` list. `[]` when there are no cards. |
+| `idle.your_turn` | int, omitted when zero | Non-imported sessions outside the cards whose `status` is `your_turn`. The count is independent of `idle.count`'s activity requirement. |
 | `idle.count` | int | Listed, non-imported sessions that are not cards and have at least one `activity` burst (L1). |
 | `idle.repos` | string[] | Their distinct Session `repo` strings, ascending (the TUI shows basenames). |
 | `last_handoff` | timestamp \| null | Greatest `at` of the listed links, any `match`; `null` when none. |
