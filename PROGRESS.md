@@ -1,6 +1,13 @@
 # PROGRESS.md — multi-link
 
 ## Current state
+**Phase 29 is planned (2026-12-12): one `status` for working / done · your turn / needs you, palette G everywhere
+(Release 1.22).** PLAN.md → Phase 29 (V1–V6, Steps 29.0–29.5); Codex critique: 10 findings, all accepted (Review log).
+- Next: Step 29.0 (Claude): real-data spike for questions, approvals, "your turn" and Codex exec vs interactive;
+  the owner joins the question / plan-approval cases in a separate session (stop and ask). Then pins, the
+  constructor inventory, `fixtures/sessions-phase29` and its keys.
+- Phase 28 (Tailscale) moved to Release 1.23 and resumes after Phase 29; timeline / notifications are now 30–31.
+
 **Phase 28 is on hold (owner, 2026-12-12) for a state-colour board.** Owner's words: "build the board but can we do
 it in the current main session, putting the current tailscale phase step on hold until now". Need: on every
 dashboard (TUI, menu bar, web, later ones), see at a glance which sessions are working, done, or waiting on a reply
