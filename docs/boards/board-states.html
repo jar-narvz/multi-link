@@ -44,15 +44,19 @@ section.pal { margin: 0 0 44px; }
 .pal { --claude: #b4582a; --codex: #2c64c4; }
 :root[data-theme="dark"] .pal, .term { --claude: #f2a36b; --codex: #7db3ff; }
 
-/* A: green = working (owner's idea) */
-.pal.A { --work: #1b7d3e; --work-bg: #eef8f1; --ask: #8c6400; --ask-bg: #fdf6e3; --turn: #6b4fc8; --turn-bg: #f4f0fe; --stuck: #c03d3d; --stuck-bg: #fdf0f0; --ended: #6b7380; }
-:root[data-theme="dark"] .pal.A, .pal.A .term { --work: #5fd38a; --work-bg: #0f1a13; --ask: #e8c468; --ask-bg: #1b170c; --turn: #b79cff; --turn-bg: #161222; --stuck: #e86f6f; --stuck-bg: #1e1111; --ended: #8a919c; }
-/* B: green = done (your turn), working = teal */
-.pal.B { --work: #0e7490; --work-bg: #ecf7fa; --ask: #8c6400; --ask-bg: #fdf6e3; --turn: #2f7d45; --turn-bg: #eef8f1; --stuck: #c03d3d; --stuck-bg: #fdf0f0; --ended: #6b7380; }
-:root[data-theme="dark"] .pal.B, .pal.B .term { --work: #4fc3dc; --work-bg: #0c171b; --ask: #e8c468; --ask-bg: #1b170c; --turn: #7ccb8e; --turn-bg: #0f1a13; --stuck: #e86f6f; --stuck-bg: #1e1111; --ended: #8a919c; }
-/* C: only what needs you is loud; working is a small green dot on neutral */
-.pal.C { --work: #1b7d3e; --work-bg: transparent; --ask: #8c6400; --ask-bg: #fdf6e3; --turn: #6b4fc8; --turn-bg: transparent; --stuck: #c03d3d; --stuck-bg: transparent; --ended: #6b7380; }
-:root[data-theme="dark"] .pal.C, .pal.C .term { --work: #5fd38a; --work-bg: transparent; --ask: #e8c468; --ask-bg: #1b170c; --turn: #b79cff; --turn-bg: transparent; --stuck: #e86f6f; --stuck-bg: transparent; --ended: #8a919c; }
+/* Round 2 (owner, 2026-12-12): fewer colours, no purple. Claude orange / Codex blue stay on tool names.
+   --*-hi are bright system-style colours for symbols, borders and tints in the menu bar. */
+/* D: green = working; your turn shares amber with "needs you" (it is waiting on you too), hollow ◇ and a lighter tint */
+.pal.D { --work: #1b7d3e; --work-bg: #eef8f1; --ask: #8c6400; --ask-bg: #fdf6e3; --turn: #8c6400; --turn-bg: #fefbf2; --stuck: #c03d3d; --stuck-bg: #fdf0f0; --ended: #6b7380;
+  --work-hi: #34c759; --ask-hi: #ffb800; --turn-hi: #ffb800; --stuck-hi: #ff3b30; }
+:root[data-theme="dark"] .pal.D, .pal.D .term { --work: #5fd38a; --work-bg: #0f1a13; --ask: #e8c468; --ask-bg: #1b170c; --turn: #e8c468; --turn-bg: #14120b; --stuck: #e86f6f; --stuck-bg: #1e1111; --ended: #8a919c;
+  --work-hi: #30d158; --ask-hi: #ffd60a; --turn-hi: #ffd60a; --stuck-hi: #ff453a; }
+/* E: green = done (your turn); working is plain bright text with a pulsing neutral dot */
+.pal.E { --work: #1f2329; --work-bg: transparent; --ask: #8c6400; --ask-bg: #fdf6e3; --turn: #1b7d3e; --turn-bg: #eef8f1; --stuck: #c03d3d; --stuck-bg: #fdf0f0; --ended: #6b7380;
+  --work-hi: transparent; --ask-hi: #ffb800; --turn-hi: #34c759; --stuck-hi: #ff3b30; }
+:root[data-theme="dark"] .pal.E, .pal.E .term { --work: #eef0f4; --work-bg: transparent; --ask: #e8c468; --ask-bg: #1b170c; --turn: #5fd38a; --turn-bg: #0f1a13; --stuck: #e86f6f; --stuck-bg: #1e1111; --ended: #8a919c;
+  --work-hi: transparent; --ask-hi: #ffd60a; --turn-hi: #30d158; --stuck-hi: #ff453a; }
+.pal.E .term { --work: #eef0f4; }
 
 .s-work { color: var(--work); } .s-ask { color: var(--ask); } .s-turn { color: var(--turn); }
 .s-stuck { color: var(--stuck); } .s-ended { color: var(--ended); }
@@ -60,8 +64,7 @@ section.pal { margin: 0 0 44px; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
 .h-claude { color: var(--claude); } .h-codex { color: var(--codex); }
-.pal.C .row.st-work .phrase { color: inherit; }
-.pal.C .row.st-turn .phrase { font-weight: 400; }
+.pal.D .row.st-turn .phrase { font-weight: 400; }
 
 /* ---------- terminal (TUI home cards; the TUI is dark only) ---------- */
 .term { background: #0e1014; color: #d7dae0; font: 12.5px/1.45 var(--mono); border-radius: 8px; padding: 10px 12px 12px; border: 1px solid #2a2f3a; }
@@ -91,10 +94,21 @@ section.pal { margin: 0 0 44px; }
 :root[data-theme="dark"] .mb .menubar .ml { background: rgba(255,255,255,.18); }
 .mb .pop { background: #f6f6f6; color: #1d1d1f; border: 1px solid #d0d0d0; border-radius: 0 0 10px 10px; padding: 8px 10px 10px; box-shadow: 0 8px 24px rgba(0,0,0,.15); }
 :root[data-theme="dark"] .mb .pop { background: #2a2a2d; color: #f5f5f7; border-color: #3d3d42; }
-.mb .pop .sum { font-size: 12px; display: flex; gap: 12px; padding: 2px 2px 8px; }
+.mb .pop .sum { font-size: 12px; display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 2px 2px 8px; }
+.mb .pop .sum > span, .term .sum > span, .web .sum > span { white-space: nowrap; }
 .mb .blk { border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; background: rgba(0,0,0,.04); border: 1px solid transparent; }
 :root[data-theme="dark"] .mb .blk { background: rgba(255,255,255,.05); }
-.mb .blk.c-ask { border-color: var(--ask); background: var(--ask-bg); }
+/* Every state tints its whole block, like the terminal cards; bright colours for edge and fill */
+.surfaces .mb .blk.c-ask { border-color: var(--ask-hi); background: color-mix(in srgb, var(--ask-hi) 28%, transparent); }
+.surfaces .mb .blk.c-turn { border-color: color-mix(in srgb, var(--turn-hi) 70%, transparent); background: color-mix(in srgb, var(--turn-hi) 15%, transparent); }
+.surfaces .mb .blk.c-work { border-color: var(--work-hi); background: color-mix(in srgb, var(--work-hi) 22%, transparent); }
+.surfaces .mb .blk.c-stuck { border-color: var(--stuck-hi); background: color-mix(in srgb, var(--stuck-hi) 20%, transparent); }
+.pal.E .surfaces .mb .blk.c-work { border-color: rgba(0,0,0,.18); background: rgba(0,0,0,.06); }
+:root[data-theme="dark"] .pal.E .surfaces .mb .blk.c-work { border-color: rgba(255,255,255,.28); background: rgba(255,255,255,.08); }
+/* Dark menu bar: text and symbols in the bright colours too */
+:root[data-theme="dark"] .pal.D .mb { --work: var(--work-hi); --ask: var(--ask-hi); --turn: var(--turn-hi); --stuck: var(--stuck-hi); }
+:root[data-theme="dark"] .pal.E .mb { --ask: var(--ask-hi); --turn: var(--turn-hi); --stuck: var(--stuck-hi); }
+.mb .s-work, .mb .s-ask, .mb .s-turn, .mb .s-stuck { font-weight: 600; }
 .mb .blk .hd { display: flex; gap: 6px; font-weight: 600; margin-bottom: 2px; }
 .mb .blk .hd .st { margin-left: auto; font-weight: 500; font-size: 12px; }
 .mb .row { grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 6px; font-size: 12.5px; }
@@ -120,8 +134,8 @@ section.pal { margin: 0 0 44px; }
 .surfaces .card.c-work { border-color: color-mix(in srgb, var(--work) 55%, transparent); background: var(--work-bg); }
 .surfaces .card.c-turn { border-color: color-mix(in srgb, var(--turn) 55%, transparent); background: var(--turn-bg); }
 .surfaces .card.c-stuck { border-color: color-mix(in srgb, var(--stuck) 55%, transparent); background: var(--stuck-bg); }
-.pal.C .surfaces .card.c-work, .pal.C .surfaces .card.c-turn, .pal.C .surfaces .card.c-stuck { border-color: #2a2f3a; }
-.pal.C .surfaces .web .card.c-work, .pal.C .surfaces .web .card.c-turn, .pal.C .surfaces .web .card.c-stuck { border-color: var(--wline); }
+.pal.E .surfaces .term .card.c-work { border-color: #3a404c; }
+.pal.E .surfaces .web .card.c-work { border-color: var(--wline); }
 
 </style></head>
 <body>
@@ -129,7 +143,7 @@ section.pal { margin: 0 0 44px; }
 <h1>Session states at a glance</h1>
 <p class="lede">Need (owner, 2026-12-12): on every dashboard, see quickly which sessions are <b>working</b>, which are
 <b>done</b>, and which are <b>stopped waiting on me</b> (a question, an approval, or just my next message). Same rows
-everywhere; only the colours differ between palettes. Pick one palette (or mix: say which parts).</p>
+everywhere; only the colours differ between palettes. Round 2: two minimal palettes, no purple; every menu-bar block tinted by its state.</p>
 
 <div class="bar">
   <button id="light" aria-pressed="true">Light</button>
@@ -139,7 +153,7 @@ everywhere; only the colours differ between palettes. Pick one palette (or mix: 
 
 <div class="facts">
   <div class="fact"><b>1. Working is Claude's orange today</b>Busy cards and dots use <code>--claude</code> / <code>busy_card</code>, the same colour as the word “claude”. State and tool blur together. On every palette below, Claude/Codex colour stays on the tool name only.</div>
-  <div class="fact"><b>2. Green already means “done”</b>The TUI's <code>done</code> and the page's “checked” dot are green (<code>#7ccb8e</code>). Making working green (A, C) means done must move to another colour; B keeps green for done.</div>
+  <div class="fact"><b>2. Green already means “done”</b>The TUI's <code>done</code> and the page's “checked” dot are green (<code>#7ccb8e</code>). Green can mean working (D) or done (E), not both.</div>
   <div class="fact"><b>3. “Your turn” is invisible</b>A Claude session whose turn ended and waits for your next message shows plain <code>idle · last active 47 min ago</code>, grey, the same as one you walked away from.</div>
   <div class="fact"><b>4. Questions aren't detected</b>“Waiting on you” is only a permission prompt (session record <code>status: waiting</code>). A multiple-choice question or plan approval is not seen yet; that needs a real-data check of the transcript (undocumented). Fallback: one “needs you” state.</div>
 </div>
@@ -188,9 +202,8 @@ const SYM = { ask: "◆", work: "●", turn: "◇", stuck: "!", ended: "○", un
 const CLS = { ask: "s-ask", work: "s-work", turn: "s-turn", stuck: "s-stuck", ended: "s-ended", unknown: "s-ended" };
 const RANK = { ask: 0, stuck: 1, turn: 2, work: 3, unknown: 4, ended: 5 };
 const PALS = [
-  { id: "A", name: "A · Green means working", text: "Owner's idea. Working is green; your turn moves to violet; done/ended is grey. Working cards get a faint green tint." },
-  { id: "B", name: "B · Green means done", text: "Working is teal; your turn is green with ◇ (the usual “done” colour). Teal sits closer to Codex blue, so it leans on the symbol." },
-  { id: "C", name: "C · Only what needs you is loud", text: "Same colours as A, but only “needs you” cards are tinted. Working is a small pulsing green dot on plain text; the eye goes to amber first." },
+  { id: "D", name: "D · Green means working", text: "Four colours only: green working, amber anything waiting on you (◆ question / approve, lighter ◇ your turn), red stuck, grey ended. Claude orange and Codex blue stay on the names." },
+  { id: "E", name: "E · Green means done", text: "Same four, swapped: green ◇ done · your turn; working is plain bright text with a pulsing dot; amber needs you; red stuck; grey ended." },
 ];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const allRows = () => REPOS.flatMap(r => r.rows.flatMap(x => [x, ...(x.kids || [])]));
