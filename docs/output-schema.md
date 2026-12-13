@@ -58,6 +58,14 @@ An explicit resume id after options (`codex exec resume -c k=v <id>`) is recogni
 key change: `fixtures/expected/phase12/links.json` case (h)'s option-first resume → `exact` / `resume_arg`. New
 isolated fixture root `fixtures/sessions-phase13/` with key `fixtures/expected/phase13/links.json`.
 
+**Phase 29 changes (planned in Step 29.0, implemented in Step 29.1; all additive, design "Phase 29 decisions"
+V1–V5):** Session, SessionRow and the live Card gain `status` (`needs_you | your_turn | working | stuck | ended |
+unknown`), `needs` (`question | approve | null`), `detail` (string | null) and `status_since` (Timestamp | null),
+derived from `state`, the session record's `waitingFor` and a pending `AskUserQuestion` / `ExitPlanMode` /
+tool call in the transcript; `state` and every rule built on it are unchanged. `menubar` rows use the V3 words in
+`phrase`, and the report gains `statuses` (`{needs_you, your_turn, working, stuck}` counts). Keys:
+`fixtures/expected/phase29/` over `fixtures/sessions-phase29`.
+
 **Phase 14 changes (Step 14.0, design L0–L5):** new report `live` and its section below (cards, groups, idle line,
 hand-off feed). No Session, SessionRow, link, overview or graph key changes; every committed key stays equal. New
 isolated fixture root `fixtures/sessions-phase14/` with key `fixtures/expected/phase14/live.json` (`check.sh`; Phase 14
