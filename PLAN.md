@@ -4113,6 +4113,54 @@ Android-specific checks; changing the page's look.
   `(cd apps/menubar && swift test --disable-sandbox)` → 48 pass (unchanged); `python3 -I tools/check-links.py` → exit
   0; `apps/menubar/release.sh` → DMG 1.22; the owner's phone answer recorded.
 
+### Phase 29 — Working, done or waiting on me, at a glance (Release 1.22)
+Need (owner, 2026-12-12): "on every dashboard (TUI, menu bar, web, future ones) make it quick to see which sessions
+are working, done, or stopped waiting on a response (a multiple-choice question or any general reply)." Planned
+before Phase 28 resumes (owner put 28 on hold for it); numbered 29 so Phase 28's committed steps keep their ids.
+Current state (audit on `docs/boards/board-states.html`): working is drawn in Claude's orange (`busy_card`,
+`--claude`), so state and tool blur; green already means "done" in the TUI; a Claude session whose turn ended and
+waits for my next message shows grey `idle`, the same as one I walked away from; "waiting on you" covers permission
+prompts only, a question (AskUserQuestion) or plan approval is not detected. Each surface also maps `state` to looks
+on its own (`app.mjs` `symbol()`, Swift `BoardPalette`, TUI `theme.rs`), so the three already differ in places.
+Comparables (from the board audit, 2026-12-12): CI dashboards (GitHub Actions: blue/amber running, green done, red
+failed), macOS menu extras (Apple system colours), the TUI itself. What works: one colour per state family, a symbol
+that survives without colour. What's weak here: a tool's brand colour doing a state's job.
+**Owner's choice (board, round 3, 2026-12-12): palette G** — blue ● working, green ◇ "done · your turn", amber ◆
+needs you (question / approve), red ! stuck, grey ○ ended; Claude orange and Codex blue only on tool names; terminal
+cards tinted faintly by state; menu-bar blocks keep only a coloured outline (no fill). Rejected: green for working
+(clashes with done), purple (owner unsure), a coloured fill over menu-bar blocks.
+
+Decisions:
+- **V1 One status, decided once in Rust.** A new derived `status` ∈ `needs_you | your_turn | working | stuck |
+  ended | unknown`, plus `needs` ∈ `question | approve | null` (only with `needs_you`), computed in core next to
+  `state` and carried on every Session and SessionRow, and so in `sessions --json`, `overview`, `menubar` and the web
+  stream. Additive: `state` and `state_evidence` keep their meaning, order rules and answer keys (Phase 5/6/9
+  precedent). Why a new field, not new `state` values: `state` is the evidence-backed contract every key and sort
+  rule uses; `status` is the human reading of it, so surfaces stop deriving looks from `state` themselves.
+- **V2 Mapping (assumptions until 29.0 confirms on real data):** `waiting` → `needs_you`; `busy` → `working`;
+  `stale` → `stuck`; Claude `idle` (record `status: idle`, process not gone) → `your_turn`; `finished` → `ended`;
+  Codex `unknown` / `turns_complete` (a finished run, today "done 9:49pm") → `ended`; other `unknown` → `unknown`.
+  `needs`: `question` when 29.0 finds a reliable signal for a pending AskUserQuestion or plan approval, else
+  `approve` for every `waiting`. If no reliable question signal exists, `needs` stays `approve`-or-null and the word
+  is plain "needs you" (the fallback the owner accepted). Codex has no waiting signal (unchanged limitation).
+- **V3 Words, decided once with the status** (the existing phrase code in `crates/tui/src/view.rs`): `question ·
+  since 10:16pm` + the question text when known; `approve · since 10:12pm` + the tool and a short input when known
+  (else today's `waiting on you · since …`); `done · your turn · 47 min`; `working · 28 min`; `stuck · quiet since
+  9:50pm`; `ended 9:49pm`; `state unknown`. Symbols: ◆ needs you, ◇ your turn, ● working, ! stuck, ○ ended, ? unknown.
+  Every state keeps symbol and word, so NO_COLOR and colour-blind readers lose nothing.
+- **V4 Palette G pinned in `docs/design.md`** (light and dark hex, TUI truecolor and 256-colour indexes, the brighter
+  menu-bar edge colours) from `docs/boards/board-states.html`. Every state text colour ≥ 4.5:1 on its background
+  (checked on the board). Each surface maps `status` → look and nothing else; Claude/Codex colours only colour the
+  tool name.
+- **V5 Order unchanged.** Sorting, tiers, `waiting` counts and visibility rules keep using `state` (non-goal to
+  re-rank `your_turn` above `working`; revisit after use). The summary lines gain counts by `status` (`◆ 2 need you
+  · ◇ 1 your turn · ● 5 working · ! 1 stuck`).
+- **V6 Release 1.22** through the Phase 22 pipeline with Step 27.3b's gate (its first tag). Phase 28 moves to 1.23.
+
+Non-goals: Codex waiting detection; answering a question or approving from a dashboard (still read-only);
+notifications for "your turn" (Phase 31 browser notifications may reuse `status`); re-ordering by `status`; a light
+TUI theme; new surfaces.
+
 ### Backlog (ordered, uncommitted)
 `hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost, terminal style in 27.2b), phone through Tailscale in Phase 28 (owner choice 2026-12-12, replacing "phone on LAN"), timeline / step graph and browser notifications as Phases 29–30 · notarized download (if the owner enrolls).
 
