@@ -1,16 +1,15 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29: Step 29.0 is done (2026-12-12): states pinned from a live spike; keys ahead of code. Next: Step 29.1
-(Codex).** What 29.1 needs:
-- Rules: `docs/design.md` → "Phase 29 decisions" (V1 fields, V2 status and needs, V3 detail / since / words, V4
-  palette G, V5 visibility, the inventory). The record decides, the transcript refines: `waitingFor` (`permission
-  prompt` / `input needed` / `dialog open`) plus a pending `AskUserQuestion` / `ExitPlanMode` / tool call.
-- Codex exec vs app: rollout `session_meta.payload.originator` (`codex_exec` → finished = `ended`; else `your_turn`).
-- Keys: `bash fixtures/expected/phase29/check.sh` (exit 2 "status field missing" until 29.1); keys =
-  today's output + new fields, proven by a jq strip (sessions / overview: only new fields; menubar: plus phrases).
-- Every existing key that serialises Session / SessionRow / Card will gain the four fields in 29.1 (plan's jq guard).
-- Phase 28 (Tailscale) resumes after Phase 29, at Step 28.0, Release 1.23.
+**Phase 29: Step 29.1 is done (2026-12-12). Next: Step 29.2, the terminal in palette G (Codex).**
+- Rust now emits `status`, `needs`, `detail` and `status_since` on Session, SessionRow, the live Card and menubar
+  rows, plus top-level menubar `statuses` counts and live `idle.your_turn`. `state` is unchanged and still drives
+  ordering and history windows; `status` is presentation only (`crates/core/src/state.rs` `status()` / `needs()`).
+- TUI phrases already use V3's words (`crates/tui/src/view.rs` `status()`); 29.2 only colours them and renders
+  `◇ N your turn` in `crates/tui/src/live.rs` from `idle.your_turn`.
+- V5: `your_turn` rows stay visible in attention, rows and the menu bar, so long-done live sessions now show
+  (e.g. "done · your turn · 379 min" in phase9-noon).
+- Phase 28 resumes after Phase 29, at Step 28.0 (Release 1.23).
 
 **Phase 28 is on hold (owner, 2026-12-12) for a state-colour board.** Owner's words: "build the board but can we do
 it in the current main session, putting the current tailscale phase step on hold until now". Need: on every
@@ -1176,6 +1175,558 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-12 — Step 29.1: Status, needs and words — Codex
+- Did: Finished the partial implementation: defaulted presentation fields on Session / SessionRow / Card;
+  parsed Claude waitingFor, own pending main-transcript tools and matching tool_result clears; parsed Codex
+  originator. Derived status separately from unchanged state/order/evidence, including exec/app completion,
+  record/probe precedence, bounded detail, evidence-based status_since and null-time words. Added V3 row phrases,
+  attention/menu-bar visibility for your_turn, menu-bar status totals and live idle your_turn count.
+  Updated historical additive-field guards without changing their baseline files. Regenerated existing JSON
+  answers from the built workspace CLI at their pinned roots/times (TZ=UTC); preserved existing JSON formatting
+  outside the additive fields where possible. Updated schema from planned to current, defaults and idle count.
+  Completed V2/clear-rule/default tests and V3/V5 test expectations; exact text/style-position deltas are in
+  `crates/tui/tests/phase29_snapshots.rs`, leaving every historical TUI target intact. No colour values changed.
+- Changed (complete worktree list, including resumed partial work):
+  - `PROGRESS.md`
+  - `crates/claude/src/lib.rs`
+  - `crates/cli/src/menubar.rs`
+  - `crates/cli/src/rows.rs`
+  - `crates/codex/src/lib.rs`
+  - `crates/core/src/link.rs`
+  - `crates/core/src/live.rs`
+  - `crates/core/src/open.rs`
+  - `crates/core/src/overview.rs`
+  - `crates/core/src/sessions.rs`
+  - `crates/core/src/state.rs`
+  - `crates/core/tests/graph.rs`
+  - `crates/core/tests/live.rs`
+  - `crates/core/tests/overview.rs`
+  - `crates/core/tests/phase6.rs`
+  - `crates/core/tests/sessions.rs`
+  - `crates/model/src/lib.rs`
+  - `crates/model/tests/model.rs`
+  - `crates/tui/src/app.rs`
+  - `crates/tui/src/view.rs`
+  - `crates/tui/tests/home.rs`
+  - `crates/tui/tests/phase29_snapshots.rs`
+  - `crates/tui/tests/support/mod.rs`
+  - `crates/tui/tests/timeline.rs`
+  - `crates/tui/tests/view.rs`
+  - `docs/output-schema.md`
+  - `fixtures/expected/hook/overview.json`
+  - `fixtures/expected/hook/sessions-2h.json`
+  - `fixtures/expected/hook/sessions.json`
+  - `fixtures/expected/menubar/multi-repo.json`
+  - `fixtures/expected/menubar/open-actions.json`
+  - `fixtures/expected/menubar/phase9-early.json`
+  - `fixtures/expected/menubar/phase9-noon.json`
+  - `fixtures/expected/menubar/waiting-quiet.json`
+  - `fixtures/expected/overview.json`
+  - `fixtures/expected/phase14/live.json`
+  - `fixtures/expected/phase4/overview.json`
+  - `fixtures/expected/phase5/overview.json`
+  - `fixtures/expected/phase6/overview.json`
+  - `fixtures/expected/phase6/sessions.json`
+  - `fixtures/expected/phase9/sessions.json`
+  - `fixtures/expected/sessions.json`
+  - `fixtures/expected/started/overview.json`
+  - `fixtures/expected/started/sessions.json`
+- Verify: All cargo commands used `export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"`.
+  Final workspace command (owner-requested socket exclusions; no other skips):
+  ```sh
+  TZ=UTC cargo test --workspace --locked --no-fail-fast -- --skip raw_sse_flushes_headers_events_and_idle_ping_on_deadline --skip http_events_preserve_starting_snapshot_tick_error_and_recovery_order --skip reconnect_after_failed_first_scan_gets_error_over_http --skip served_icon_matches_app_icon --skip routes_guards_and_snapshot_match_contract --skip fixture_change_reaches_sse_while_sixteen_clients_leave_gets_and_scans_live --skip occupied_port_fails_and_sigterm_exits_zero
+  ```
+  Exit 0. Actual result lines, in target order (772 passed, 0 failed, 1 ignored, 7 filtered):
+  ```text
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.51s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.88s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.82s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.10s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.22s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.69s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.85s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  ```
+  Named Phase 29/default compatibility coverage in that run:
+  ```text
+test phase29_status_rows_use_liveness_and_codex_originator ... ok
+test phase29_record_decides_transcript_refines_and_details_are_bounded ... ok
+test phase29_question_clears_on_answer_cancel_interrupt_and_resume ... ok
+test old_sessions_default_presentation_fields ... ok
+test old_rows_and_cards_default_presentation_fields ... ok
+test status_phrases_use_evidence_and_whole_minutes ... ok
+  ```
+  `cargo clippy --workspace --all-targets --locked -- -D warnings` → exit 0, actual final line:
+  ```text
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.08s
+  ```
+  `cargo fmt --check` → exit 0, no output. `git diff --check` → exit 0, no output.
+  Required key scripts (each command and its actual output; `EXIT` is the captured exit status):
+  ```text
+COMMAND: bash fixtures/expected/phase29/check.sh
+ok   sessions
+ok   overview
+ok   menubar
+EXIT: 0
+COMMAND: bash fixtures/expected/menubar/check.sh
+ok   multi-repo
+ok   waiting-quiet
+ok   open-actions
+ok   phase9-early
+ok   phase9-noon
+EXIT: 0
+COMMAND: bash fixtures/expected/phase12/check.sh
+ok   links.json
+ok   overview.json
+ok   graph-1.1.json
+EXIT: 0
+COMMAND: bash fixtures/expected/phase13/check.sh
+ok   links.json
+EXIT: 0
+COMMAND: bash fixtures/expected/phase14/check.sh
+ok   live.json
+EXIT: 0
+COMMAND: bash fixtures/expected/open-jump/check.sh
+ok   open open 18000001
+ok   open open 18000002
+ok   open open 18000003
+ok   open open 18000004
+ok   open open 18000005
+ok   open open 18000006
+ok   open open 18000007
+ok   open open 18000008
+ok   open open 18000009
+ok   open open 18000010
+ok   open open 18000011
+ok   open fork 18000001
+ok   open fork 18000002
+ok   open fork 18000003
+ok   open fork 18000004
+ok   open fork 18000005
+ok   open fork 18000006
+ok   open fork 18000007
+ok   open fork 18000008
+ok   open fork 18000009
+ok   open fork 18000010
+ok   open fork 18000011
+EXIT: 0
+COMMAND: bash fixtures/expected/phase9/check.sh 1
+ok   sessions.json (^9[1-1])
+ok   links.json (^9[1-1])
+ok   graph-1.1.json (^9[1-1])
+ok   stderr unreadable: 1
+EXIT: 0
+COMMAND: bash fixtures/expected/phase9/check.sh 2
+ok   sessions.json (^9[1-2])
+ok   links.json (^9[1-2])
+ok   graph-1.1.json (^9[1-2])
+ok   stderr unreadable: 1
+ok   open open 92000001
+ok   open open 92000002
+ok   open open 92000003
+ok   open open 92000004
+ok   open open 92000005
+ok   open open 92000006
+ok   open open 92000007
+ok   open open 92000008
+ok   open open 92000009
+ok   open open 92000010
+ok   open open 92000011
+ok   open open 92000012
+ok   open open 92000013
+ok   open open 92000014
+ok   open fork 92000001
+ok   open fork 92000002
+ok   open fork 92000003
+ok   open fork 92000004
+ok   open fork 92000005
+ok   open fork 92000006
+ok   open fork 92000007
+ok   open fork 92000008
+ok   open fork 92000009
+ok   open fork 92000010
+ok   open fork 92000011
+ok   open fork 92000012
+ok   open fork 92000013
+ok   open fork 92000014
+EXIT: 0
+COMMAND: bash fixtures/expected/phase9/check.sh 3
+ok   sessions.json (^9[1-3])
+ok   links.json (^9[1-3])
+ok   graph-1.1.json (^9[1-3])
+ok   stderr unreadable: 1
+ok   open open 92000001
+ok   open open 92000002
+ok   open open 92000003
+ok   open open 92000004
+ok   open open 92000005
+ok   open open 92000006
+ok   open open 92000007
+ok   open open 92000008
+ok   open open 92000009
+ok   open open 92000010
+ok   open open 92000011
+ok   open open 92000012
+ok   open open 92000013
+ok   open open 92000014
+ok   open fork 92000001
+ok   open fork 92000002
+ok   open fork 92000003
+ok   open fork 92000004
+ok   open fork 92000005
+ok   open fork 92000006
+ok   open fork 92000007
+ok   open fork 92000008
+ok   open fork 92000009
+ok   open fork 92000010
+ok   open fork 92000011
+ok   open fork 92000012
+ok   open fork 92000013
+ok   open fork 92000014
+EXIT: 0
+COMMAND: bash fixtures/expected/phase9/check.sh 4
+ok   sessions.json (^9[1-4])
+ok   links.json (^9[1-4])
+ok   graph-1.1.json (^9[1-4])
+ok   sessions.json (^9[1-4])
+ok   links.json (^9[1-4])
+ok   stderr unreadable: 1
+ok   open open 92000001
+ok   open open 92000002
+ok   open open 92000003
+ok   open open 92000004
+ok   open open 92000005
+ok   open open 92000006
+ok   open open 92000007
+ok   open open 92000008
+ok   open open 92000009
+ok   open open 92000010
+ok   open open 92000011
+ok   open open 92000012
+ok   open open 92000013
+ok   open open 92000014
+ok   open open 94000001
+ok   open open 94000002
+ok   open open 94000003
+ok   open open 94000004
+ok   open open 94000006
+ok   open open 94000007
+ok   open fork 92000001
+ok   open fork 92000002
+ok   open fork 92000003
+ok   open fork 92000004
+ok   open fork 92000005
+ok   open fork 92000006
+ok   open fork 92000007
+ok   open fork 92000008
+ok   open fork 92000009
+ok   open fork 92000010
+ok   open fork 92000011
+ok   open fork 92000012
+ok   open fork 92000013
+ok   open fork 92000014
+ok   open fork 94000001
+ok   open fork 94000002
+ok   open fork 94000003
+ok   open fork 94000004
+ok   open fork 94000006
+ok   open fork 94000007
+EXIT: 0
+COMMAND: bash fixtures/expected/phase9/check.sh 5
+ok   sessions.json (^9[1-5])
+ok   links.json (^9[1-5])
+ok   graph-1.1.json (^9[1-5])
+ok   sessions.json (^9[1-5])
+ok   links.json (^9[1-5])
+ok   stderr unreadable: 1
+ok   open open 92000001
+ok   open open 92000002
+ok   open open 92000003
+ok   open open 92000004
+ok   open open 92000005
+ok   open open 92000006
+ok   open open 92000007
+ok   open open 92000008
+ok   open open 92000009
+ok   open open 92000010
+ok   open open 92000011
+ok   open open 92000012
+ok   open open 92000013
+ok   open open 92000014
+ok   open open 94000001
+ok   open open 94000002
+ok   open open 94000003
+ok   open open 94000004
+ok   open open 94000006
+ok   open open 94000007
+ok   open fork 92000001
+ok   open fork 92000002
+ok   open fork 92000003
+ok   open fork 92000004
+ok   open fork 92000005
+ok   open fork 92000006
+ok   open fork 92000007
+ok   open fork 92000008
+ok   open fork 92000009
+ok   open fork 92000010
+ok   open fork 92000011
+ok   open fork 92000012
+ok   open fork 92000013
+ok   open fork 92000014
+ok   open fork 94000001
+ok   open fork 94000002
+ok   open fork 94000003
+ok   open fork 94000004
+ok   open fork 94000006
+ok   open fork 94000007
+note lanes.json is checked by the 9.5 worker-to-App test, not here
+EXIT: 0
+COMMAND: bash fixtures/expected/phase9/check.sh 6
+ok   sessions.json (^9[1-6])
+ok   links.json (^9[1-6])
+ok   graph-1.1.json (^9[1-6])
+ok   graph-2.1.json (^9[1-6])
+ok   sessions.json (^9[1-6])
+ok   links.json (^9[1-6])
+ok   stderr unreadable: 1
+ok   open open 92000001
+ok   open open 92000002
+ok   open open 92000003
+ok   open open 92000004
+ok   open open 92000005
+ok   open open 92000006
+ok   open open 92000007
+ok   open open 92000008
+ok   open open 92000009
+ok   open open 92000010
+ok   open open 92000011
+ok   open open 92000012
+ok   open open 92000013
+ok   open open 92000014
+ok   open open 94000001
+ok   open open 94000002
+ok   open open 94000003
+ok   open open 94000004
+ok   open open 94000006
+ok   open open 94000007
+ok   open fork 92000001
+ok   open fork 92000002
+ok   open fork 92000003
+ok   open fork 92000004
+ok   open fork 92000005
+ok   open fork 92000006
+ok   open fork 92000007
+ok   open fork 92000008
+ok   open fork 92000009
+ok   open fork 92000010
+ok   open fork 92000011
+ok   open fork 92000012
+ok   open fork 92000013
+ok   open fork 92000014
+ok   open fork 94000001
+ok   open fork 94000002
+ok   open fork 94000003
+ok   open fork 94000004
+ok   open fork 94000006
+ok   open fork 94000007
+note lanes.json is checked by the 9.5 worker-to-App test, not here
+EXIT: 0
+  ```
+  Per-file jq guard: ran the exact filter below on each new key and `git show HEAD:<key>` baseline;
+  compared parsed outputs. Plain Session/SessionRow keys are identical after the strip. The menu-bar keys
+  additionally gain V1 `statuses`, V3 phrases and V5 visible your_turn rows; live gains V5 `idle.your_turn`.
+  Removed only those listed exceptions for the final equality assertion (shared rows matched by id,
+  ordering and every other value unchanged). Each changed JSON key and each phrase/visibility exception:
+  ```jq
+  walk(if type == "object" then del(.status, .needs, .detail, .status_since) else . end)
+  ```
+  `python3 /tmp/phase29-final-guards.py` → exit 0, actual output:
+  ```text
+fixtures/expected/hook/overview.json
+  jq guard PASS (identical after strip)
+fixtures/expected/hook/sessions-2h.json
+  jq guard PASS (identical after strip)
+fixtures/expected/hook/sessions.json
+  jq guard PASS (identical after strip)
+fixtures/expected/menubar/multi-repo.json
+  V1 statuses added: {"needs_you": 1, "your_turn": 3, "working": 5, "stuck": 1}
+  V3 14130000-0000-4000-8000-000000001413: waiting on you · since 10:12pm -> needs you · since 10:12pm
+  V3 14120000-0000-4000-8000-000000001412: working now · for 28 min -> working · 28 min
+  V3 14220000-0000-4000-8000-000000001422: working now · for 12 min -> working · 12 min
+  V3 14110000-0000-4000-8000-000000001411: working now · for 35 min -> working · 35 min
+  V3 14210000-0000-4000-8000-000000001421: working now · for 9 min -> working · 9 min
+  V3 14160000-0000-4000-8000-000000001416: working now · for 20 min -> working · 20 min
+  V3 14280000-0000-4000-8000-000000001428: working now · for 49 min -> working · 49 min
+  V3 14290000-0000-4000-8000-000000001429: working now · for 47 min -> working · 47 min
+  V3 14180000-0000-4000-8000-000000001418: idle · last active 47 min ago -> done · your turn · 46 min
+  V3 14270000-0000-4000-8000-000000001427: working now · for 54 min -> working · 54 min
+  V3 14150000-0000-4000-8000-000000001415: working now · for 22 min -> working · 22 min
+  V3 14260000-0000-4000-8000-000000001426: working now · for 59 min -> working · 59 min
+  V3 14250000-0000-4000-8000-000000001425: working now · for 120 min -> working · 120 min
+  V3 14240000-0000-4000-8000-000000001424: stale since 9:50pm -> stuck · quiet since 9:50pm
+  V3 142e0000-0000-4000-8000-00000000142e: done 10:02pm -> done · your turn · 18 min
+  V3 142a0000-0000-4000-8000-00000000142a: done 9:10pm -> done · your turn · 70 min
+  jq guard PASS (only listed V1/V3/V5 exceptions)
+fixtures/expected/menubar/open-actions.json
+  V1 statuses added: {"needs_you": 0, "your_turn": 11, "working": 0, "stuck": 0}
+  V3 18000001-0000-4000-8000-000018000001: idle · last active 1 min ago -> done · your turn · 1 min
+  V3 18000002-0000-4000-8000-000018000002: idle · last active 1 min ago -> done · your turn · 1 min
+  V3 18000003-0000-4000-8000-000018000003: idle · last active 1 min ago -> done · your turn · 1 min
+  V3 18000004-0000-4000-8000-000018000004: idle · last active 1 min ago -> done · your turn · 1 min
+  V3 18000005-0000-4000-8000-000018000005: idle · last active 1 min ago -> done · your turn · 1 min
+  V3 18000006-0000-4000-8000-000018000006: idle · last active 1 min ago -> done · your turn · 1 min
+  V3 18000007-0000-4000-8000-000018000007: idle · last active 1 min ago -> done · your turn · 1 min
+  V3 18000008-0000-4000-8000-000018000008: idle · last active 1 min ago -> done · your turn · 1 min
+  V3 18000009-0000-4000-8000-000018000009: idle · last active 1 min ago -> done · your turn · 1 min
+  V3 18000010-0000-4000-8000-000018000010: idle · last active 1 min ago -> done · your turn · 1 min
+  V3 18000011-0000-4000-8000-000018000011: idle · last active 1 min ago -> done · your turn · 1 min
+  jq guard PASS (only listed V1/V3/V5 exceptions)
+fixtures/expected/menubar/phase9-early.json
+  V1 statuses added: {"needs_you": 2, "your_turn": 3, "working": 0, "stuck": 1}
+  V5 visible row: 94000006-0000-4000-8000-000094000006; done · your turn · 1 min
+  V5 visible row: 94000003-0000-4000-8000-000094000003; done · your turn · 1 min
+  V3 94000007-0000-4000-8000-000094000007: waiting on you · since 8:12am -> approve · since 8:12am
+  V3 92000012-0000-4000-8000-00009200000c: waiting on you · since 6:02am -> approve · since 6:02am
+  V3 92000009-0000-4000-8000-000092000009: stale since 5:30am -> stuck · quiet since 5:30am
+  V3 92000011-0000-4000-8000-00009200000b: finished -> ended
+  V3 92000010-0000-4000-8000-00009200000a: idle · last active 19 min ago -> done · your turn · 19 min
+  V3 92000008-0000-4000-8000-000092000008: finished -> ended
+  V3 92000006-0000-4000-8000-000092000006: finished -> ended
+  V3 92000005-0000-4000-8000-000092000005: finished -> ended
+  V3 92000004-0000-4000-8000-000092000004: finished -> ended
+  V3 92000003-0000-4000-8000-000092000003: finished -> ended
+  V3 92000002-0000-4000-8000-000092000002: finished -> ended
+  V3 92000001-0000-4000-8000-000092000001: finished -> ended
+  jq guard PASS (only listed V1/V3/V5 exceptions)
+fixtures/expected/menubar/phase9-noon.json
+  V1 statuses added: {"needs_you": 2, "your_turn": 3, "working": 0, "stuck": 1}
+  V5 visible row: 94000006-0000-4000-8000-000094000006; done · your turn · 238 min
+  V5 visible row: 94000003-0000-4000-8000-000094000003; done · your turn · 278 min
+  V5 visible row: 92000010-0000-4000-8000-00009200000a; done · your turn · 379 min
+  V3 94000007-0000-4000-8000-000094000007: waiting on you · since 8:12am -> approve · since 8:12am
+  V3 92000012-0000-4000-8000-00009200000c: waiting on you · since 6:02am -> approve · since 6:02am
+  V3 92000009-0000-4000-8000-000092000009: stale since 5:30am -> stuck · quiet since 5:30am
+  jq guard PASS (only listed V1/V3/V5 exceptions)
+fixtures/expected/menubar/waiting-quiet.json
+  V1 statuses added: {"needs_you": 2, "your_turn": 3, "working": 0, "stuck": 1}
+  V5 visible row: 94000006-0000-4000-8000-000094000006; done · your turn · 1 min
+  V3 94000007-0000-4000-8000-000094000007: waiting on you · since 8:12am -> approve · since 8:12am
+  V3 94000003-0000-4000-8000-000094000003: idle · last active 8 min ago -> done · your turn · 8 min
+  V3 94000002-0000-4000-8000-000094000002: finished -> ended
+  V3 94000001-0000-4000-8000-000094000001: finished -> ended
+  V3 92000012-0000-4000-8000-00009200000c: waiting on you · since 6:02am -> approve · since 6:02am
+  V3 92000009-0000-4000-8000-000092000009: stale since 5:30am -> stuck · quiet since 5:30am
+  V3 92000011-0000-4000-8000-00009200000b: finished -> ended
+  V3 92000010-0000-4000-8000-00009200000a: idle · last active 5:40am -> done · your turn · 109 min
+  jq guard PASS (only listed V1/V3/V5 exceptions)
+fixtures/expected/overview.json
+  jq guard PASS (identical after strip)
+fixtures/expected/phase14/live.json
+  V5 idle.your_turn added: 3
+  jq guard PASS (only listed V1/V3/V5 exceptions)
+fixtures/expected/phase4/overview.json
+  jq guard PASS (identical after strip)
+fixtures/expected/phase5/overview.json
+  jq guard PASS (identical after strip)
+fixtures/expected/phase6/overview.json
+  jq guard PASS (identical after strip)
+fixtures/expected/phase6/sessions.json
+  jq guard PASS (identical after strip)
+fixtures/expected/phase9/sessions.json
+  jq guard PASS (identical after strip)
+fixtures/expected/sessions.json
+  jq guard PASS (identical after strip)
+fixtures/expected/started/overview.json
+  jq guard PASS (identical after strip)
+fixtures/expected/started/sessions.json
+  jq guard PASS (identical after strip)
+  ```
+- Review: Claude, clean after two scope stops (Files amended twice, Review log). Checked `state.rs` status/needs
+  against design V2/V3, the TUI words, V5 visibility and live counts. Re-ran Verify outside the sandbox:
+  `TZ=UTC cargo test --workspace --locked` → 779 passed, 0 failed, 1 ignored (Codex's 772 + the 7 socket tests);
+  clippy and `fmt --check` clean; phase29, menubar, phase12, phase13, phase14, open-jump and phase9 1–6 → exit 0;
+  `sh fixtures/expected/web/check.sh` → exit 0. Own jq guard: hook, overview, phase4/5/6/9, sessions and started
+  keys identical after strip; menubar keys differ only in V3 phrases and the V5 your_turn rows; phase14/live.json
+  only in `idle.your_turn: 3`. Accepted nit: the question precedence takes any pending AskUserQuestion /
+  ExitPlanMode, not only the newest pending tool, as the 29.0 pin reads.
+- Gotchas: `.gitignore` ignores `.claude/`, so the 29.0 fixture's `.claude` records needed `git add -f`
+  (commit `37ae43f`); any new fixture with a `.claude` dir needs the same. The untouched Phase 29 keys remain the acceptance authority. Both
+  `fixtures/expected/phase29/` and `fixtures/sessions-phase29/`, PLAN.md, historical JSON baselines and all
+  `fixtures/expected/tui/` files are unchanged. Seven socket-binding tests are deliberately filtered, not
+  reported as passes: CLI unit `web::tests::{raw_sse_flushes_headers_events_and_idle_ping_on_deadline,
+  http_events_preserve_starting_snapshot_tick_error_and_recovery_order,
+  reconnect_after_failed_first_scan_gets_error_over_http}` and CLI integration `web::{served_icon_matches_app_icon,
+  routes_guards_and_snapshot_match_contract,
+  fixture_change_reaches_sse_while_sixteen_clients_leave_gets_and_scans_live,
+  occupied_port_fails_and_sigterm_exits_zero}`. `sh fixtures/expected/web/check.sh` was not run; Claude re-runs
+  it and those tests. The existing ignored test remains ignored. No new framework/dependency, TUI palette,
+  Swift app, web page appearance, agent-data writes, staged files or commits. Rendering the live idle count
+  is left for 29.2, whose Files include the live renderer.
 
 ### 2026-12-12 — Step 29.0: Real-data check for questions, approvals and "your turn"; pins and keys — Claude (Codex loop; no code)
 - Did: Logged every 2 s the live session records and transcript tails while the owner drove sandbox sessions
