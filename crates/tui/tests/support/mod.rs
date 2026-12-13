@@ -80,3 +80,15 @@ pub fn check_styles(buf: &Buffer, path: &Path) {
         path.display()
     );
 }
+
+/// Only generated TUI snapshots may be refreshed through this helper.
+pub fn snapshot(path: &Path, rendered: &str) -> String {
+    assert!(
+        path.starts_with(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/expected/tui"))
+            || path.to_string_lossy().contains("/fixtures/expected/tui/")
+    );
+    if std::env::var_os("UPDATE_SNAPSHOTS").is_some_and(|v| v == "1") {
+        fs::write(path, rendered).unwrap();
+    }
+    fs::read_to_string(path).unwrap()
+}

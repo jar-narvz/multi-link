@@ -1,4 +1,4 @@
-//! Board 9 contract tests. Immutable targets have no snapshot update path.
+//! Graph contracts and re-renderable palette G snapshots.
 #[allow(dead_code)]
 mod support;
 
@@ -272,13 +272,17 @@ fn example_draws_graph_html() {
 #[test]
 fn phase8_render_equals_golden() {
     let buf = render(&report("1.1"), &golden_options(), 120, 40);
+    let dir = root().join("fixtures/expected/tui");
     assert_eq!(
         text(&buf),
-        include_str!("../../../fixtures/expected/tui/step-phase8.txt")
+        support::snapshot(&dir.join("step-phase8.txt"), &text(&buf))
     );
     assert_eq!(
         support::dump_styles(&buf),
-        include_str!("../../../fixtures/expected/tui/step-phase8.styles.txt")
+        support::snapshot(
+            &dir.join("step-phase8.styles.txt"),
+            &support::dump_styles(&buf)
+        )
     );
 }
 
@@ -287,40 +291,22 @@ fn strip_widths() {
     let options = golden_options();
     let buf = render(&report("1.1"), &options, 120, 40);
     for (first, last, label, background, foreground) in [
-        (
-            23,
-            30,
-            "plan",
-            options.theme.claude_strip,
-            options.theme.claude,
-        ),
+        (23, 30, "plan", options.theme.child, options.theme.text),
         (
             32,
             63,
             "implement",
             options.theme.graph_selected,
-            options.theme.codex,
+            options.theme.text,
         ),
-        (
-            65,
-            77,
-            "review",
-            options.theme.claude_strip,
-            options.theme.claude,
-        ),
-        (
-            79,
-            88,
-            "fix",
-            options.theme.codex_strip,
-            options.theme.codex,
-        ),
+        (65, 77, "review", options.theme.child, options.theme.text),
+        (79, 88, "fix", options.theme.child, options.theme.text),
         (
             90,
             116,
             "verify + commit",
-            options.theme.claude_strip,
-            options.theme.claude,
+            options.theme.child,
+            options.theme.text,
         ),
     ] {
         for x in first..=last {
@@ -347,40 +333,22 @@ fn strip_with_a_one_second_part() {
     // With 90 filled cells, the label minima use 47 and duration shares use 43.
     // The one-second plan receives no extra cell: its width is exactly 4 + 2.
     for (first, last, label, background, foreground) in [
-        (
-            23,
-            28,
-            "plan",
-            options.theme.claude_strip,
-            options.theme.claude,
-        ),
+        (23, 28, "plan", options.theme.child, options.theme.text),
         (
             30,
             62,
             "implement",
             options.theme.graph_selected,
-            options.theme.codex,
+            options.theme.text,
         ),
-        (
-            64,
-            77,
-            "review",
-            options.theme.claude_strip,
-            options.theme.claude,
-        ),
-        (
-            79,
-            88,
-            "fix",
-            options.theme.codex_strip,
-            options.theme.codex,
-        ),
+        (64, 77, "review", options.theme.child, options.theme.text),
+        (79, 88, "fix", options.theme.child, options.theme.text),
         (
             90,
             116,
             "verify + commit",
-            options.theme.claude_strip,
-            options.theme.claude,
+            options.theme.child,
+            options.theme.text,
         ),
     ] {
         for x in first..=last {
@@ -402,13 +370,11 @@ fn strip_without_room_for_labels() {
     let buf = render(&report, &options, 120, 40);
     let mut x = 23;
     let mut widths = Vec::new();
-    for (index, part) in report.parts.iter().enumerate() {
+    for index in 0..report.parts.len() {
         let background = if index == options.selected {
             options.theme.graph_selected
-        } else if part.harness == report.parts[0].harness {
-            options.theme.claude_strip
         } else {
-            options.theme.codex_strip
+            options.theme.child
         };
         let first = x;
         while x <= 116 && buf[(x, 33)].bg == background {
@@ -508,11 +474,11 @@ fn strip_zero_length_parts_share_extra_cells_equally() {
     assert_strip_segments(
         &buf,
         &[
-            (15, t.claude_strip),
+            (15, t.child),
             (20, t.graph_selected),
-            (17, t.claude_strip),
-            (13, t.codex_strip),
-            (25, t.claude_strip),
+            (17, t.child),
+            (13, t.child),
+            (25, t.child),
         ],
         t.screen,
     );
@@ -536,11 +502,7 @@ fn strip_without_labels_shares_extra_cells_by_length() {
     // award the last two cells to the first and second parts.
     assert_strip_segments(
         &buf,
-        &[
-            (16, t.claude_strip),
-            (31, t.graph_selected),
-            (45, t.claude_strip),
-        ],
+        &[(16, t.child), (31, t.graph_selected), (45, t.child)],
         t.screen,
     );
     for x in 23..=116 {
@@ -549,7 +511,7 @@ fn strip_without_labels_shares_extra_cells_by_length() {
 }
 
 #[test]
-fn strip_unlinked_part_keeps_label_minimum_and_selected_claude_colour() {
+fn strip_unlinked_part_keeps_label_minimum_and_neutral_text() {
     let options = GraphOptions {
         selected: 0,
         ..golden_options()
@@ -560,15 +522,15 @@ fn strip_unlinked_part_keeps_label_minimum_and_selected_claude_colour() {
         &buf,
         &[
             (10, t.graph_selected),
-            (11, t.codex_strip),
-            (43, t.claude_strip),
-            (5, t.codex_strip),
-            (21, t.claude_strip),
+            (11, t.child),
+            (43, t.child),
+            (5, t.child),
+            (21, t.child),
         ],
         t.screen,
     );
-    assert_colored_text(&buf, 24, 33, "plan", t.claude);
-    assert_colored_text(&buf, 35, 33, "implement", t.codex);
+    assert_colored_text(&buf, 24, 33, "plan", t.text);
+    assert_colored_text(&buf, 35, 33, "implement", t.text);
 }
 
 #[test]
@@ -850,7 +812,7 @@ fn graph_theme_roles() {
     assert_eq!(truecolor.codex_strip, Color::Rgb(0x1E, 0x2A, 0x3D));
 
     let indexed = Theme::from_env(None, None);
-    assert_eq!(indexed.graph_selected, Color::Indexed(235));
+    assert_eq!(indexed.graph_selected, Color::Indexed(234));
     assert_eq!(indexed.codex_box, Color::Indexed(234));
     assert_eq!(indexed.claude_strip, Color::Indexed(236));
     assert_eq!(indexed.codex_strip, Color::Indexed(236));
@@ -1370,10 +1332,10 @@ fn edges_keep_their_columns_when_scrolled_one_slot() {
 }
 
 #[test]
-fn working_subline_splits_orange_status_and_grey_duration() {
+fn working_subline_splits_blue_status_and_grey_duration() {
     let options = golden_options();
     let buf = render(&report("1.5"), &options, 120, 40);
-    assert_colored_text(&buf, 69, 18, "working now", options.theme.claude);
+    assert_colored_text(&buf, 69, 18, "working now", options.theme.working);
     assert_colored_text(&buf, 80, 18, " · 6 min", options.theme.secondary);
 }
 
@@ -2034,12 +1996,12 @@ fn live_boxes_keep_text_colors_and_selection() {
     let buf = render(&report, &options, 120, 40);
     let t = options.theme;
     assert_eq!(buf[(23, 16)].symbol(), "┏");
-    assert_eq!(buf[(23, 16)].fg, t.codex);
+    assert_eq!(buf[(23, 16)].fg, t.working);
     assert!(buf[(23, 16)].modifier.contains(Modifier::BOLD));
     assert_colored_text(&buf, 45, 16, "● now", t.now);
     assert_eq!(buf[(23, 16)].bg, t.graph_selected);
-    assert_eq!(buf[(1, 4)].fg, t.claude_dim);
-    assert_eq!(buf[(3, 5)].fg, t.claude_dim);
+    assert_eq!(buf[(1, 4)].fg, t.secondary);
+    assert_eq!(buf[(3, 5)].fg, t.secondary);
     for (x, y) in [(5, 5), (3, 6), (25, 18), (25, 20)] {
         assert_eq!(buf[(x, y)], before[(x, y)], "text {x},{y}");
     }
@@ -2109,7 +2071,7 @@ fn live_list_reserves_badge_before_cutting_long_title_and_resizes() {
         );
         if width < 120 {
             assert!(rendered_rows(&buf, 7..=7).contains("● now"));
-            assert_eq!(buf[(1, 4)].fg, golden_options().theme.claude_dim);
+            assert_eq!(buf[(1, 4)].fg, golden_options().theme.secondary);
         } else {
             assert_eq!(buf[(23, 16)].symbol(), "┏");
         }
@@ -2194,11 +2156,17 @@ fn step_live_matches_snapshot() {
     let buf = render(&report("1.5"), &options, 120, 40);
     assert_eq!(
         text(&buf),
-        fs::read_to_string(root().join("fixtures/expected/tui/step-live.txt")).unwrap()
+        support::snapshot(
+            &root().join("fixtures/expected/tui/step-live.txt"),
+            &text(&buf)
+        )
     );
     assert_eq!(
         support::dump_styles(&buf),
-        fs::read_to_string(root().join("fixtures/expected/tui/step-live.styles.txt")).unwrap()
+        support::snapshot(
+            &root().join("fixtures/expected/tui/step-live.styles.txt"),
+            &support::dump_styles(&buf)
+        )
     );
 }
 

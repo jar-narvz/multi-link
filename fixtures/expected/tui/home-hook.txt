@@ -1,30 +1,30 @@
- All repos · last 2h   ● 2 working now   ⚠ 1 shared checkouts   ○ 4 idle               ◆ 1 need you
+ All repos · last 2h   ● 2 working   ⚠ 1 shared checkouts   ◇ 6 your turn              ◆ 1 need you
  ──────────────────────────────────────────────────────────────────────────────────────────────────
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ◆ repo-a  step 0.4 Parse sample records                                             1 waiting  │
+ │ ◆ repo-a  step 0.4 Parse sample records                                           1 needs you  │
  │                                                                                                │
- │ ◆ claude    claude · no prompt                       waiting on you · since Oct 30             │
+ │ ◆ claude    claude · no prompt                       approve · since Oct 30                    │
  │   6 other sessions, 6 active in the last 2h · enter shows all                                  │
  │   last hand-off  11:00pm · claude handed work to codex · codex done                            │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ● repo-c  no PLAN.md                                                            2 working now  │
+ │ ● repo-c  no PLAN.md                                                                2 working  │
  │                                                                                                │
- │ ● claude    claude · no prompt                       working now                               │
- │ ● claude    claude · no prompt                       working now                               │
+ │ ● claude    claude · no prompt                       working                                   │
+ │ ● claude    claude · no prompt                       working                                   │
  │   ⚠ shared checkout: repo-c                                                                    │
  │   2 other sessions, 2 active in the last 2h · enter shows all                                  │
  │   last hand-off  Oct 28 · claude handed work to codex · no codex run found                     │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ○ repo-b  idle · last active 14 min ago · claude handed work to codex at 11:00pm, codex done   │
+ │ ◇ project  no PLAN.md                                                             1 your turn  │
+ │                                                                                                │
+ │ ◇ claude    claude · no prompt                       done · your turn · 2 min                  │
+ │   1 older session, none active in the last 2h · enter shows all · no hand-offs                 │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
 
- ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ○ repo-a-wt  idle · last active 14 min ago · claude handed work to codex at 11:00pm, codex…    │
- ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
  ──────────────────────────────────────────────────────────────────────────────────────────────────
  ↑↓ move   enter repo view   o open session   l live   q quit                             times UTC

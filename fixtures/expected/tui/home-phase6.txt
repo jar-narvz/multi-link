@@ -1,40 +1,40 @@
- All repos · last 2h   ● 2 working now   ○ 5 idle · 3 done or unknown   5 repos · 2 hand-offs              ◆ 1 need you
+ All repos · last 2h   ● 2 working   ◇ 6 your turn · 2 done or unknown   5 repos · 2 hand-offs             ◆ 1 need you
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ◆ repo-p  step 6.3 Show prompts on the home screen                                      1 waiting · 1 working now  │
+ │ ◆ repo-p  step 6.3 Show prompts on the home screen                          1 needs you · 3 your turn · 1 working  │
  │                                                                                                                    │
- │ ◆ claude    “Draft the release notes, then wait for my…”       waiting on you · since Nov 1                  main  │
- │ ● claude    step 6.3                                           working now · for 5 min                       main  │
+ │ ◆ claude    “Draft the release notes, then wait for my…”       approve · since Nov 1                         main  │
+ │ ● claude    step 6.3                                           working · 5 min                               main  │
+ │ ◇ claude    claude · no prompt                                 done · your turn · 3545 min                         │
+ │ ◇ claude    claude · no prompt                                 done · your turn · 2200 min                         │
+ │ ◇ codex     “Summarise the failing tests in the CI log.”       done · your turn · 41 min                           │
  │   4 other sessions, 2 active in the last 2h · enter shows all                                                      │
  │   last hand-off  9:25pm · claude handed step 6.3 to codex · codex done                                             │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ● repo-q  no PLAN.md                                                                                1 working now  │
+ │ ● repo-q  no PLAN.md                                                                                    1 working  │
  │                                                                                                                    │
- │ ● claude    “Where do we stand now, and what is left?”         working now · for 2 min                  feature-x  │
+ │ ● claude    “Where do we stand now, and what is left?”         working · 2 min                          feature-x  │
  │   active about 13 min in the last 2h, in 3 stretches · no hand-offs                                                │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ○ repo-r  idle · last active 1 min ago · claude handed work to codex at 10:23pm, codex done                        │
+ │ ◇ repo-r  step 2.4 Fix the date parser                                                                2 your turn  │
+ │                                                                                                                    │
+ │ ◇ claude    “Can we recheck the export at 9?”                  done · your turn · 57 min                     main  │
+ │ ◇ claude    “Let's pick back up. Where do we stand after…”     done · your turn · 1 min                      main  │
+ │   3 other sessions, 3 active in the last 2h · enter shows all                                                      │
+ │   last hand-off  10:23pm · claude handed work to codex · codex done                                                │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
-   quiet repo-t (only Codex Desktop imports) · repo-s (last active Oct 30)
-
-
-
-
-
-
-
-
-
-
-
-
-
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │ ◇ repo-s  no PLAN.md                                                                                  1 your turn  │
+ │                                                                                                                    │
+ │ ◇ claude    claude · no prompt                                 done · your turn · 5005 min                         │
+ │   1 older session, none active in the last 2h · enter shows all · no hand-offs                                     │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ↑↓ move   enter repo view   o open session   l live   q quit              2 Codex Desktop imports hidden · times UTC-8

@@ -5,13 +5,13 @@
  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────▼─
                                                    │                  │            ≈ ≈ ≈               │             ┃
 ▌ claude “Let's pick back up. Where do…”           │              █████████████████≈ ≈ ≈██████████████████████████████
-▌   main · idle · last active 1 min ago            │                  │            ≈ ≈ ≈               │             ┃
+▌   main · done · your turn · 1 min                │                  │            ≈ ≈ ≈               │             ┃
                                                    │                  │            ≈ ≈ ≈               │             ┃
    └▸ codex “Run the unit tests and fix…”          │                  │            ≈ ≈ ≈               │             █
       matched by time · 12 s after the call        │                  │            ≈ ≈ ≈               │             ┃
                                                    │                  │            ≈ ≈ ≈               │             ┃
   claude “Can we recheck the export at 9?”  ███████████████████       │            ≈ ≈ ≈               │             ┃
-    main · idle · last active 56 min ago           │                  │            ≈ ≈ ≈               │             ┃
+    main · done · your turn · 56 min               │                  │            ≈ ≈ ≈               │             ┃
                                                    │                  │            ≈ ≈ ≈               │             ┃
   ▸ 1 Codex Desktop import at 10:13pm hidden (copies of Claude chats, not runs)
 
@@ -34,7 +34,7 @@
 
 
 
- █ claude active   █ codex active   │ confirmed link   ╎ matched by time   ◆ waiting on you   ≈ idle folded   ✓ done
+ ● working   ◇ your turn   │ confirmed link   ╎ matched by time   ◆ needs you   ≈ idle folded   ○ ended
 
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ↑↓ select   o open   f fork   s step   +/- zoom   z unfold idle   i imports   esc home   l live   q quit   times UTC-8

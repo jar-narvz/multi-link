@@ -1,7 +1,7 @@
 //! Pure live grid presentation (Phase 14).
 use crate::{theme::Theme, view};
 use multi_link_model::{
-    Card, CardLink, Harness, InvocationForm, LiveOutcome, LiveReport, Match, State, Timestamp,
+    Card, CardLink, Harness, InvocationForm, LiveOutcome, LiveReport, Match, Timestamp,
 };
 use ratatui::{
     buffer::Buffer,
@@ -160,38 +160,42 @@ fn header(c: &mut Canvas<'_>, r: &LiveReport, o: &LiveOptions) {
         span("  what every agent is doing now", t.secondary),
     ];
     let counts = |words: bool| {
-        vec![
-            span(
-                format!(
-                    "◆ {}{}",
-                    r.counts.waiting,
-                    if words { " waiting" } else { "" }
-                ),
-                if r.counts.waiting == 0 {
-                    t.secondary
+        use multi_link_model::Status;
+        let cards = || {
+            r.groups
+                .iter()
+                .flat_map(|g| std::iter::once(&g.head).chain(&g.children))
+        };
+        let mut spans = Vec::new();
+        for (status, word) in [
+            (Status::NeedsYou, "needs you"),
+            (Status::YourTurn, "your turn"),
+            (Status::Working, "working"),
+            (Status::Stuck, "stuck"),
+        ] {
+            if !spans.is_empty() {
+                spans.push(span(" · ", t.secondary));
+            }
+            let n = cards().filter(|c| c.status == status).count()
+                + if status == Status::YourTurn {
+                    r.idle.your_turn
                 } else {
-                    t.needs_you
-                },
-            ),
-            span(" · ", t.secondary),
-            span(
+                    0
+                };
+            spans.push(span(
                 format!(
-                    "● {}{}",
-                    r.counts.busy,
-                    if words { " working now" } else { "" }
+                    "{} {n}{}",
+                    view::status_glyph(status),
+                    if words {
+                        format!(" {word}")
+                    } else {
+                        String::new()
+                    }
                 ),
-                if r.counts.busy == 0 {
-                    t.secondary
-                } else {
-                    t.claude
-                },
-            ),
-            span(" · ", t.secondary),
-            span(
-                format!("○ {}{}", r.counts.stale, if words { " stale" } else { "" }),
-                t.secondary,
-            ),
-        ]
+                t.status_color(status),
+            ));
+        }
+        spans
     };
     let mut right = counts(true);
     right.push(span(format!("   {}", clock(r.now, o)), t.text));
@@ -302,7 +306,7 @@ fn feed(c: &mut Canvas<'_>, r: &LiveReport, o: &LiveOptions, k: usize) {
         );
         match row.outcome {
             Some(LiveOutcome::Running) => {
-                c.text(ox, y, w.saturating_sub(ox + 1), "codex running", t.codex)
+                c.text(ox, y, w.saturating_sub(ox + 1), "codex running", t.working)
             }
             Some(LiveOutcome::Done) => {
                 if let Some(at) = row.outcome_at {
@@ -335,31 +339,16 @@ fn card(
     if w < 4 {
         return;
     }
-    let color = match (card.harness, card.state) {
-        (Harness::Claude, State::Stale) => t.claude_dim,
-        (Harness::Codex, State::Stale) => t.codex_dim,
-        (Harness::Claude, _) => t.claude,
-        _ => t.codex,
-    };
-    let border = if card.state == State::Waiting {
-        t.needs_you
+    let color = if card.harness == Harness::Claude {
+        t.claude
     } else {
-        color
+        t.codex
     };
+    let border = t.status_color(card.status);
     let bg = if selected {
         t.selected
     } else {
-        match card.state {
-            State::Waiting => t.waiting_card,
-            State::Stale => t.screen,
-            _ => {
-                if card.harness == Harness::Claude {
-                    t.busy_card
-                } else {
-                    t.codex_box
-                }
-            }
-        }
+        t.status_background(card.status)
     };
     let (tl, tr, bl, br, h, v) = if selected {
         ("┏", "┓", "┗", "┛", "━", "┃")
@@ -395,20 +384,8 @@ fn card(
             c.line(x + w - 1, y + row, 1, vec![span(v, border)], bg, selected);
         }
     }
-    let glyph = match card.state {
-        State::Waiting => "◆",
-        State::Stale => "○",
-        _ => "●",
-    };
     let title = vec![
-        span(
-            glyph,
-            if card.state == State::Stale {
-                t.secondary
-            } else {
-                border
-            },
-        ),
+        span(view::status_glyph(card.status), border),
         span(" ", color),
         bold(harness(card), color),
         bold(
@@ -433,49 +410,17 @@ fn card(
             t.secondary
         },
     )]];
-    let mut status = Vec::new();
-    match card.state {
-        State::Busy => {
-            status.push(span("working now", color));
-            if let Some(since) = card.since {
-                status.push(span(
-                    if Some(since) == r.window_from {
-                        format!(" · for over {}", period(r).unwrap_or_default())
-                    } else {
-                        format!(
-                            " · for {} min",
-                            view::minutes(r.now.epoch_ms() - since.epoch_ms())
-                        )
-                    },
-                    t.secondary,
-                ));
-            }
-        }
-        State::Waiting | State::Stale => {
-            let waiting = card.state == State::Waiting;
-            status.push(bold(
-                if waiting { "waiting on you" } else { "stale" },
-                if waiting { t.needs_you } else { t.secondary },
-            ));
-            if let Some(at) = card.since {
-                status.push(span(
-                    format!(
-                        " · {} {} ({} min)",
-                        if waiting {
-                            "since"
-                        } else {
-                            "no activity since"
-                        },
-                        clock(at, o),
-                        view::minutes(r.now.epoch_ms() - at.epoch_ms())
-                    ),
-                    t.secondary,
-                ));
-            }
-        }
-        _ => {}
-    }
-    rows.push(status);
+    rows.push(vec![bold(
+        view::status_phrase(
+            card.status,
+            card.needs,
+            card.harness,
+            card.status_since,
+            r.now,
+            o.offset,
+        ),
+        border,
+    )]);
     let counts = [
         (card.counts.reads, "read"),
         (card.counts.edits, "edit"),
@@ -515,7 +460,7 @@ fn card(
                 id(child),
                 view::minutes(r.now.epoch_ms() - at.epoch_ms())
             ),
-            t.codex,
+            t.secondary,
         )],
         Some(CardLink::Handoff {
             r#match,
@@ -590,7 +535,8 @@ fn bottom(c: &mut Canvas<'_>, r: &LiveReport, o: &LiveOptions, selected: Option<
     }
     let idle = |repos: &[String]| {
         format!(
-            "{} idle sessions ({}) · home shows them",
+            "◇ {} your turn · {} idle sessions ({}) · home shows them",
+            r.idle.your_turn,
             r.idle.count,
             repos.join(" · ")
         )
@@ -604,7 +550,7 @@ fn bottom(c: &mut Canvas<'_>, r: &LiveReport, o: &LiveOptions, selected: Option<
             shortened.push("…".into());
             text = idle(&shortened);
         }
-        c.text(1, h - 10, w.saturating_sub(2), text, t.secondary);
+        c.text(1, h - 10, w.saturating_sub(2), text, t.done);
     }
     c.rule(h - 9);
     if let Some(card) = selected {
@@ -670,9 +616,10 @@ fn bottom(c: &mut Canvas<'_>, r: &LiveReport, o: &LiveOptions, selected: Option<
         );
     }
     let legend = vec![
-        vec![span("●", t.claude), span(" working", t.secondary)],
-        vec![span("◆", t.needs_you), span(" waiting on you", t.secondary)],
-        vec![span("○ stale", t.secondary)],
+        vec![span("●", t.working), span(" working", t.secondary)],
+        vec![span("◆", t.needs_you), span(" needs you", t.secondary)],
+        vec![span("◇ your turn", t.done)],
+        vec![span("! stuck", t.warning)],
         vec![span("│", t.text), span(" confirmed link", t.secondary)],
         vec![span("╎", t.text), span(" matched by time", t.secondary)],
         vec![span("✓", t.done), span(" exit 0", t.secondary)],

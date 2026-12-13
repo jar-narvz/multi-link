@@ -1,30 +1,30 @@
- All repos · last 2h   ● 2 working now                    ◆ needs-you partial: no hook records seen
+ All repos · last 2h   ● 2 working                        ◆ needs-you partial: no hook records seen
  ──────────────────────────────────────────────────────────────────────────────────────────────────
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ● repo-c  no PLAN.md                                                            2 working now  │
+ │ ● repo-c  no PLAN.md                                                                2 working  │
  │                                                                                                │
- │ ● claude    claude · no prompt                       working now                               │
- │ ● claude    claude · no prompt                       working now                               │
+ │ ● claude    claude · no prompt                       working                                   │
+ │ ● claude    claude · no prompt                       working                                   │
  │   ⚠ shared checkout: repo-c                                                                    │
  │   2 other sessions, 2 active in the last 2h · enter shows all                                  │
  │   last hand-off  Oct 28 · claude handed work to codex · no codex run found                     │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ○ repo-a  idle · last active 13 min ago · claude handed work to codex at 11:00pm, codex done   │
+ │ ◇ project  no PLAN.md                                                             1 your turn  │
+ │                                                                                                │
+ │ ◇ claude    claude · no prompt                       done · your turn · 2 min                  │
+ │   1 older session, none active in the last 2h · enter shows all · no hand-offs                 │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ○ repo-b  idle · last active 14 min ago · claude handed work to codex at 11:00pm, codex done   │
+ │ ◇ repo-b  step 3 Parse sample records                                             1 your turn  │
+ │                                                                                                │
+ │ ◇ codex     codex · no prompt                        done · your turn · 15 min           main  │
+ │   9 other sessions, 9 active in the last 2h · enter shows all                                  │
+ │   last hand-off  11:00pm · claude handed work to codex · codex done                            │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
 
- ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ○ repo-a-wt  idle · last active 14 min ago · claude handed work to codex at 11:00pm, codex…    │
- ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
-
- ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ○ repo-d  idle · last active Oct 27 · no hand-offs                                             │
- ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
  ──────────────────────────────────────────────────────────────────────────────────────────────────
  ↑↓ move   enter repo view   o open session   l live   q quit                             times UTC

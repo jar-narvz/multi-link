@@ -7,8 +7,7 @@ use crate::{
     view,
 };
 use multi_link_model::{
-    Harness, LinksReport, Match, OverviewReport, RepoGroup, Row, SessionRow, State, StateEvidence,
-    Timestamp,
+    Harness, LinksReport, Match, OverviewReport, RepoGroup, Row, SessionRow, Timestamp,
 };
 use ratatui::{
     buffer::Buffer,
@@ -359,8 +358,10 @@ fn connector(lane: &Lane<'_>) -> Option<(i64, &'static str)> {
 }
 fn done(r: &SessionRow) -> bool {
     r.harness == Harness::Codex
-        && r.state == State::Unknown
-        && r.state_evidence == StateEvidence::TurnsComplete
+        && matches!(
+            r.status,
+            multi_link_model::Status::Ended | multi_link_model::Status::YourTurn
+        )
 }
 
 pub fn render_timeline(
@@ -818,9 +819,9 @@ impl RepoScene<'_> {
             "codex"
         };
         if selection == Some(i) {
-            p.put(0, y, "▌", color, bg);
+            p.put(0, y, "▌", t.status_color(r.status), bg);
             if y + 1 < body_end {
-                p.put(0, y + 1, "▌", color, bg);
+                p.put(0, y + 1, "▌", t.status_color(r.status), bg);
             }
         }
         // Each nesting level indents 2 columns (S3); depth 1 keeps the Phase 6 columns.
@@ -875,7 +876,7 @@ impl RepoScene<'_> {
             p.text(sx, y + 1, &sub, room, t.secondary, bg);
         }
         if self.bars {
-            self.draw_bars(p, r, y, color, bg);
+            self.draw_bars(p, r, y, t.status_color(r.status), bg);
         }
     }
     fn subline(&self, lane: &Lane<'_>) -> String {
@@ -937,7 +938,7 @@ impl RepoScene<'_> {
         if let Some(b) = r.activity.last()
             && let Some(x) = axis.col(b.to.epoch_ms())
             && x + 1 < axis.cells
-            && r.state == State::Waiting
+            && r.status == multi_link_model::Status::NeedsYou
         {
             p.put(45 + x, y, "◆", t.needs_you, bg);
         }
@@ -960,9 +961,18 @@ impl RepoScene<'_> {
         else {
             return;
         };
-        // Include the blank before the six-cell label in the clearance check.
-        let space = x + 1..=x + 7;
-        let blocked = x + 7 >= axis.cells
+        let label = format!(
+            " {} {}",
+            view::status_glyph(r.status),
+            if r.status == multi_link_model::Status::YourTurn {
+                "your turn"
+            } else {
+                "done"
+            }
+        );
+        let width = Span::raw(&label).width() as u16;
+        let space = x + 1..=x + width;
+        let blocked = x + width >= axis.cells
             || space
                 .clone()
                 .any(|col| p.buf[(44 + col, y)].symbol() == "█")
@@ -984,9 +994,21 @@ impl RepoScene<'_> {
                     .unwrap_or(false)
             });
         if blocked {
-            p.put(45 + x, y, "✓", self.options.theme.done, bg);
+            p.put(
+                45 + x,
+                y,
+                view::status_glyph(r.status),
+                self.options.theme.status_color(r.status),
+                bg,
+            );
         } else {
-            p.put(45 + x, y, " ✓ done", self.options.theme.done, bg);
+            p.put(
+                45 + x,
+                y,
+                &label,
+                self.options.theme.status_color(r.status),
+                bg,
+            );
         }
     }
     fn draw_imports(&self, p: &mut Paint<'_>, y: u16, body_end: u16) {
@@ -1085,13 +1107,13 @@ impl RepoScene<'_> {
         let t = self.options.theme;
         let mut x = 1;
         for (glyph, words, color) in [
-            ("█", "claude active", t.claude),
-            ("█", "codex active", t.codex),
+            ("●", "working", t.working),
+            ("◇", "your turn", t.done),
             ("│", "confirmed link", t.secondary),
             ("╎", "matched by time", t.secondary),
-            ("◆", "waiting on you", t.needs_you),
+            ("◆", "needs you", t.needs_you),
             ("≈", "idle folded", t.secondary),
-            ("✓", "done", t.done),
+            ("○", "ended", t.ended),
         ] {
             let n = words.len() as u16 + 2;
             if x + n > w {

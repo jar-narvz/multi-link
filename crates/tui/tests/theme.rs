@@ -45,8 +45,8 @@ fn environment_selection_and_exact_palette_table() {
     assert_eq!(rgb.mode, ColorMode::Truecolor);
     assert_eq!(rgb, Theme::from_env(Some("24bit"), None));
     let expected = [
-        0x0E1014, 0x17150E, 0x17130F, 0x262C3A, 0xD7DAE0, 0x9AA1AE, 0xF2A36B, 0x8A6448, 0x7DB3FF,
-        0x4F79B3, 0xE8C468, 0xE86F6F, 0x22262F, 0x2A2F3A, 0x7CCB8E, 0x12151B, 0xE58AE5,
+        0x0E1014, 0x17150E, 0x0F1522, 0x222834, 0xD7DAE0, 0x9AA1AE, 0xF2A36B, 0x8A6448, 0x7DB3FF,
+        0x4F79B3, 0xE8C468, 0xE86F6F, 0x22262F, 0x2A2F3A, 0x5FD38A, 0x12151B, 0xE58AE5,
     ];
     assert_eq!(
         colors(rgb),
@@ -57,7 +57,7 @@ fn environment_selection_and_exact_palette_table() {
     assert_eq!(
         colors(indexed),
         [
-            233, 234, 234, 235, 253, 248, 215, 137, 111, 67, 221, 203, 236, 238, 114, 234, 176
+            233, 234, 234, 234, 253, 248, 215, 137, 111, 67, 221, 203, 236, 238, 78, 234, 176
         ]
         .map(Color::Indexed)
     );
@@ -112,8 +112,19 @@ fn every_text_pair_has_wcag_aa_contrast_in_both_palettes() {
             t.warning,
             t.done,
             t.now,
+            t.working,
+            t.ended,
         ] {
-            for bg in [t.screen, t.waiting_card, t.busy_card, t.selected, t.child] {
+            for bg in [
+                t.screen,
+                t.waiting_card,
+                t.busy_card,
+                t.your_turn_card,
+                t.stuck_card,
+                t.selected,
+                t.child,
+                t.graph_selected,
+            ] {
                 let a = luminance(fg);
                 let b = luminance(bg);
                 let contrast = (a.max(b) + 0.05) / (a.min(b) + 0.05);
@@ -240,4 +251,40 @@ fn dumper_normalizes_blanks_and_keeps_every_visible_modifier_and_color_kind() {
     );
     buf[(7, 3)].fg = Color::Rgb(0xab, 0xcd, 0xef);
     assert!(support::dump_styles(&buf).contains("#ABCDEF"));
+}
+
+#[test]
+fn palette_g_status_colors_and_tints_are_exact() {
+    use multi_link_model::Status;
+    for (mode, expected, backgrounds) in [
+        (
+            Some("truecolor"),
+            [0x4f9bff, 0x5fd38a, 0xe8c468, 0xe86f6f, 0x8a919c, 0x8a919c]
+                .map(|n| Color::Rgb((n >> 16) as u8, (n >> 8) as u8, n as u8)),
+            [0x0f1522, 0x0f1712, 0x17150e, 0x1a1111, 0x0e1014, 0x0e1014]
+                .map(|n| Color::Rgb((n >> 16) as u8, (n >> 8) as u8, n as u8)),
+        ),
+        (
+            None,
+            [75, 78, 221, 203, 245, 245].map(Color::Indexed),
+            [234, 234, 234, 234, 233, 233].map(Color::Indexed),
+        ),
+    ] {
+        let theme = Theme::from_env(mode, None);
+        for ((status, color), background) in [
+            Status::Working,
+            Status::YourTurn,
+            Status::NeedsYou,
+            Status::Stuck,
+            Status::Ended,
+            Status::Unknown,
+        ]
+        .into_iter()
+        .zip(expected)
+        .zip(backgrounds)
+        {
+            assert_eq!(theme.status_color(status), color);
+            assert_eq!(theme.status_background(status), background);
+        }
+    }
 }

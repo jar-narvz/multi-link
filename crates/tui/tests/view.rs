@@ -253,3 +253,22 @@ fn clock_seconds_use_the_local_hour_and_lowercase_suffix() {
     assert_eq!(view::clock_label(at, true), "8:05:43am");
     assert_eq!(view::clock_label(at, false), "8:05am");
 }
+
+#[test]
+fn linked_outcome_follows_status_when_state_disagrees() {
+    use multi_link_model::{Needs, Row, State, Status};
+    let mut r = phase6();
+    let link = r.repos[2].latest_handoff.clone().unwrap();
+    let Row::Session(parent) = &mut r.repos[2].rows[0] else {
+        panic!("session")
+    };
+    parent.children[0].state = State::Busy;
+    parent.children[0].status = Status::YourTurn;
+    assert_eq!(view::outcome(&link, &r), "codex done");
+    let Row::Session(parent) = &mut r.repos[2].rows[0] else {
+        panic!("session")
+    };
+    parent.children[0].status = Status::NeedsYou;
+    parent.children[0].needs = Some(Needs::Question);
+    assert_eq!(view::outcome(&link, &r), "codex question");
+}

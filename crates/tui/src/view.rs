@@ -136,10 +136,40 @@ pub fn last_active(at: Timestamp, now: Timestamp, offset: UtcOffset) -> String {
 }
 
 pub fn status(row: &SessionRow, now: Timestamp, offset: UtcOffset) -> String {
+    status_phrase(
+        row.status,
+        row.needs,
+        row.harness,
+        row.status_since,
+        now,
+        offset,
+    )
+}
+
+pub fn status_glyph(status: multi_link_model::Status) -> &'static str {
+    use multi_link_model::Status::*;
+    match status {
+        NeedsYou => "◆",
+        YourTurn => "◇",
+        Working => "●",
+        Stuck => "!",
+        Ended => "○",
+        Unknown => "?",
+    }
+}
+
+pub fn status_phrase(
+    status: multi_link_model::Status,
+    needs: Option<multi_link_model::Needs>,
+    harness: Harness,
+    since: Option<Timestamp>,
+    now: Timestamp,
+    offset: UtcOffset,
+) -> String {
     use multi_link_model::{Needs, Status};
-    let (word, time) = match row.status {
+    let (word, time) = match status {
         Status::NeedsYou => (
-            match row.needs {
+            match needs {
                 Some(Needs::Question) => "question",
                 Some(Needs::Approve) => "approve",
                 None => "needs you",
@@ -150,7 +180,7 @@ pub fn status(row: &SessionRow, now: Timestamp, offset: UtcOffset) -> String {
         Status::Working => ("working", 1),
         Status::Stuck => ("stuck", 2),
         Status::Ended => (
-            if row.harness == Harness::Codex {
+            if harness == Harness::Codex {
                 "done"
             } else {
                 "ended"
@@ -159,7 +189,7 @@ pub fn status(row: &SessionRow, now: Timestamp, offset: UtcOffset) -> String {
         ),
         Status::Unknown => return "state unknown".into(),
     };
-    let Some(at) = row.status_since else {
+    let Some(at) = since else {
         return word.into();
     };
     match time {
@@ -227,15 +257,20 @@ pub fn outcome(link: &Link, report: &OverviewReport) -> String {
                 .iter()
                 .flat_map(sessions)
                 .find(|r| Some(&r.id) == link.child.as_ref());
+            use multi_link_model::{Needs, Status};
             match child {
-                Some(r)
-                    if r.state == State::Unknown
-                        && r.state_evidence == multi_link_model::StateEvidence::TurnsComplete =>
-                {
-                    "codex done"
-                }
-                Some(r) if matches!(r.state, State::Busy | State::Stale) => "codex running",
-                _ => "codex state unknown",
+                Some(r) => match r.status {
+                    Status::Ended | Status::YourTurn => "codex done",
+                    Status::Working => "codex running",
+                    Status::Stuck => "codex stuck",
+                    Status::NeedsYou => match r.needs {
+                        Some(Needs::Question) => "codex question",
+                        Some(Needs::Approve) => "codex approve",
+                        None => "codex needs you",
+                    },
+                    Status::Unknown => "codex state unknown",
+                },
+                None => "codex state unknown",
             }
             .into()
         }

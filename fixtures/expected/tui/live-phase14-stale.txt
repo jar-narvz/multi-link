@@ -1,4 +1,4 @@
- multi-link › live  what every agent is doing now                   ◆ 1 waiting · ● 11 working now · ○ 1 stale   2:20pm
+ multi-link › live  what every agent is doing now     ◆ 1 needs you · ◇ 3 your turn · ● 11 working · ! 1 stuck   2:20pm
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  HAND-OFFS newest first · all repos
  2:10pm  repo-m        claude resumed codex for step 2.3                   confirmed link    codex running
@@ -8,7 +8,7 @@
 
                                                              ┏━● codex · repo-m · step 2.5 ━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
                                                              ┃ “Step 2.5 fix round 1”                                 ┃
-                                                             ┃ working now · for 47 min                               ┃
+                                                             ┃ working · 47 min                                       ┃
                                                              ┃ 1 edit · 2 runs                                        ┃
                                                          └──▸┃ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ┃
                                                              ┃ 1:08pm  edit order.rs                                  ┃
@@ -17,9 +17,9 @@
                                                              ┃ └ from claude 14160000 · confirmed link                ┃
                                                              ┗━ main · 14290000 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 
- ╭─○ codex · repo-p ────────────────────────────────────╮
+ ╭─! codex · repo-p ────────────────────────────────────╮
  │ “run the roads checks by hand”                       │
- │ stale · no activity since 1:50pm (30 min)            │
+ │ stuck · quiet since 1:50pm                           │
  │ 1 read · 1 edit · 1 run                              │
  │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄ │
  │ 1:10pm  edit roads.py                                │
@@ -28,12 +28,12 @@
  │ not linked to any claude session                     │
  ╰─ main · 14240000 ────────────────────────────────────╯
 
- 7 idle sessions (repo-m · repo-n · repo-r · repo-s) · home shows them
+ ◇ 3 your turn · 7 idle sessions (repo-m · repo-n · repo-r · repo-s) · home shows them
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   selected  codex · 14290000 · repo-m · started 1:05pm · active about 56 min in 2 stretches
             asked  “Step 2.5 fix round 1”
 
- ● working   ◆ waiting on you   ○ stale   │ confirmed link   ╎ matched by time   ✓ exit 0   ✗ exit non-zero
+ ● working   ◆ needs you   ◇ your turn   ! stuck   │ confirmed link   ╎ matched by time   ✓ exit 0   ✗ exit non-zero
 
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ↑↓←→ move   enter repo view   s step graph   o open   f fork   esc back   q quit                           times UTC-8

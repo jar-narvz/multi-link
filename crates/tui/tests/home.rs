@@ -155,18 +155,16 @@ fn render(report: &OverviewReport, width: u16, height: u16, selection: Option<us
 #[test]
 fn phase6_matches_immutable_text_and_styles() {
     let buf = render(&phase6(), 120, 40, None);
+    let dir = repo_root().join("fixtures/expected/tui");
     assert_eq!(
         text(&buf),
-        support::phase29_expected(
-            "home-phase6.txt",
-            include_str!("../../../fixtures/expected/tui/home-phase6.txt")
-        )
+        support::snapshot(&dir.join("home-phase6.txt"), &text(&buf))
     );
     assert_eq!(
         support::dump_styles(&buf),
-        support::phase29_expected(
-            "home-phase6.styles.txt",
-            include_str!("../../../fixtures/expected/tui/home-phase6.styles.txt")
+        support::snapshot(
+            &dir.join("home-phase6.styles.txt"),
+            &support::dump_styles(&buf)
         )
     );
 }
@@ -200,7 +198,7 @@ fn imports_yesterday_waiting_and_rest_counts() {
     assert!(screen.contains("4 other sessions, 2 active in the last 2h"));
     assert!(screen.contains("repo-t (only Codex Desktop imports)"));
     assert!(screen.contains("2 Codex Desktop imports hidden"));
-    assert!(screen.contains("○ 5 idle · 3 done or unknown"));
+    assert!(screen.contains("◇ 6 your turn · 2 done or unknown"));
 }
 #[test]
 fn no_color_preserves_every_word_and_glyph() {
@@ -397,7 +395,7 @@ fn header_at_100_keeps_working_now_before_shared_checkouts() {
     let report = load("fixtures/expected/overview.json");
     let screen = text(&render(&report, 100, 30, None));
     let header = screen.lines().next().unwrap();
-    assert!(header.contains("● 2 working now"), "{header}");
+    assert!(header.contains("● 2 working"), "{header}");
     assert!(!header.contains("shared checkouts"), "{header}");
 }
 

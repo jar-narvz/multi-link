@@ -156,11 +156,11 @@ fn golden_boxes_sit_on_the_slot_grid_with_the_selection_on_implement() {
     for y in 16..=24 {
         assert_eq!(bg_at(y, 23), selected, "implement row {y}");
         assert_eq!(bg_at(y, 52), selected, "implement row {y}");
-        assert_eq!(bg_at(y, 67), "#121A26", "fix round row {y}");
+        assert_eq!(bg_at(y, 67), "#0E1014", "fix round row {y}");
     }
     assert_eq!(bg_at(33, 32), selected, "strip follows the selection");
-    assert_eq!(bg_at(33, 79), "#1E2A3D", "unselected Codex strip");
-    assert_eq!(bg_at(33, 23), "#3A2A1F", "Claude strip");
+    assert_eq!(bg_at(33, 79), "#12151B", "unselected Codex strip");
+    assert_eq!(bg_at(33, 23), "#12151B", "Claude strip");
 }
 
 #[test]

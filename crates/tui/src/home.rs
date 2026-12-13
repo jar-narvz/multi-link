@@ -1,7 +1,7 @@
 //! Board 7c home: words, attention cards, idle sentences and a quiet line.
 use crate::{theme::Theme, view};
 use multi_link_model::{
-    Convention, Harness, LinksReport, MergedRow, OverviewReport, RepoGroup, Row, SessionRow, State,
+    Convention, Harness, LinksReport, MergedRow, OverviewReport, RepoGroup, Row, SessionRow,
 };
 use ratatui::{
     buffer::Buffer,
@@ -166,24 +166,6 @@ fn plan_parts(g: &RepoGroup) -> (String, Option<String>) {
         return (label, Some(format!(" · latest hand-off step {step}")));
     }
     (label, None)
-}
-fn glyph(s: State) -> &'static str {
-    match s {
-        State::Waiting => "◆",
-        State::Busy => "●",
-        State::Stale => "◌",
-        State::Idle => "○",
-        State::Unknown => "○",
-        State::Finished => "✓",
-    }
-}
-fn state_color(t: Theme, s: State) -> Color {
-    match s {
-        State::Waiting => t.needs_you,
-        State::Busy => t.claude,
-        State::Stale => t.warning,
-        _ => t.secondary,
-    }
 }
 fn segment(s: impl Into<String>, fg: Color, bg: Color, bold: bool) -> Span<'static> {
     Span::styled(
@@ -364,14 +346,12 @@ fn draw_group(
     let (w, t) = (body.area.width, o.theme);
     let rows = view::attention(g);
     let card = !rows.is_empty();
-    let state = rows.first().map_or(State::Idle, |r| r.state);
-    let bg = match state {
-        State::Waiting => t.waiting_card,
-        State::Busy => t.busy_card,
-        _ => t.screen,
-    };
+    let status = rows
+        .first()
+        .map_or(multi_link_model::Status::Ended, |r| r.status);
+    let bg = t.status_background(status);
     let border = if card {
-        state_color(t, state)
+        t.status_color(status)
     } else {
         t.border
     };
@@ -385,7 +365,12 @@ fn draw_group(
     box_rows(body, y, inside as u16, border, bg);
     y += 1;
     let name = basename(&g.repo);
-    body.set_string(3, y, glyph(state), t.text_style(state_color(t, state), bg));
+    body.set_string(
+        3,
+        y,
+        view::status_glyph(status),
+        t.text_style(t.status_color(status), bg),
+    );
     let name = fit(name, usize::from(w.saturating_sub(12)));
     body.set_string(
         5,
@@ -490,19 +475,20 @@ fn draw_counts_and_plan(
 ) {
     let (w, t) = (body.area.width, o.theme);
     let mut counts = Vec::new();
-    for (state, words) in [
-        (State::Waiting, "waiting"),
-        (State::Busy, "working now"),
-        (State::Stale, "stale"),
+    for (status, words) in [
+        (multi_link_model::Status::NeedsYou, "needs you"),
+        (multi_link_model::Status::YourTurn, "your turn"),
+        (multi_link_model::Status::Working, "working"),
+        (multi_link_model::Status::Stuck, "stuck"),
     ] {
-        let n = rows.iter().filter(|r| r.state == state).count();
+        let n = rows.iter().filter(|r| r.status == status).count();
         if n > 0 {
             if !counts.is_empty() {
                 counts.push(segment(" · ", t.secondary, bg, false));
             }
             counts.push(segment(
                 format!("{n} {words}"),
-                state_color(t, state),
+                t.status_color(status),
                 bg,
                 false,
             ));
@@ -635,8 +621,8 @@ fn draw_session(
     sx: u16,
 ) {
     let (w, t) = (buf.area.width, o.theme);
-    let fg = state_color(t, row.state);
-    write(buf, 3, y, glyph(row.state), 1, fg, bg);
+    let fg = t.status_color(row.status);
+    write(buf, 3, y, view::status_glyph(row.status), 1, fg, bg);
     let harness = if row.harness == Harness::Claude {
         "claude"
     } else {
@@ -728,7 +714,8 @@ fn draw_header(screen: &mut Buffer, report: &OverviewReport, o: &HomeOptions<'_>
         .flat_map(view::sessions)
         .filter(|r| !r.imported)
         .collect();
-    let n = |s| all.iter().filter(|r| r.state == s).count();
+    use multi_link_model::Status;
+    let n = |s| all.iter().filter(|r| r.status == s).count();
     let mut parts = Vec::new();
     let mut add = |text: String, fg, bold, group, drop_priority| {
         parts.push(HeaderPart {
@@ -745,15 +732,15 @@ fn draw_header(screen: &mut Buffer, report: &OverviewReport, o: &HomeOptions<'_>
         6,
     );
     add(
-        format!("● {} working now", n(State::Busy)),
-        t.claude,
+        format!("● {} working", n(Status::Working)),
+        t.working,
         false,
         1,
         5,
     );
-    if n(State::Stale) > 0 {
+    if n(Status::Stuck) > 0 {
         add(
-            format!("◌ {} stale", n(State::Stale)),
+            format!("! {} stuck", n(Status::Stuck)),
             t.warning,
             false,
             2,
@@ -771,14 +758,14 @@ fn draw_header(screen: &mut Buffer, report: &OverviewReport, o: &HomeOptions<'_>
         );
     }
     add(
-        format!("○ {} idle", n(State::Idle)),
-        t.secondary,
+        format!("◇ {} your turn", n(Status::YourTurn)),
+        t.done,
         false,
         4,
         3,
     );
     add(
-        format!("{} done or unknown", n(State::Finished) + n(State::Unknown)),
+        format!("{} done or unknown", n(Status::Ended) + n(Status::Unknown)),
         t.secondary,
         false,
         4,
@@ -800,8 +787,8 @@ fn draw_header(screen: &mut Buffer, report: &OverviewReport, o: &HomeOptions<'_>
             0,
         );
     }
-    let needs = if n(State::Waiting) > 0 {
-        format!("◆ {} need you", n(State::Waiting))
+    let needs = if n(Status::NeedsYou) > 0 {
+        format!("◆ {} need you", n(Status::NeedsYou))
     } else if report.hook.records == 0 {
         "◆ needs-you partial: no hook records seen".into()
     } else {

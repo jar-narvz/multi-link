@@ -1,4 +1,4 @@
-//! Phase 6 palette. Environment access belongs to the CLI; selection here is deterministic.
+//! Palette G. Environment access belongs to the CLI; selection here is deterministic.
 use std::ffi::OsStr;
 
 use ratatui::{
@@ -19,6 +19,10 @@ pub struct Theme {
     pub screen: Color,
     pub waiting_card: Color,
     pub busy_card: Color,
+    pub your_turn_card: Color,
+    pub stuck_card: Color,
+    pub working: Color,
+    pub ended: Color,
     pub selected: Color,
     pub text: Color,
     pub secondary: Color,
@@ -58,8 +62,12 @@ impl Theme {
             mode,
             screen: color(0x0E, 0x10, 0x14, 233),
             waiting_card: color(0x17, 0x15, 0x0E, 234),
-            busy_card: color(0x17, 0x13, 0x0F, 234),
-            selected: color(0x26, 0x2C, 0x3A, 235),
+            busy_card: color(0x0F, 0x15, 0x22, 234),
+            your_turn_card: color(0x0F, 0x17, 0x12, 234),
+            stuck_card: color(0x1A, 0x11, 0x11, 234),
+            working: color(0x4F, 0x9B, 0xFF, 75),
+            ended: color(0x8A, 0x91, 0x9C, 245),
+            selected: color(0x22, 0x28, 0x34, 234),
             text: color(0xD7, 0xDA, 0xE0, 253),
             secondary: color(0x9A, 0xA1, 0xAE, 248),
             claude: color(0xF2, 0xA3, 0x6B, 215),
@@ -71,12 +79,35 @@ impl Theme {
             track: color(0x22, 0x26, 0x2F, 236),
             border: color(0x2A, 0x2F, 0x3A, 238),
             now: color(0xE5, 0x8A, 0xE5, 176),
-            done: color(0x7C, 0xCB, 0x8E, 114),
+            done: color(0x5F, 0xD3, 0x8A, 78),
             child: color(0x12, 0x15, 0x1B, 234),
-            graph_selected: color(0x1B, 0x21, 0x30, 235),
+            graph_selected: color(0x1B, 0x21, 0x30, 234),
             codex_box: color(0x12, 0x1A, 0x26, 234),
             claude_strip: color(0x3A, 0x2A, 0x1F, 236),
             codex_strip: color(0x1E, 0x2A, 0x3D, 236),
+        }
+    }
+
+    /// Session appearance uses presentation status, never the history/order state.
+    pub fn status_color(self, status: multi_link_model::Status) -> Color {
+        use multi_link_model::Status::*;
+        match status {
+            Working => self.working,
+            YourTurn => self.done,
+            NeedsYou => self.needs_you,
+            Stuck => self.warning,
+            Ended | Unknown => self.ended,
+        }
+    }
+
+    pub fn status_background(self, status: multi_link_model::Status) -> Color {
+        use multi_link_model::Status::*;
+        match status {
+            Working => self.busy_card,
+            YourTurn => self.your_turn_card,
+            NeedsYou => self.waiting_card,
+            Stuck => self.stuck_card,
+            Ended | Unknown => self.screen,
         }
     }
 

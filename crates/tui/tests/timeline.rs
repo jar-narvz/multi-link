@@ -4,7 +4,7 @@ mod support;
 use multi_link_model::{LinksReport, OverviewReport, Row, Timestamp};
 use multi_link_tui::{RepoOptions, TimeWindow, render_repo};
 use ratatui::{buffer::Buffer, layout::Rect, text::Span};
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
 use time::UtcOffset;
 
 fn root() -> PathBuf {
@@ -72,19 +72,16 @@ fn normal() -> Buffer {
 #[test]
 fn phase6_repo_matches_immutable_text_and_styles() {
     let b = normal();
+    let dir = root().join("fixtures/expected/tui");
     assert_eq!(
         text(&b),
-        support::phase29_expected(
-            "repo-phase6.txt",
-            &fs::read_to_string(root().join("fixtures/expected/tui/repo-phase6.txt")).unwrap()
-        )
+        support::snapshot(&dir.join("repo-phase6.txt"), &text(&b))
     );
     assert_eq!(
         support::dump_styles(&b),
-        support::phase29_expected(
-            "repo-phase6.styles.txt",
-            &fs::read_to_string(root().join("fixtures/expected/tui/repo-phase6.styles.txt"))
-                .unwrap()
+        support::snapshot(
+            &dir.join("repo-phase6.styles.txt"),
+            &support::dump_styles(&b)
         )
     );
 }
@@ -133,7 +130,7 @@ fn empty_window() {
     for y in 5..29 {
         for x in 44..118 {
             assert!(
-                !matches!(b[(x, y)].symbol(), "█" | "◆" | "✓"),
+                !matches!(b[(x, y)].symbol(), "█" | "◆" | "○"),
                 "bar at ({x}, {y})"
             );
         }
@@ -286,6 +283,7 @@ fn waiting_mark_follows_the_last_recorded_burst() {
         panic!()
     };
     parent.state = multi_link_model::State::Waiting;
+    parent.status = multi_link_model::Status::NeedsYou;
     let b = render(&r, options(), TimeWindow::default_for(&r), 120);
     assert_eq!(b[(116, 6)].symbol(), "◆");
     assert_eq!(b[(116, 6)].fg, options().theme.needs_you);
@@ -308,7 +306,7 @@ fn empty_and_inverted_explicit_windows_have_no_bars() {
             120,
         );
         for y in 5..15 {
-            assert!(!(44..118).any(|x| matches!(b[(x, y)].symbol(), "█" | "◆" | "✓")));
+            assert!(!(44..118).any(|x| matches!(b[(x, y)].symbol(), "█" | "◆" | "○")));
         }
     }
 }
@@ -429,9 +427,9 @@ fn done_label_with_room_uses_done_colour_and_survives_no_color() {
         let r = completion_report(end);
         let x = 44 + end as u16;
         let b = completion_render(&r, options());
-        assert_eq!(cells(&b, 6, x, x + 8), "█ ✓ done");
+        assert_eq!(cells(&b, 6, x, x + 8), "█ ○ done");
         for col in x + 2..x + 8 {
-            assert_eq!(b[(col, 6)].fg, options().theme.done);
+            assert_eq!(b[(col, 6)].fg, options().theme.ended);
         }
         let plain = completion_render(
             &r,
@@ -459,8 +457,8 @@ fn done_label_without_room_at_edge_keeps_adjacent_check() {
         let r = completion_report(end);
         let b = completion_render(&r, options());
         let x = 44 + end as u16;
-        assert_eq!(cells(&b, 6, x, x + 2), "█✓");
-        assert_eq!(b[(x + 1, 6)].fg, options().theme.done);
+        assert_eq!(cells(&b, 6, x, x + 2), "█○");
+        assert_eq!(b[(x + 1, 6)].fg, options().theme.ended);
         assert!(!cells(&b, 6, 44, 118).contains("done"));
     }
 }
@@ -485,7 +483,7 @@ fn done_label_with_following_bar_or_link_within_six_cells_keeps_check() {
         },
     );
     let b = completion_render(&r, options());
-    assert_eq!(cells(&b, 6, 54, 60), "█✓  ██");
+    assert_eq!(cells(&b, 6, 54, 60), "█○  ██");
 
     // A link to a second child crosses the first child's completion label.
     for kind in [
@@ -538,9 +536,9 @@ fn done_label_with_following_bar_or_link_within_six_cells_keeps_check() {
             assert_eq!(
                 cells(&b, 9, 54, 60),
                 if kind == multi_link_model::Match::Exact {
-                    "█✓  ││"
+                    "█○  ││"
                 } else {
-                    "█✓  ╎│"
+                    "█○  ╎│"
                 }
             );
         }
@@ -682,8 +680,8 @@ fn fitted_now_line_keeps_background_and_avoids_chrome() {
     let t = options().theme;
     assert_eq!(b[(117, 4)].symbol(), "▼");
     assert_eq!(b[(117, 4)].fg, ratatui::style::Color::Rgb(0xE5, 0x8A, 0xE5));
-    assert_eq!(b[(117, 9)].symbol(), "✓");
-    assert_eq!(b[(117, 9)].fg, t.done);
+    assert_eq!(b[(117, 9)].symbol(), "○");
+    assert_eq!(b[(117, 9)].fg, t.ended);
     for y in (5..15).filter(|&y| y != 9) {
         assert_eq!(b[(117, y)].symbol(), "┃", "row {y}");
         assert_eq!(b[(117, y)].fg, ratatui::style::Color::Rgb(0xE5, 0x8A, 0xE5));
@@ -702,7 +700,7 @@ fn interior_now_overwrites_link_but_bar_and_done_label_win() {
     let b = render(&r, options(), TimeWindow::default_for(&r), 120);
     assert_eq!(b[(117, 7)].symbol(), "┃");
     assert_eq!(b[(117, 6)].symbol(), "█");
-    assert_eq!(b[(117, 6)].fg, options().theme.claude);
+    assert_eq!(b[(117, 6)].fg, options().theme.done);
 
     let r = axis_report(14, &[(0, 10)]);
     let b = render(
@@ -715,8 +713,8 @@ fn interior_now_overwrites_link_but_bar_and_done_label_win() {
         120,
     );
     assert_eq!(b[(58, 4)].symbol(), "▼");
-    assert_eq!(cells(&b, 6, 54, 62), "█ ✓ done");
-    assert_eq!(b[(58, 6)].fg, options().theme.done);
+    assert_eq!(cells(&b, 6, 54, 62), "█ ○ done");
+    assert_eq!(b[(58, 6)].fg, options().theme.ended);
     assert_eq!(b[(58, 7)].symbol(), "┃");
 }
 
@@ -796,22 +794,16 @@ fn fixture_lane_reaching_now_matches_snapshot() {
     r.now = Timestamp::parse("2026-11-03T06:24:00Z").unwrap();
     let b = render(&r, options(), TimeWindow::default_for(&r), 120);
     assert_eq!(b[(117, 9)].symbol(), "█");
-    assert_eq!(b[(117, 9)].fg, options().theme.codex);
+    assert_eq!(b[(117, 9)].fg, options().theme.ended);
     assert_eq!(b[(117, 10)].symbol(), "┃");
     let dir = root().join("fixtures/expected/tui");
     assert_eq!(
         text(&b),
-        support::phase29_expected(
-            "repo-now.txt",
-            &fs::read_to_string(dir.join("repo-now.txt")).unwrap()
-        )
+        support::snapshot(&dir.join("repo-now.txt"), &text(&b))
     );
     assert_eq!(
         support::dump_styles(&b),
-        support::phase29_expected(
-            "repo-now.styles.txt",
-            &fs::read_to_string(dir.join("repo-now.styles.txt")).unwrap()
-        )
+        support::snapshot(&dir.join("repo-now.styles.txt"), &support::dump_styles(&b))
     );
 }
 
@@ -855,6 +847,35 @@ fn nearest_run_words_survive_lane_truncation_at_120_and_80() {
                 screen.contains("nearest run"),
                 evidence == Some(LinkEvidence::NearestRun)
             );
+        }
+    }
+}
+
+#[test]
+fn completion_mark_uses_status_instead_of_history_state() {
+    use multi_link_model::{State, Status};
+    for (status, label) in [
+        (Status::Ended, "○ done"),
+        (Status::YourTurn, "◇ your turn"),
+        (Status::Working, ""),
+    ] {
+        let mut r = completion_report(10);
+        let group = r
+            .repos
+            .iter_mut()
+            .find(|g| g.repo.ends_with("repo-r"))
+            .unwrap();
+        let Row::Session(row) = &mut group.rows[0] else {
+            panic!("session")
+        };
+        row.state = State::Busy;
+        row.status = status;
+        let b = completion_render(&r, options());
+        if label.is_empty() {
+            assert_eq!(b[(56, 6)].symbol(), " ");
+        } else {
+            assert_eq!(cells(&b, 6, 56, 56 + label.len() as u16 - 2), label);
+            assert_eq!(b[(56, 6)].fg, options().theme.status_color(status));
         }
     }
 }

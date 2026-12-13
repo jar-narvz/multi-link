@@ -298,9 +298,9 @@ fn list(report: &GraphReport, options: &GraphOptions<'_>, layout: &Layout, paint
                 Span::styled(
                     "● ",
                     style(if options.live.contains(&index) {
-                        color
+                        t.working
                     } else {
-                        mark_color(part, color, options)
+                        t.secondary
                     }),
                 ),
                 Span::styled(
@@ -380,17 +380,6 @@ fn list(report: &GraphReport, options: &GraphOptions<'_>, layout: &Layout, paint
                 paint.buf.set_string(x, y, label, t.text_style(t.now, bg));
             }
         }
-    }
-}
-
-/// Only non-text marks recede; missing runs retain their grey marks.
-fn mark_color(part: &Part, color: Color, options: &GraphOptions<'_>) -> Color {
-    if options.live.is_empty() || (part.harness == Harness::Codex && !has_run(part)) {
-        color
-    } else if part.harness == Harness::Codex {
-        options.theme.codex_dim
-    } else {
-        options.theme.claude_dim
     }
 }
 
@@ -538,21 +527,11 @@ fn part_box(part: &Part, selected: bool, live: bool, options: &GraphOptions<'_>)
     } else {
         t.claude
     };
-    let bg = if selected {
-        t.graph_selected
-    } else if codex && !missing {
-        t.codex_box
-    } else {
-        t.screen
-    };
+    let bg = if selected { t.graph_selected } else { t.screen };
     let style = |fg| t.text_style(fg, bg);
     let mut card = Buffer::empty(Rect::new(0, 0, 30, BOX_HEIGHT));
     card.set_style(card.area, Style::default().bg(bg));
-    let border_color = if live {
-        color
-    } else {
-        mark_color(part, color, options)
-    };
+    let border_color = if live { t.working } else { t.secondary };
     let border_style = if live {
         style(border_color).add_modifier(Modifier::BOLD)
     } else {
@@ -590,7 +569,7 @@ fn part_box(part: &Part, selected: bool, live: bool, options: &GraphOptions<'_>)
         2,
         1,
         &Line::from(vec![
-            Span::styled("● ", style(if live { color } else { border_color })),
+            Span::styled("● ", style(if live { t.working } else { border_color })),
             Span::styled(harness, style(color).add_modifier(Modifier::BOLD)),
             Span::styled(
                 cut(&format!(" · {}", part.kind), 27 - 2 - harness.len()),
@@ -635,7 +614,7 @@ enum Role {
     Secondary,
     Done,
     Warning,
-    Claude,
+    Working,
 }
 
 impl Role {
@@ -644,7 +623,7 @@ impl Role {
             Self::Secondary => theme.secondary,
             Self::Done => theme.done,
             Self::Warning => theme.warning,
-            Self::Claude => theme.claude,
+            Self::Working => theme.working,
         }
     }
 }
@@ -664,7 +643,7 @@ fn subline(part: &Part, offset: UtcOffset) -> Option<(String, Role, String)> {
                 format!("stale since {}", clock(to, offset, false)),
                 Role::Warning,
             ),
-            _ => ("working now".to_owned(), Role::Claude),
+            _ => ("working now".to_owned(), Role::Working),
         }
     };
     let suffix = if part.status == Some(PartStatus::Stale) {
@@ -722,7 +701,7 @@ fn notable_line(notable: &Notable, theme: Theme, bg: Color) -> Line<'static> {
     let style = |fg| theme.text_style(fg, bg);
     let mut spans = if let Some(rest) = label.strip_prefix('▸') {
         vec![
-            Span::styled("▸", style(theme.claude)),
+            Span::styled("▸", style(theme.text)),
             Span::styled(rest.to_owned(), style(theme.text)),
         ]
     } else {
@@ -1372,14 +1351,11 @@ fn strip(report: &GraphReport, options: &GraphOptions<'_>, y: u16, paint: &mut P
     };
     let selected = options.selected;
     let mut x = 23;
-    for (index, ((part, label), width)) in report.parts.iter().zip(labels).zip(widths).enumerate() {
-        let codex = part.harness == Harness::Codex;
+    for (index, (label, width)) in labels.into_iter().zip(widths).enumerate() {
         let bg = if index == selected {
             t.graph_selected
-        } else if codex {
-            t.codex_strip
         } else {
-            t.claude_strip
+            t.child
         };
         let area = Rect::new(x, y, width as u16, 1).intersection(paint.buf.area);
         paint.buf.set_style(area, Style::default().bg(bg));
@@ -1387,10 +1363,7 @@ fn strip(report: &GraphReport, options: &GraphOptions<'_>, y: u16, paint: &mut P
             paint.line(
                 x + 1,
                 y,
-                Line::from(Span::styled(
-                    label,
-                    t.text_style(if codex { t.codex } else { t.claude }, bg),
-                )),
+                Line::from(Span::styled(label, t.text_style(t.text, bg))),
                 x + width as u16,
             );
         }
@@ -1402,8 +1375,8 @@ fn legend(y: u16, paint: &mut Paint<'_>) {
     let t = paint.theme;
     let mut spans = Vec::new();
     for (i, (glyph, words, color)) in [
-        ("▭", " claude part", t.claude),
-        ("▭", " codex run", t.codex),
+        ("▭", " claude part", t.secondary),
+        ("▭", " codex run", t.secondary),
         ("╎", " matched by time", t.text),
         ("│", " confirmed link", t.text),
         ("✓", " done, or exit 0", t.done),

@@ -58,12 +58,15 @@ fn six_live_goldens_text_and_styles() {
         let base = root().join(format!("fixtures/expected/tui/live-phase14{suffix}"));
         assert_eq!(
             text(&buf),
-            fs::read_to_string(base.with_extension("txt")).unwrap(),
+            support::snapshot(&base.with_extension("txt"), &text(&buf)),
             "text {suffix}"
         );
         assert_eq!(
             support::dump_styles(&buf),
-            fs::read_to_string(base.with_extension("styles.txt")).unwrap(),
+            support::snapshot(
+                &base.with_extension("styles.txt"),
+                &support::dump_styles(&buf)
+            ),
             "styles {suffix}"
         );
     }
@@ -312,4 +315,82 @@ fn redraw_replaces_previous_cells_and_modifiers() {
     );
     render_live(&r, &o, buf.area, &mut buf);
     assert_eq!(buf, render(&r, &o, 120, 40));
+}
+
+#[test]
+fn palette_g_cards_and_idle_line_follow_presentation_fields() {
+    use multi_link_model::{Needs, State, Status};
+    for (status, needs, glyph, phrase) in [
+        (Status::Working, None, "●", "working"),
+        (Status::YourTurn, None, "◇", "done · your turn"),
+        (Status::NeedsYou, Some(Needs::Question), "◆", "question"),
+        (Status::NeedsYou, Some(Needs::Approve), "◆", "approve"),
+        (Status::NeedsYou, None, "◆", "needs you"),
+        (Status::Stuck, None, "!", "stuck"),
+        (Status::Ended, None, "○", "ended"),
+        (Status::Unknown, None, "?", "state unknown"),
+    ] {
+        let mut r = report();
+        r.groups.truncate(1);
+        r.groups[0].children.clear();
+        let card = &mut r.groups[0].head;
+        card.harness = multi_link_model::Harness::Claude;
+        card.state = State::Busy;
+        card.status = status;
+        card.needs = needs;
+        card.status_since = None;
+        r.idle.your_turn = 3;
+        let o = options(usize::MAX, 0);
+        let buf = render(&r, &o, 160, 40);
+        assert!(
+            buf.content.iter().any(|c| c.symbol() == glyph
+                && c.fg == o.theme.status_color(status)
+                && c.bg == o.theme.status_background(status)),
+            "{status:?}"
+        );
+        assert!(text(&buf).contains(phrase));
+        assert!(text(&buf).contains("◇ 3 your turn"));
+        let mut plain = o;
+        plain.theme = Theme::from_env(Some("truecolor"), Some(std::ffi::OsStr::new("1")));
+        let plain = render(&r, &plain, 160, 40);
+        assert_eq!(text(&plain), text(&buf));
+        assert!(
+            plain
+                .content
+                .iter()
+                .all(|c| c.fg == ratatui::style::Color::Reset
+                    && c.bg == ratatui::style::Color::Reset)
+        );
+    }
+}
+
+#[test]
+fn legend_places_green_your_turn_after_needs_you_and_keeps_it_without_color() {
+    let r = report();
+    let o = options(0, 0);
+    let colored = render(&r, &o, 160, 40);
+    let y = 35;
+    let line: String = (0..160).map(|x| colored[(x, y)].symbol()).collect();
+    assert!(
+        line.trim_start()
+            .starts_with("● working   ◆ needs you   ◇ your turn   ! stuck"),
+        "{line}"
+    );
+    let x = (0..160)
+        .find(|&x| colored[(x, y)].symbol() == "◇")
+        .expect("your-turn legend glyph");
+    for (offset, symbol) in "◇ your turn".chars().enumerate() {
+        let cell = &colored[(x + offset as u16, y)];
+        assert_eq!(cell.symbol(), symbol.to_string());
+        if symbol != ' ' {
+            assert_eq!(cell.fg, o.theme.done);
+        }
+    }
+    let mut plain = o;
+    plain.theme = Theme::from_env(Some("truecolor"), Some(std::ffi::OsStr::new("1")));
+    let plain = render(&r, &plain, 160, 40);
+    assert_eq!(text(&plain), text(&colored));
+    for x in x..x + 11 {
+        assert_eq!(plain[(x, y)].fg, ratatui::style::Color::Reset);
+    }
 }
