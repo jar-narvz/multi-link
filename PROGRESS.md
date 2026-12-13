@@ -1,19 +1,14 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29: Step 29.3 is implemented (2026-12-12); 52 Swift tests pass. Pending Claude review, build and visual check.**
-- Menu-bar rows decode optional `status` / `needs` and use palette G symbols, state words and tool-name colours.
-  Repository blocks use outline only (no state fill), chosen from top-level row status in board priority order.
-  Missing status keeps the legacy appearance; Swift preserves Rust phrases verbatim.
-- Review round 1: `App.swift` now shares the repository-block list with `--render-popover <menubar.json> <dir>`,
-  producing light/dark PNGs at scale 2 from the existing JSON decoder. 52 Swift tests pass again; invalid render
-  argument counts return usage and exit 2. Actual image generation remains for Claude.
-- Review round 2: state phrases have horizontal fixed sizing and priority above truncating labels, without the
-  132pt cap. Blocks have 6pt gaps/insets; outlines remain 1pt with no state fill. 52 Swift tests pass again;
-  Claude's visual recheck remains pending.
-- Claude still runs `apps/menubar/build.sh` and compares the built popover in light and dark with palette G on
-  the board. Codex did not run build.sh or take screenshots, per the owner's instructions. Next implementation:
-  Step 29.4 (web).
+**Phase 29: Step 29.3 is done (2026-12-12). Next: Step 29.4, the web page in palette G (Codex).**
+- Menu bar: palette G symbols, state words and tool-name colours from row `status` / `needs`; blocks get a 1pt
+  outline in the top row's status colour, no fill, 6pt apart; the phrase never truncates (the label does).
+  Old JSON without `status` keeps the legacy look.
+- `multi-link-menubar --render-popover <menubar.json> <dir>` writes popover-light.png / popover-dark.png from a
+  saved report (used for the 29.3 board check; reuse it in 29.5's real check).
+- 29.4 needs: web cards read the same `status` / `needs` / `detail` / `status_since` from the live JSON; V4 card
+  tints light `#f1f5fe` / `#f1f9f3` / `#fdf8ea` / `#fdf2f2`, dark `#0f1522` / `#0f1712` / `#17150e` / `#1a1111`.
 - Palette G drives TUI session colours, glyphs and card tints from `status` / `needs` (`crates/tui/src/theme.rs`
   `status_color()` / `status_background()`); the live idle line and legend show `◇ your turn`. Claude orange /
   Codex blue colour only tool names (graph boxes no longer tint by harness). TUI snapshots under
@@ -1255,6 +1250,13 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   ```
   `git diff --check` → exit 0 (no output). Only `App.swift` and this log changed in round 2.
   Did not run build.sh or render images, stage or commit. Pending Claude's visual recheck.
+- Review (Claude, final): 2 rounds. Round 1 added the fixture renderer; round 2 fixed crushed phrases ("q…",
+  "stuck · quiet…") and touching outlines seen in the first render. Colours checked against design V4. Re-ran
+  outside the sandbox: `(cd apps/menubar && ./build.sh)` → exit 0, "Built and verified build/multi-link.app";
+  `swift test --disable-sandbox` → "Test run with 52 tests in 0 suites passed"; `--render-popover
+  fixtures/expected/phase29/menubar.json` → light and dark PNGs match the board's palette G menu-bar column
+  (coloured 1pt outline only, no fill; blue working, amber question / approve / needs you, green done · your
+  turn, red stuck, grey ended / unknown; dark words in the bright edge colours; tool names orange / blue).
 - Gotchas: SwiftPM emitted user-cache access warnings and a readonly manifest-cache warning in the sandbox;
   compilation and all 52 tests passed. No files outside the step's Files changed.
 
