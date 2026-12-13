@@ -1,9 +1,11 @@
-/* Board 27 mockup T (docs/boards/board27-mockup-t.html): terminal style from crates/tui/src/theme.rs. */
+/* Board 27 mockup T: palette G from board-states.html, Phase 29. */
 :root {
   --bg: #f7f7f5; --card: #ffffff; --card-wait: #fdf8ea; --card-busy: #fcf6f1; --child: #f4f5f7;
   --fg: #1f2329; --dim: #5d6573; --line: #d5d9e0; --track: #e8ebef;
   --claude: #b4582a; --claude-dim: #c99a7a; --codex: #2c64c4; --codex-dim: #8fb0e3;
   --warn: #8c6400; --stale: #c03d3d; --ok: #2f7d45;
+  --working: #1659d6; --your_turn: #1b7d3e; --needs_you: #8c6400; --stuck: #c03d3d; --ended: #6b7380;
+  --working-bg: #f1f5fe; --your_turn-bg: #f1f9f3; --needs_you-bg: #fdf8ea; --stuck-bg: #fdf2f2;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   color-scheme: light;
 }
@@ -11,11 +13,15 @@
   --bg: #0e1014; --card: #0e1014; --card-wait: #17150e; --card-busy: #17130f; --child: #12151b;
   --fg: #d7dae0; --dim: #9aa1ae; --line: #2a2f3a; --track: #22262f;
   --claude: #f2a36b; --claude-dim: #8a6448; --codex: #7db3ff; --codex-dim: #4f79b3;
+  --working: #4f9bff; --your_turn: #5fd38a; --needs_you: #e8c468; --stuck: #e86f6f; --ended: #8a919c;
+  --working-bg: #0f1522; --your_turn-bg: #0f1712; --needs_you-bg: #17150e; --stuck-bg: #1a1111;
   --warn: #e8c468; --stale: #e86f6f; --ok: #7ccb8e; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #0e1014; --card: #0e1014; --card-wait: #17150e; --card-busy: #17130f; --child: #12151b;
   --fg: #d7dae0; --dim: #9aa1ae; --line: #2a2f3a; --track: #22262f;
   --claude: #f2a36b; --claude-dim: #8a6448; --codex: #7db3ff; --codex-dim: #4f79b3;
+  --working: #4f9bff; --your_turn: #5fd38a; --needs_you: #e8c468; --stuck: #e86f6f; --ended: #8a919c;
+  --working-bg: #0f1522; --your_turn-bg: #0f1712; --needs_you-bg: #17150e; --stuck-bg: #1a1111;
   --warn: #e8c468; --stale: #e86f6f; --ok: #7ccb8e; color-scheme: dark }
 
 * { box-sizing: border-box; }
@@ -28,16 +34,18 @@ button { font: inherit; color: inherit; }
 .top { display: flex; align-items: baseline; gap: 6px 18px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .brand { margin: 0; font-size: 13px; font-weight: 700; }
 .pill { font-weight: 400; }
+.status-count { color: var(--state-fg); white-space: nowrap; }
+.status-count.s-needs_you { font-weight: 700; }
 .pill.warn { color: var(--warn); font-weight: 700; }
 .pill.warn::before { content: "◆ "; content: "◆ " / ""; }
-.pill.run { color: var(--claude); }
+.pill.run { color: var(--working); }
 .pill.run::before { content: "● "; content: "● " / ""; }
 .pill.t-dim::before { content: "○ "; content: "○ " / ""; }
 .sw { margin-left: auto; display: inline-flex; gap: 6px; align-items: baseline; background: none; border: 0; padding: 0; cursor: pointer; color: var(--dim); }
 .sw .knob { color: var(--dim); }
 .sw .knob::before { content: "[ ]"; }
 .sw[aria-checked="true"] { color: var(--fg); }
-.sw[aria-checked="true"] .knob::before { content: "[x]"; color: var(--codex); }
+.sw[aria-checked="true"] .knob::before { content: "[x]"; color: var(--working); }
 .sw:hover { color: var(--fg); }
 .status { color: var(--dim); display: inline-flex; gap: 6px; align-items: baseline; }
 .status .dot::before { content: "●"; color: var(--ok); }
@@ -80,7 +88,7 @@ button { font: inherit; color: inherit; }
 .b-row .said { color: var(--fg); }
 .copy { grid-column: 3; grid-row: 1; background: none; border: 0; padding: 0; color: var(--dim); cursor: pointer; white-space: nowrap; }
 .copy::before { content: "["; } .copy::after { content: "]"; }
-.copy:hover { color: var(--codex); }
+.copy:hover { color: var(--working); }
 .hand { color: var(--warn); padding: 2px 0 2px 3ch; }
 .more { display: flex; gap: 1ch; width: 100%; padding: 4px 0 0; margin-top: 2px; background: none; border: 0; border-top: 1px solid var(--track); color: var(--dim); text-align: left; cursor: pointer; }
 .more:hover { color: var(--fg); text-decoration: underline; }
@@ -112,3 +120,26 @@ button { font: inherit; color: inherit; }
 .b-card h3 { border-bottom: 1px solid var(--track); margin-bottom: 2px; }
 .b-card h3 + .b-row { border-top: 0; }
 @media (max-width: 480px) { .status { flex-basis: auto; margin-left: auto; } .top .pill.run { margin-right: auto; } }
+
+/* Status presentation; legacy cards above retain their original appearance. */
+.s-working { --state-fg: var(--working); }
+.b-card.s-working { background: var(--working-bg); border-color: var(--working); }
+.s-your_turn { --state-fg: var(--your_turn); }
+.b-card.s-your_turn { background: var(--your_turn-bg); border-color: var(--your_turn); }
+.s-needs_you { --state-fg: var(--needs_you); }
+.b-card.s-needs_you { background: var(--needs_you-bg); border-color: var(--needs_you); }
+.s-stuck { --state-fg: var(--stuck); }
+.b-card.s-stuck { background: var(--stuck-bg); border-color: var(--stuck); }
+.s-ended { --state-fg: var(--ended); }
+.s-unknown { --state-fg: var(--ended); }
+.sym[class*="s-"], .tier[class*="s-"], .b-row[class*="s-"] .ph { color: var(--state-fg); }
+.b-row[class*="s-"] .ph { font-weight: 700; }
+.b-row.s-ended .ph, .b-row.s-unknown .ph { font-weight: 400; }
+.b-card[class*="s-"] h3 .repo-name::before { content: none; }
+.b-row[class*="s-"].child { background: transparent; }
+.h-claude { color: var(--claude); } .h-codex { color: var(--codex); }
+.detail { grid-column: 2 / 4; color: var(--dim); overflow-wrap: anywhere; min-width: 0; }
+
+/* Exact palette text needs an untinted backing on light cards to meet 4.5:1. */
+.h-claude, .sym.s-ended, .sym.s-unknown,
+.b-row.s-ended .ph, .b-row.s-unknown .ph { background: var(--card); }

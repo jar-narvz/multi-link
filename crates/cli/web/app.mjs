@@ -2,7 +2,19 @@
 const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[character]));
-const active = row => ['busy', 'waiting', 'stale'].includes(row.state);
+const active = row => ['busy', 'waiting', 'stale'].includes(row.state) || pinned(row);
+const pinned = row => ['needs_you', 'your_turn', 'stuck'].includes(row.status);
+const statuses = ['needs_you', 'stuck', 'your_turn', 'working', 'unknown', 'ended'];
+const presentationStatus = row => row.status == null ? null : statuses.includes(row.status) ? row.status : 'unknown';
+const statusMark = { needs_you: '◆', your_turn: '◇', working: '●', stuck: '!', ended: '○', unknown: '?' };
+const statusWord = { needs_you: 'needs you', your_turn: 'your turn', working: 'working', stuck: 'stuck', ended: '', unknown: '' };
+
+function cardStatus(rows) {
+  return statuses.find(status => rows.some(row => presentationStatus(row) === status)) ?? null;
+}
+function statusSymbol(status) {
+  return `<span class="sym s-${status}" aria-hidden="true">${statusMark[status]}</span>`;
+}
 
 export function reduce(state, line, receivedAt = state.receivedAt) {
   if (Array.isArray(line.repos)) {
@@ -54,47 +66,54 @@ function stepText(step) {
 }
 
 function rowHtml(row, child, hidePrompts) {
-  const label = child ? `└ ${esc(row.harness)} · ${esc(row.match === 'heuristic' ? 'likely' : row.match)}`
-    : `${esc(row.harness)} · ${esc(row.label)}`;
+  const status = presentationStatus(row);
+  const tool = status == null ? esc(row.harness)
+    : `<span class="h-${row.harness === 'claude' ? 'claude' : row.harness === 'codex' ? 'codex' : 'unknown'}">${esc(row.harness)}</span>`;
+  const detail = !hidePrompts && status != null && row.detail ? `<span class="detail">“${esc(row.detail)}”</span>` : '';
+  const label = child ? `└ ${tool} · ${esc(row.match === 'heuristic' ? 'likely' : row.match)}`
+    : `${tool} · ${esc(row.label)}`;
   const prompt = hidePrompts ? '' : row.harness === 'codex' && row.said != null
     ? `<span class="said">said: ${esc(row.said)}</span>`
     : `<span class="ask">“${esc(row.asked)}”</span>`;
-  return `<div class="b-row${child ? ' child' : ''}" data-id="${esc(row.id)}">${symbol(row.state, row.harness)}<span class="lab${child ? ' t-dim' : ''}">${label}</span><button type="button" class="copy" data-copy="${esc(row.id)}" title="${esc(row.id)}">Copy id</button><span class="ph">${esc(row.phrase)}</span>${prompt}</div>`;
+  return `<div class="b-row${child ? ' child' : ''}${status == null ? '' : ` s-${status}`}" data-id="${esc(row.id)}">${status == null ? symbol(row.state, row.harness) : statusSymbol(status)}<span class="lab${child ? ' t-dim' : ''}">${label}</span><button type="button" class="copy" data-copy="${esc(row.id)}" title="${esc(row.id)}">Copy id</button><span class="ph">${esc(row.phrase)}</span>${detail}${prompt}</div>`;
 }
 
 function card(repo, open, hidePrompts) {
   const isOpen = open.has(repo.repo);
+  const status = cardStatus(repo.rows);
+  const appearance = status == null ? null : `s-${status}`;
   const hasActive = repo.rows.some(active);
   const toggle = `data-repo="${esc(repo.repo)}" aria-expanded="${isOpen}"`;
   if (!hasActive && !isOpen) {
     const count = repo.rows.length;
-    return { lines: 1, html: `<section class="b-card other quiet" data-card="${esc(repo.repo)}"><button type="button" class="qhead" ${toggle}><span class="chev">▸</span><span class="repo-name">${esc(repo.name)}</span><span class="stp">${count} ${count === 1 ? 'session' : 'sessions'} · ${esc(repo.rows[0]?.phrase)}</span></button></section>` };
+    return { lines: 1, html: `<section class="b-card ${appearance ?? 'other'} quiet" data-card="${esc(repo.repo)}"><button type="button" class="qhead" ${toggle}><span class="chev">▸</span><span class="repo-name">${status == null ? '' : statusSymbol(status) + ' '}${esc(repo.name)}</span><span class="stp">${count} ${count === 1 ? 'session' : 'sessions'} · ${esc(repo.rows[0]?.phrase)}</span></button></section>` };
   }
   const working = repo.rows.filter(row => row.state === 'busy');
   const kept = new Set(working.slice(0, 2));
-  const shown = isOpen ? repo.rows : repo.rows.filter(row => row.state === 'waiting' || row.state === 'stale' || kept.has(row));
+  const shown = isOpen ? repo.rows : repo.rows.filter(row => row.state === 'waiting' || row.state === 'stale' || pinned(row) || kept.has(row));
   const moreWorking = Math.max(0, working.length - 2);
   const recent = repo.rows.filter(row => !active(row)).length;
   const label = [moreWorking ? `+${moreWorking} more working` : '', recent ? `${recent} recent` : ''].filter(Boolean).join(' · ');
   const button = !hasActive ? '' : isOpen
     ? `<button type="button" class="more" ${toggle}>Show less</button>`
-    : label ? `<button type="button" class="more${moreWorking ? ' running' : ''}" ${toggle}>${moreWorking ? symbol('busy', 'claude') : ''}${label}</button>` : '';
-  const tier = repo.tier === 'waiting' ? '<span class="tier t-warn">◆ waiting</span>'
+    : label ? `<button type="button" class="more${moreWorking ? ' running' : ''}" ${toggle}>${moreWorking ? (status == null ? symbol('busy', 'claude') : statusSymbol('working')) : ''}${label}</button>` : '';
+  const tier = status != null ? `<span class="tier s-${status}">${statusWord[status]}</span>` : repo.tier === 'waiting' ? '<span class="tier t-warn">◆ waiting</span>'
     : !working.length && repo.rows.some(row => row.state === 'stale')
       ? '<span class="tier t-stale">◆ stale</span>'
       : '<span class="tier t-dim">working</span>';
-  const header = hasActive ? `<h3><span class="repo-name">${esc(repo.name)}</span><span class="stp">${stepText(repo.step)}</span>${tier}</h3>`
-    : `<button type="button" class="qhead" ${toggle}><span class="chev">▾</span><span class="repo-name">${esc(repo.name)}</span></button>`;
+  const header = hasActive ? `<h3><span class="repo-name">${status == null ? '' : statusSymbol(status) + ' '}${esc(repo.name)}</span><span class="stp">${stepText(repo.step)}</span>${tier}</h3>`
+    : `<button type="button" class="qhead" ${toggle}><span class="chev">▾</span><span class="repo-name">${status == null ? '' : statusSymbol(status) + ' '}${esc(repo.name)}</span></button>`;
   let lines = 1 + (button ? 1 : 0);
   const rows = shown.map(row => {
     const children = row.children || [];
     const handoffs = row.handoffs || [];
-    lines += (1 + children.length) * (hidePrompts ? 2 : 3) + handoffs.length;
+    lines += (1 + children.length) * (hidePrompts ? 2 : 3) + handoffs.length
+      + (hidePrompts ? 0 : [row, ...children].filter(item => presentationStatus(item) != null && item.detail).length);
     return rowHtml(row, false, hidePrompts) + children.map(child => rowHtml(child, true, hidePrompts)).join('')
       + handoffs.map(hand => `<div class="hand">⚠ hand-off: ${esc(hand.outcome)}</div>`).join('');
   }).join('');
   const tierClass = repo.tier === 'waiting' ? 'waiting' : hasActive ? 'busy' : 'other';
-  return { lines, html: `<section class="b-card ${tierClass}" data-card="${esc(repo.repo)}">${header}${rows}${button}</section>` };
+  return { lines, html: `<section class="b-card ${appearance ?? tierClass}" data-card="${esc(repo.repo)}">${header}${rows}${button}</section>` };
 }
 
 export function render(report, { open = new Set(), hidePrompts = false, columns = 1, now = report.receivedAt } = {}) {
@@ -107,5 +126,8 @@ export function render(report, { open = new Set(), hidePrompts = false, columns 
   const body = cards.length ? grid : report.repos
     ? '<div class="empty"><b>No sessions in the last 2 hours</b>Waiting and stale sessions show here at any age.</div>'
     : '<div class="empty">Starting…</div>';
-  return `<header class="top"><h1 class="brand">multi-link</h1>${report.waiting ? `<span class="pill warn">${esc(report.waiting)} waiting</span>` : ''}<span class="pill ${report.running ? 'run' : 't-dim'}">${report.running ? 'running' : 'nothing running'}</span><button type="button" class="sw" id="hide-prompts" role="switch" aria-checked="${hidePrompts}"><span class="knob" aria-hidden="true"></span>Hide prompts</button><span class="status ${connection}" role="status"><span class="dot" aria-hidden="true"></span><span id="status-text">${esc(statusText(report, now))}</span></span></header>${banner}${body}<footer class="footer"><span>${repos.length} repos · last 2 h</span><span>read-only</span></footer>`;
+  return `<header class="top"><h1 class="brand">multi-link</h1>${report.statuses != null ? ['needs_you', 'your_turn', 'working', 'stuck']
+    .filter(status => report.statuses[status] > 0)
+    .map(status => `<span class="status-count s-${status}">${statusMark[status]} ${esc(report.statuses[status])} ${status === 'needs_you' ? 'need you' : statusWord[status]}</span>`).join('')
+    : `${report.waiting ? `<span class="pill warn">${esc(report.waiting)} waiting</span>` : ''}<span class="pill ${report.running ? 'run' : 't-dim'}">${report.running ? 'running' : 'nothing running'}</span>`}<button type="button" class="sw" id="hide-prompts" role="switch" aria-checked="${hidePrompts}"><span class="knob" aria-hidden="true"></span>Hide prompts</button><span class="status ${connection}" role="status"><span class="dot" aria-hidden="true"></span><span id="status-text">${esc(statusText(report, now))}</span></span></header>${banner}${body}<footer class="footer"><span>${repos.length} repos · last 2 h</span><span>read-only</span></footer>`;
 }

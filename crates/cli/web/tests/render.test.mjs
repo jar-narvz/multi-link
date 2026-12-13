@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers/promises';
 import { render, reduce, place, title, statusText } from '../app.mjs';
-const load = name => JSON.parse(readFileSync(new URL(`../../../../fixtures/expected/menubar/${name}.json`, import.meta.url)));
+const current = name => JSON.parse(readFileSync(new URL(`../../../../fixtures/expected/menubar/${name}.json`, import.meta.url)));
+// The W-B regression cases deliberately exercise old JSON without Phase 29 fields.
+const load = name => JSON.parse(JSON.stringify(current(name), (key, value) =>
+  ['status', 'needs', 'detail', 'status_since'].includes(key) ? undefined : value));
 const multi = load('multi-repo');
 const allOpen = report => new Set(report.repos.map(r => r.repo));
 
@@ -245,4 +248,146 @@ test('stale-only repo header says stale, while a busy row keeps working', () => 
   repo.rows.push({ ...row, id: 'busy-session', state: 'busy' });
   assert.match(header(), /<span class="tier t-dim">working<\/span>/);
   assert.ok(!header().includes('◆ stale'));
+});
+
+const statusReport = (status, extra = {}) => ({ repos: [{
+  repo: '/example', name: 'example', tier: 'busy', rows: [{
+    id: 'session', harness: 'claude', label: 'task', state: 'busy',
+    status, needs: null, detail: null, status_since: null,
+    phrase: 'Rust phrase · untouched', asked: 'original prompt', children: [], ...extra,
+  }],
+}] });
+
+for (const [status, mark] of Object.entries({ working: '●', your_turn: '◇', needs_you: '◆', stuck: '!', ended: '○', unknown: '?' })) {
+  test(`palette G: ${status} drives row and card independently of state`, () => {
+    const html = render(statusReport(status));
+    assert.match(html, new RegExp(`class="b-card s-${status}"`));
+    assert.ok(html.includes(`<span class="sym s-${status}" aria-hidden="true">${mark}</span>`));
+    assert.match(html, /<span class="ph">Rust phrase · untouched<\/span>/);
+    assert.match(html, /<span class="h-claude">claude<\/span>/);
+    assert.ok(!html.includes('null'));
+  });
+}
+for (const needs of ['question', 'approve', null]) {
+  test(`needs ${needs}: detail is escaped below the Rust phrase and follows Hide prompts`, () => {
+    const report = statusReport('needs_you', { needs, detail: '<Which> & "why"?', phrase: `${needs ?? 'needs you'} · since 8:06pm` });
+    for (const hidePrompts of [false, true]) {
+      const html = render(report, { hidePrompts });
+      if (hidePrompts) assert.ok(!html.includes('class="detail"'));
+      else {
+        assert.match(html, /<span class="detail">“&lt;Which&gt; &amp; &quot;why&quot;\?”<\/span>/);
+        assert.ok(html.indexOf('class="detail"') > html.indexOf('class="ph"'));
+      }
+      assert.equal(html.includes('original prompt'), !hidePrompts);
+    }
+  });
+}
+test('your_turn remains visible in a folded otherwise quiet card without a time', () => {
+  const html = render(statusReport('your_turn', { state: 'unknown', phrase: 'done · your turn' }));
+  assert.match(html, /data-id="session"/);
+  assert.match(html, /class="b-card s-your_turn"/);
+  assert.match(html, /done · your turn/);
+  assert.ok(!html.includes('quiet"'));
+});
+test('status rank colours the card, without reordering or capping your_turn', () => {
+  const report = statusReport('working');
+  const base = report.repos[0].rows[0];
+  report.repos[0].rows = ['working', 'your_turn', 'stuck', 'needs_you'].map((status, i) => ({ ...base, id: `row-${i}`, status, state: i ? 'unknown' : 'busy' }));
+  const html = render(report);
+  assert.match(html, /class="b-card s-needs_you"/);
+  assert.match(html, /class="tier s-needs_you">needs you/);
+  assert.ok(html.indexOf('data-id="row-0"') < html.indexOf('data-id="row-1"'));
+  assert.match(html, /data-id="row-1"/);
+});
+test('missing status retains legacy markup and no detail is invented', () => {
+  const report = statusReport(undefined);
+  const html = render(report);
+  assert.match(html, /class="b-card busy"/);
+  assert.match(html, /class="sym t-claude"/);
+  assert.ok(!html.includes('class="detail"'));
+  assert.ok(!html.includes('class="h-claude"'));
+});
+
+test('current fixture rows preserve Rust phrases, child statuses and folded your_turn', () => {
+  const report = current('multi-repo');
+  const html = render(report, { open: allOpen(report) });
+  for (const repo of report.repos) for (const row of repo.rows) {
+    for (const item of [row, ...row.children]) {
+      assert.ok(html.includes(`s-${item.status}`));
+      assert.ok(html.includes(item.phrase));
+    }
+    if (row.status === 'your_turn') assert.ok(render(report).includes(`data-id="${row.id}"`));
+  }
+});
+
+const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+const board = readFileSync(new URL('../../../../docs/boards/board27-mockup-t.html', import.meta.url), 'utf8');
+test('shipped stylesheet is copied from the mockup excluding board controls', () => {
+  assert.equal(css.trim(), board.split('<style>')[1].split('\n.bar {')[0].trim());
+});
+function luminance(hex) {
+  const rgb = hex.slice(1).match(/../g).map(part => parseInt(part, 16) / 255)
+    .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+}
+test('palette G text roles meet 4.5:1 on every status card in both themes', () => {
+  const blocks = [...css.matchAll(/(?:^|\n)(?::root\s*|:root\[data-theme="dark"\]\s*|@media[^\n]*:root:not\([^\n]*\)\s*)\{([^}]+)\}/g)];
+  assert.match(css, /\.h-claude, \.sym\.s-ended, \.sym\.s-unknown,\s*\.b-row\.s-ended \.ph, \.b-row\.s-unknown \.ph \{ background: var\(--card\); \}/);
+  assert.equal(blocks.length, 3); // light, system dark, explicit dark
+  for (const [, block] of blocks) {
+    const tokens = Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/g)].map(([, key, value]) => [key, value]));
+    const roles = ['fg', 'dim', 'claude', 'codex', 'working', 'your_turn', 'needs_you', 'stuck', 'ended', 'warn', 'stale', 'ok'];
+    const backgrounds = ['bg', 'card', 'working-bg', 'your_turn-bg', 'needs_you-bg', 'stuck-bg'];
+    for (const role of roles) for (const bg of backgrounds) {
+      const effectiveBackground = ['claude', 'ended'].includes(role) ? 'card' : bg;
+      const values = [luminance(tokens[role]), luminance(tokens[effectiveBackground])].sort((a, b) => a - b);
+      const ratio = (values[1] + 0.05) / (values[0] + 0.05);
+      assert.ok(ratio >= 4.5, `${role} ${tokens[role]} on ${bg} ${tokens[bg]}: ${ratio}`);
+    }
+  }
+});
+
+test('mockup renderer stays in sync with the live renderer', () => {
+  const source = readFileSync(new URL('../app.mjs', import.meta.url), 'utf8').replaceAll('export function ', 'function ');
+  assert.equal(board.split('<script type="module">\n')[1].split('\nconst SNAP =')[0].trim(), source.trim());
+});
+test('palette G retains the approved exact text colours and card tints', () => {
+  for (const colours of [
+    ['#1659d6', '#1b7d3e', '#8c6400', '#c03d3d', '#6b7380', '#f1f5fe', '#f1f9f3', '#fdf8ea', '#fdf2f2'],
+    ['#4f9bff', '#5fd38a', '#e8c468', '#e86f6f', '#8a919c', '#0f1522', '#0f1712', '#17150e', '#1a1111'],
+  ]) {
+    const keys = ['working', 'your_turn', 'needs_you', 'stuck', 'ended', 'working-bg', 'your_turn-bg', 'needs_you-bg', 'stuck-bg'];
+    keys.forEach((key, i) => assert.ok(css.includes(`--${key}: ${colours[i]};`)));
+  }
+});
+
+test('header uses report status counts in board order and keeps the waiting tab title', () => {
+  const report = { ...statusReport('working'), waiting: 9, running: true,
+    statuses: { needs_you: 4, your_turn: 3, working: 1, stuck: 1 } };
+  const header = render(report).split('</header>')[0];
+  const expected = [
+    '<span class="status-count s-needs_you">◆ 4 need you</span>',
+    '<span class="status-count s-your_turn">◇ 3 your turn</span>',
+    '<span class="status-count s-working">● 1 working</span>',
+    '<span class="status-count s-stuck">! 1 stuck</span>',
+  ];
+  assert.ok(header.includes(expected.join('')));
+  assert.ok(!header.includes('class="pill'));
+  assert.equal(title(report), '(9) multi-link');
+  assert.match(css, /\.status-count \{ color: var\(--state-fg\); white-space: nowrap; \}/);
+  assert.match(css, /\.status-count\.s-needs_you \{ font-weight: 700; \}/);
+});
+test('status header omits zero counts without falling back to legacy pills', () => {
+  for (const statuses of [{ needs_you: 0, your_turn: 2, working: 0, stuck: 0 }, {}]) {
+    const header = render({ repos: [], waiting: 4, running: true, statuses }).split('</header>')[0];
+    assert.equal((header.match(/class="status-count /g) || []).length, statuses.your_turn ? 1 : 0);
+    if (statuses.your_turn) assert.match(header, /◇ 2 your turn/);
+    assert.ok(!header.includes('class="pill'));
+  }
+});
+test('old JSON header keeps waiting and running pills when statuses is absent', () => {
+  const header = render({ repos: [], waiting: 4, running: true }).split('</header>')[0];
+  assert.match(header, /<span class="pill warn">4 waiting<\/span><span class="pill run">running<\/span>/);
+  assert.ok(!header.includes('class="status-count'));
+  assert.match(render({ repos: [], waiting: 0, running: false }), /<span class="pill t-dim">nothing running<\/span>/);
 });
