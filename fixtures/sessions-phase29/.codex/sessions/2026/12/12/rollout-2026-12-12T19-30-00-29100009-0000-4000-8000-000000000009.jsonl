@@ -1,0 +1,5 @@
+{"type": "session_meta", "timestamp": "2026-12-12T19:30:00.000Z", "payload": {"id": "29100009-0000-4000-8000-000000000009", "timestamp": "2026-12-12T19:30:00.000Z", "cwd": "/home/dev/repo-t", "originator": "codex_exec", "source": "exec"}}
+{"type": "event_msg", "timestamp": "2026-12-12T19:30:00.000Z", "payload": {"type": "task_started", "turn_id": "29100009-t1"}}
+{"type": "event_msg", "timestamp": "2026-12-12T19:30:00.000Z", "payload": {"type": "user_message", "message": "check the bridge script", "images": []}}
+{"type": "response_item", "timestamp": "2026-12-12T19:35:00.000Z", "payload": {"type": "custom_tool_call", "id": "ctc_p29_9", "status": "completed", "call_id": "call_p29_9", "name": "exec", "input": "ls"}}
+{"type": "event_msg", "timestamp": "2026-12-12T19:40:00.000Z", "payload": {"type": "task_complete", "turn_id": "29100009-t1", "last_agent_message": "<said>"}}
