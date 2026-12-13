@@ -1,12 +1,18 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29: Step 29.1 is done (2026-12-12). Next: Step 29.2, the terminal in palette G (Codex).**
+**Phase 29: Step 29.2 is done (2026-12-12). Next: Step 29.3, the menu bar in palette G (Codex).**
+- Palette G drives TUI session colours, glyphs and card tints from `status` / `needs` (`crates/tui/src/theme.rs`
+  `status_color()` / `status_background()`); the live idle line and legend show `◇ your turn`. Claude orange /
+  Codex blue colour only tool names (graph boxes no longer tint by harness). TUI snapshots under
+  `fixtures/expected/tui/` are now re-renderable with `UPDATE_SNAPSHOTS=1` (`crates/tui/tests/support/mod.rs`).
+- 29.3 needs: menubar JSON already carries `status`, `needs`, `detail`, `status_since` per row and top-level
+  `statuses`; the Swift app maps them to edge colours (V4 menu-bar edges, outline only, no fill).
 - Rust now emits `status`, `needs`, `detail` and `status_since` on Session, SessionRow, the live Card and menubar
   rows, plus top-level menubar `statuses` counts and live `idle.your_turn`. `state` is unchanged and still drives
   ordering and history windows; `status` is presentation only (`crates/core/src/state.rs` `status()` / `needs()`).
-- TUI phrases already use V3's words (`crates/tui/src/view.rs` `status()`); 29.2 only colours them and renders
-  `◇ N your turn` in `crates/tui/src/live.rs` from `idle.your_turn`.
+- TUI home and live share V3 status phrases (`crates/tui/src/view.rs`); NO_COLOR preserves every glyph and word.
+  Re-rendered TUI snapshots now include 29.1's V3/V5 deltas directly, replacing the test-only overlay.
 - V5: `your_turn` rows stay visible in attention, rows and the menu bar, so long-done live sessions now show
   (e.g. "done · your turn · 379 min" in phase9-noon).
 - Phase 28 resumes after Phase 29, at Step 28.0 (Release 1.23).
@@ -1175,6 +1181,342 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-12 — Step 29.2: Terminal in palette G — Codex
+- Did: Added the pinned blue / green / amber / red / grey status colours (256 indexes 75/78/221/203/245),
+  all four dark card tints, and V3 glyphs. Home rows/cards/counts, live rows/cards/counts, linked-run summaries
+  and timeline marks now use `status` / `needs`; live phrases use `status_since`, shared with home. The live idle
+  sentence renders `◇ N your turn` from `idle.your_turn`. Ordering, history windows and the waiting alert's
+  event detection still use `state`. Graph history marks and kind labels are neutral; ongoing graph marks
+  are blue; tool orange / blue stays on harness names. Graph reports have historical PartStatus, not Session status.
+  Added disagreement tests for home, live, timeline completion and linked summaries; question / approve / null,
+  null status_since, every status, exact palette/tints, NO_COLOR and expanded truecolor/indexed contrast coverage.
+  Re-rendered snapshots include 29.1's V3/V5 deltas directly, removing its obsolete line-splice overlay.
+- Changed (complete list; every fixtures/expected/tui file below is a re-rendered snapshot):
+  - `PROGRESS.md`
+  - `crates/tui/src/graph.rs`
+  - `crates/tui/src/home.rs`
+  - `crates/tui/src/live.rs`
+  - `crates/tui/src/theme.rs`
+  - `crates/tui/src/timeline.rs`
+  - `crates/tui/src/view.rs`
+  - `crates/tui/tests/graph.rs`
+  - `crates/tui/tests/home.rs`
+  - `crates/tui/tests/live.rs`
+  - `crates/tui/tests/palette_g.rs`
+  - `crates/tui/tests/phase29_snapshots.rs`
+  - `crates/tui/tests/phase8_shape.rs`
+  - `crates/tui/tests/support/mod.rs`
+  - `crates/tui/tests/theme.rs`
+  - `crates/tui/tests/timeline.rs`
+  - `crates/tui/tests/view.rs`
+  - `fixtures/expected/tui/home-full.styles.txt`
+  - `fixtures/expected/tui/home-full.txt`
+  - `fixtures/expected/tui/home-hook-full.styles.txt`
+  - `fixtures/expected/tui/home-hook-full.txt`
+  - `fixtures/expected/tui/home-hook.styles.txt`
+  - `fixtures/expected/tui/home-hook.txt`
+  - `fixtures/expected/tui/home-phase4.styles.txt`
+  - `fixtures/expected/tui/home-phase4.txt`
+  - `fixtures/expected/tui/home-phase6.styles.txt`
+  - `fixtures/expected/tui/home-phase6.txt`
+  - `fixtures/expected/tui/home.styles.txt`
+  - `fixtures/expected/tui/home.txt`
+  - `fixtures/expected/tui/live-phase14-100.styles.txt`
+  - `fixtures/expected/tui/live-phase14-100.txt`
+  - `fixtures/expected/tui/live-phase14-children.styles.txt`
+  - `fixtures/expected/tui/live-phase14-children.txt`
+  - `fixtures/expected/tui/live-phase14-short.styles.txt`
+  - `fixtures/expected/tui/live-phase14-short.txt`
+  - `fixtures/expected/tui/live-phase14-stale.styles.txt`
+  - `fixtures/expected/tui/live-phase14-stale.txt`
+  - `fixtures/expected/tui/live-phase14-tiny.styles.txt`
+  - `fixtures/expected/tui/live-phase14-tiny.txt`
+  - `fixtures/expected/tui/live-phase14.styles.txt`
+  - `fixtures/expected/tui/live-phase14.txt`
+  - `fixtures/expected/tui/repo-now.styles.txt`
+  - `fixtures/expected/tui/repo-now.txt`
+  - `fixtures/expected/tui/repo-phase6.styles.txt`
+  - `fixtures/expected/tui/repo-phase6.txt`
+  - `fixtures/expected/tui/step-live.styles.txt`
+  - `fixtures/expected/tui/step-phase8.styles.txt`
+- Verify: Rust commands used `export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"`.
+  `TZ=UTC cargo test -p multi-link-tui --locked` → exit 0; actual result lines (251 passed, 0 failed):
+  ```text
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  ```
+  Workspace (only the seven owner-requested socket exclusions):
+  ```sh
+  TZ=UTC cargo test --workspace --locked --no-fail-fast -- --skip raw_sse_flushes_headers_events_and_idle_ping_on_deadline --skip http_events_preserve_starting_snapshot_tick_error_and_recovery_order --skip reconnect_after_failed_first_scan_gets_error_over_http --skip served_icon_matches_app_icon --skip routes_guards_and_snapshot_match_contract --skip fixture_change_reaches_sse_while_sixteen_clients_leave_gets_and_scans_live --skip occupied_port_fails_and_sigterm_exits_zero
+  ```
+  Exit 0; actual result lines (777 passed, 0 failed, 1 ignored, 7 filtered):
+  ```text
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.51s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.50s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.82s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.12s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.22s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.86s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.85s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  ```
+  `cargo fmt --all -- --check` → exit 0, no output. `git diff --check` → exit 0, no output.
+  `cargo build -p multi-link --locked` → exit 0 (used for the captures).
+  Red/green: `home_looks_follow_status_even_when_state_disagrees` first failed with `Working`; it now passes.
+  `linked_outcome_follows_status_when_state_disagrees` first failed (`codex running` vs `codex done`); it now passes.
+  Contrast first caught ended grey on the old selection background (RGB 4.396158569467353; indexed 4.383709204124777).
+  Darkened selected RGB to #222834 and both selected indexed backgrounds to 234; all text foregrounds on all
+  screen/card/selection backgrounds pass >= 4.5:1 in both palettes. No DIM modifier is added.
+  Captures: `/private/tmp/claude-501/s/977001010359/scratchpad/tui292/`; truecolor and NO_COLOR home (160x80)
+  and live (160x60), `fixtures/sessions-phase29 --now 2026-12-12T20:10:00Z --since all`, TZ=America/Los_Angeles.
+  `capture.py` records each actual `/usr/bin/script -q` pty run; `.typescript` is the complete transcript,
+  `.ansi` the pre-quit frame stream, `.html` the decoded final frame, `.txt` its glyphs. Actual capture output:
+  ```text
+home-truecolor: script -q pty 160x80, 182867 bytes, exit 0
+home-nocolor: script -q pty 160x80, 36316 bytes, exit 0
+live-truecolor: script -q pty 160x60, 170355 bytes, exit 0
+live-nocolor: script -q pty 160x60, 31642 bytes, exit 0
+home: NO_COLOR text and glyphs match exactly
+live: NO_COLOR text and glyphs match exactly
+  ```
+- Review round 1 (Claude, 2026-12-12): Fixed all three findings. Replaced the Copy LiveOptions clone with
+  assignment; collapsed the graph test's identical non-selected branches and removed its unused part binding;
+  added green `◇ your turn` immediately after `◆ needs you` in the live legend. New test
+  `legend_places_green_your_turn_after_needs_you_and_keeps_it_without_color` asserts exact ordering, green text
+  and NO_COLOR text/glyph equality. It failed before the renderer change (legend lacked the item) and passed after:
+  ```text
+test legend_places_green_your_turn_after_needs_you_and_keeps_it_without_color ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.02s
+  ```
+  Re-rendered using `UPDATE_SNAPSHOTS=1 TZ=UTC cargo test -p multi-link-tui --locked --test live six_live_goldens_text_and_styles`
+  (exit 0); affected snapshots for this round, complete list:
+  - `fixtures/expected/tui/live-phase14-100.styles.txt`
+  - `fixtures/expected/tui/live-phase14-100.txt`
+  - `fixtures/expected/tui/live-phase14-children.styles.txt`
+  - `fixtures/expected/tui/live-phase14-children.txt`
+  - `fixtures/expected/tui/live-phase14-short.styles.txt`
+  - `fixtures/expected/tui/live-phase14-short.txt`
+  - `fixtures/expected/tui/live-phase14-stale.styles.txt`
+  - `fixtures/expected/tui/live-phase14-stale.txt`
+  - `fixtures/expected/tui/live-phase14-tiny.styles.txt`
+  - `fixtures/expected/tui/live-phase14-tiny.txt`
+  - `fixtures/expected/tui/live-phase14.styles.txt`
+  - `fixtures/expected/tui/live-phase14.txt`
+  Final round-1 Verify: `TZ=UTC cargo test -p multi-link-tui --locked` → exit 0; actual result lines
+  (252 passed, 0 failed):
+  ```text
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  ```
+  The first workspace run with the previous seven exclusions hit an additional socket-binding test:
+  ```text
+---- web::tests::production_listener_binds_only_loopback stdout ----
+called `Result::unwrap()` on an `Err` value: Os { code: 1, kind: PermissionDenied, message: "Operation not permitted" }
+test result: FAILED. 57 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.51s
+  ```
+  The current sandbox disallows this bind too. Re-ran under the owner's socket-test exclusion instruction with
+  `production_listener_binds_only_loopback` added (eight exclusions total; Claude re-runs all eight):
+  ```sh
+TZ=UTC cargo test --workspace --locked --no-fail-fast -- --skip raw_sse_flushes_headers_events_and_idle_ping_on_deadline --skip http_events_preserve_starting_snapshot_tick_error_and_recovery_order --skip reconnect_after_failed_first_scan_gets_error_over_http --skip served_icon_matches_app_icon --skip routes_guards_and_snapshot_match_contract --skip fixture_change_reaches_sse_while_sixteen_clients_leave_gets_and_scans_live --skip occupied_port_fails_and_sigterm_exits_zero --skip production_listener_binds_only_loopback
+  ```
+  Exit 0; actual result lines (777 passed, 0 failed, 1 ignored, 8 filtered):
+  ```text
+test result: ok. 57 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.51s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.40s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.82s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.13s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.67s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  ```
+  `cargo clippy --workspace --all-targets --locked -- -D warnings` → exit 0; actual completion output:
+  ```text
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.14s
+  ```
+  `cargo fmt --check` → exit 0, no output. `git diff --check` → exit 0, no output.
+  Rebuilt the CLI (`cargo build -p multi-link --locked`, exit 0) and refreshed all four truecolor / NO_COLOR
+  home/live capture HTML files and their raw pty/text companions in the same `tui292/` directory, at the same
+  pinned root/now/sizes/timezone as above. Actual capture output:
+  ```text
+home-truecolor: script -q pty 160x80, 188532 bytes, exit 0
+home-nocolor: script -q pty 160x80, 37376 bytes, exit 0
+live-truecolor: script -q pty 160x60, 171060 bytes, exit 0
+live-nocolor: script -q pty 160x60, 31916 bytes, exit 0
+home: NO_COLOR text and glyphs match exactly
+live: NO_COLOR text and glyphs match exactly
+  ```
+  Verified both captured live legends start `● working   ◆ needs you   ◇ your turn   ! stuck`.
+  Full round-1 test, lint, red/green, build and capture logs are saved alongside the HTML as `r1-*.log`.
+  Awaiting Claude follow-up review / board comparison; no files staged or committed.
+- Review (Claude, final): round 1 found clippy failures in `crates/tui/tests/live.rs:353` (clone on Copy) and
+  `crates/tui/tests/graph.rs:374` (identical branches), plus a missing `◇ your turn` in the live legend; all fixed.
+  Theme values checked against design V4 (75/78/221/203/245 and hex). Board check: the truecolor home and live
+  captures of `fixtures/sessions-phase29` match the board's palette G terminal column (blue working, green done ·
+  your turn, amber question / approve / needs you, red stuck; tool names orange / blue); NO_COLOR keeps every glyph
+  and word (text identical to the truecolor capture). Re-ran outside the sandbox: `TZ=UTC cargo test --workspace
+  --locked` → 785 passed, 0 failed, 1 ignored (socket tests included); clippy `-D warnings` clean; `fmt --check`
+  clean; phase29, menubar, phase14 key scripts → exit 0.
+- Gotchas: `fixtures/expected/phase29/`, `fixtures/sessions-phase29/` and PLAN.md are untouched. No project
+  dependency added; pyte used to decode the captures lives only in `/private/tmp/tui292-venv`.
+  Loading's decorative colour fields remain unchanged. No files staged or committed.
 
 ### 2026-12-12 — Step 29.1: Status, needs and words — Codex
 - Did: Finished the partial implementation: defaulted presentation fields on Session / SessionRow / Card;
