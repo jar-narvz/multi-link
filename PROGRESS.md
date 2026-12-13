@@ -1,13 +1,23 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29: Step 29.2 is done (2026-12-12). Next: Step 29.3, the menu bar in palette G (Codex).**
+**Phase 29: Step 29.3 is implemented (2026-12-12); 52 Swift tests pass. Pending Claude review, build and visual check.**
+- Menu-bar rows decode optional `status` / `needs` and use palette G symbols, state words and tool-name colours.
+  Repository blocks use outline only (no state fill), chosen from top-level row status in board priority order.
+  Missing status keeps the legacy appearance; Swift preserves Rust phrases verbatim.
+- Review round 1: `App.swift` now shares the repository-block list with `--render-popover <menubar.json> <dir>`,
+  producing light/dark PNGs at scale 2 from the existing JSON decoder. 52 Swift tests pass again; invalid render
+  argument counts return usage and exit 2. Actual image generation remains for Claude.
+- Review round 2: state phrases have horizontal fixed sizing and priority above truncating labels, without the
+  132pt cap. Blocks have 6pt gaps/insets; outlines remain 1pt with no state fill. 52 Swift tests pass again;
+  Claude's visual recheck remains pending.
+- Claude still runs `apps/menubar/build.sh` and compares the built popover in light and dark with palette G on
+  the board. Codex did not run build.sh or take screenshots, per the owner's instructions. Next implementation:
+  Step 29.4 (web).
 - Palette G drives TUI session colours, glyphs and card tints from `status` / `needs` (`crates/tui/src/theme.rs`
   `status_color()` / `status_background()`); the live idle line and legend show `◇ your turn`. Claude orange /
   Codex blue colour only tool names (graph boxes no longer tint by harness). TUI snapshots under
   `fixtures/expected/tui/` are now re-renderable with `UPDATE_SNAPSHOTS=1` (`crates/tui/tests/support/mod.rs`).
-- 29.3 needs: menubar JSON already carries `status`, `needs`, `detail`, `status_since` per row and top-level
-  `statuses`; the Swift app maps them to edge colours (V4 menu-bar edges, outline only, no fill).
 - Rust now emits `status`, `needs`, `detail` and `status_since` on Session, SessionRow, the live Card and menubar
   rows, plus top-level menubar `statuses` counts and live `idle.your_turn`. `state` is unchanged and still drives
   ordering and history windows; `status` is presentation only (`crates/core/src/state.rs` `status()` / `needs()`).
@@ -1181,6 +1191,72 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-12 — Step 29.3: Menu bar in palette G — Codex
+- Did: Decoded optional `status` / `needs` on parent and child rows. Added palette G state symbols and words,
+  light/dark block outlines without fill, and Claude/Codex colour on tool names only. Ended/unknown blocks
+  stay neutral; rows missing status retain legacy symbols and colours. Rust phrases pass through unchanged.
+  Block outlines follow the board's top-level status priority without reordering rows.
+- Changed: `apps/menubar/Sources/MenubarCore/Model.swift`,
+  `apps/menubar/Sources/MenubarCore/Presentation.swift`, `apps/menubar/Sources/MenubarApp/App.swift`,
+  `apps/menubar/Tests/MenubarCoreTests/PresentationTests.swift`, `PROGRESS.md`.
+- Verify: `(cd apps/menubar && swift test --disable-sandbox)` → exit 0. Actual final output:
+  ```text
+  Build complete! (3.66s)
+  ✔ Test moreWatchersThanCoresAllReportAndQuit() passed after 2.125 seconds.
+  ✔ Test watcherRecognizesOldBinaryAndUnknownVersion() passed after 2.801 seconds.
+  ✔ Test notificationDeliveryRequiresAuthorizedStatusAndEnabledAlerts() passed after 2.849 seconds.
+  ✔ Test quietWatcherKeepsNotifyPastFormerHealthDeadline() passed after 11.062 seconds.
+  ✔ Test run with 52 tests in 0 suites passed after 11.063 seconds.
+  ```
+  Four new tests cover every status in both themes, question/approve/null needs, parent/child decoding,
+  exact colours, no fill, tool-name label segmentation, Rust phrase preservation, old JSON and block priority.
+  Red run before implementation: `statusSymbolsPreserveRustPhrases` failed with 5 issues (49 tests total),
+  showing the legacy busy symbol where the new status symbols were expected.
+  `git diff --check` → exit 0 (no output).
+- Review: Claude round 1: V4 matches; requested a deterministic fixture renderer for the Verify picture.
+  Extracted `RepositoryBlocks` in `App.swift`, used by the live popover with the same layout and actions.
+  Added `--render-popover <menubar.json> <dir>`: decodes with `WireMessage.decode`, maps reports to `RepoBlock`,
+  paints the palette background at width 360 and renders both colour schemes using ImageRenderer at scale 2.
+  Writes `popover-light.png` and `popover-dark.png`, then exits 0; wrong argument count exits 2.
+  Rendering errors exit 1, matching the existing setup renderer. Only `App.swift` and this log changed in round 1.
+  Round 1 Verify: `(cd apps/menubar && swift test --disable-sandbox)` → exit 0. Actual output:
+  ```text
+  ✔ Test transientScanOutputKeepsDeliveryAndChild(_:) with 2 test cases passed after 1.669 seconds.
+  ✔ Test startupWatchesWithoutRequestingAuthorization() passed after 1.674 seconds.
+  ✔ Test moreWatchersThanCoresAllReportAndQuit() passed after 1.868 seconds.
+  ✔ Test notificationDeliveryRequiresAuthorizedStatusAndEnabledAlerts() passed after 2.883 seconds.
+  ✔ Test watcherRecognizesOldBinaryAndUnknownVersion() passed after 2.954 seconds.
+  ✔ Test quietWatcherKeepsNotifyPastFormerHealthDeadline() passed after 10.941 seconds.
+  ✔ Test run with 52 tests in 0 suites passed after 10.942 seconds.
+  ```
+  Invoked the compiled executable through Python subprocess with wrong argument counts; asserted exact stderr
+  and exit 2. Actual output:
+  ```text
+  0 render arguments: exit 2; usage: --render-popover <menubar.json> <dir>
+  1 render arguments: exit 2; usage: --render-popover <menubar.json> <dir>
+  3 render arguments: exit 2; usage: --render-popover <menubar.json> <dir>
+  ```
+  `git diff --check` → exit 0 (no output). Pending Claude build, fixture render and visual comparison.
+  Per the owner's instruction, did not run build.sh or the image renderer, or take screenshots.
+  No staging or commits.
+  Claude round 2: reviewed fixture pictures; colours match, but phrases compressed and outlines touched.
+  In `App.swift`, phrases now use horizontal fixed sizing with layout priority 2, above the label's priority 1;
+  removed the 132pt cap. Labels retain single-line tail truncation. Repository blocks now have 6pt vertical
+  gaps and 6pt horizontal/vertical outer insets. Outlines remain 1pt with no state fill.
+  Round 2 Verify: `(cd apps/menubar && swift test --disable-sandbox)` → exit 0. Actual output:
+  ```text
+  Build complete! (2.33s)
+  ✔ Test moreWatchersThanCoresAllReportAndQuit() passed after 2.072 seconds.
+  ✔ Test notificationDeliveryRequiresAuthorizedStatusAndEnabledAlerts() passed after 2.927 seconds.
+  ✔ Test watcherRecognizesOldBinaryAndUnknownVersion() passed after 3.140 seconds.
+  ✔ Test quietWatcherKeepsNotifyPastFormerHealthDeadline() passed after 11.379 seconds.
+  ✔ Test run with 52 tests in 0 suites passed after 11.380 seconds.
+  ```
+  `git diff --check` → exit 0 (no output). Only `App.swift` and this log changed in round 2.
+  Did not run build.sh or render images, stage or commit. Pending Claude's visual recheck.
+- Gotchas: SwiftPM emitted user-cache access warnings and a readonly manifest-cache warning in the sandbox;
+  compilation and all 52 tests passed. No files outside the step's Files changed.
 
 ### 2026-12-12 — Step 29.2: Terminal in palette G — Codex
 - Did: Added the pinned blue / green / amber / red / grey status colours (256 indexes 75/78/221/203/245),
