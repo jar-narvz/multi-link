@@ -1687,3 +1687,53 @@ BHhCZ9H9oWwbKjpHCw2qNw), three layouts (W-A list, W-B cards, W-C needs-you strip
   stall (client set a 4 KB receive buffer and never read), the writer thread was still blocked. tiny_http exposes no
   per-connection socket, so no write timeout is possible without replacing the library. Hence W5's "removed at once,
   thread may linger" rule instead of a 10 s write timeout.
+
+## Phase 29 decisions
+
+Step 29.0, 2026-12-12. PLAN.md Phase 29 V1–V6, pinned from a live spike (Claude Code 2.1.334 and 2.1.345, Codex
+rollouts on this Mac). Board: `docs/boards/board-states.html`, owner's pick **palette G** (the acceptance authority
+for all three surfaces). Fixture `fixtures/sessions-phase29`, keys `fixtures/expected/phase29/` (`check.sh`).
+
+### What the spike saw (undocumented formats; observed, not promised)
+
+A logger sampled every 2 s each `~/.claude/sessions/<pid>.json` and the session's transcript tail (pending =
+an assistant `tool_use` with no `tool_result` yet). Sandbox sessions in `~/multi-link-sandbox/repo-a`, driven by the
+owner.
+
+| Case | Record `status` / `waitingFor` | Transcript tail | Cleared by |
+| --- | --- | --- | --- |
+| Permission prompt (Bash) | `waiting` / `permission prompt` | pending `Bash` `{command}` | answer: `tool_result` + record `busy`/`idle` within 2 s |
+| AskUserQuestion, answered | `waiting` / `input needed` | pending `AskUserQuestion` `{questions:[{question,…}]}` | `tool_result` "Your questions have been answered…", record `idle` |
+| AskUserQuestion, Esc | `waiting` / `input needed` | as above | `tool_result` "The user doesn't want to proceed…" + "[Request interrupted…]", record `idle` |
+| Plan approval (ExitPlanMode) | `waiting` / `permission prompt` | pending `ExitPlanMode` `{plan}` | Esc: record `idle` at once, the transcript's `tool_result` ~3 s later |
+| Login dialog | `waiting` / `dialog open` | nothing pending | dialog closed |
+| Turn done, nothing pending | `idle` | last entry an assistant text | the next user message (`busy`) |
+| Short plan in plan mode | `busy` → `idle` | assistant text, no `ExitPlanMode` | n/a: Claude answered in text, so no prompt |
+
+`waitingFor` is new since Phase 2 (H11 saw only `permission prompt`). Codex: rollouts' `session_meta.payload` has
+`originator` / `source`: `codex_exec` / `exec` for `codex exec`, `Codex Desktop` / `vscode` for the app (44 recent
+rollouts: 14 exec, 30 app). Not observed: a resumed session with an old pending question (its interrupted
+`tool_result` is already written, so the rule below holds); a Codex CLI interactive session (`originator` assumed
+non-`codex_exec`).
+
+### Pins
+
+| Id | Pin |
+| --- | --- |
+| V1 fields | Session, SessionRow and the live Card gain `status` ∈ `needs_you \| your_turn \| working \| stuck \| ended \| unknown`, `needs` ∈ `question \| approve \| null` (non-null only with `needs_you`), `detail` (string \| null) and `status_since` (Timestamp \| null). `state` and `state_evidence` are unchanged. The `menubar` report gains `statuses` `{needs_you, your_turn, working, stuck}` (counts of top-level rows). Old JSON without the fields decodes as `unknown` / null. |
+| V2 status | From `state`: `waiting` → `needs_you`; `busy` → `working`; `stale` → `stuck`; `finished` → `ended`. Claude `idle` (only reachable with a record and a probe that is not `Gone`) → `your_turn`. Claude `unknown` → `unknown` (record-less, or an unrecognised record `status`). Codex `unknown` / `turns_complete`: `originator` `codex_exec` → `ended`, any other → `your_turn`; Codex `unknown` / `no_signal` → `unknown`. |
+| V2 needs | Only when `state` is `waiting` with a session record. The **record decides, the transcript refines**: a pending `AskUserQuestion` or `ExitPlanMode` → `question`; otherwise `waitingFor` `input needed` → `question`, `permission prompt` → `approve`; anything else (e.g. `dialog open`, missing) → null. A pending tool in the transcript never changes `status` on its own: an `idle` record with a leftover pending `AskUserQuestion` (the ~3 s lag after Esc) is `your_turn`. Hook-only `waiting` (no record) → `approve` (the hook fires on permission prompts, H8). |
+| V3 detail | `AskUserQuestion`: the first question's `question`. `ExitPlanMode`: the plan's first Markdown heading text (`# Plan: add hello.txt` → `Plan: add hello.txt`), else null. `approve`: `<tool name>: <input>`, where input is Bash `command`, else the first string field among `file_path`, `path`, `url`, `pattern`, else nothing (`<tool name>` alone). Newlines become spaces; at most 60 characters in all, cut to 59 + `…`. Null when nothing is pending. |
+| V3 since | `needs_you`: `state_since`. `your_turn`: Claude record `statusUpdatedAt`; Codex the `task_complete` time. `working`: the last activity burst's `from` (the existing `since`). `stuck`: `last_activity` (when it went quiet). `ended`: `state_since` (Codex `task_complete`; null for `process_exit` / `transcript_exit`, never `last_activity`). `unknown`: null. |
+| V3 words | `question · since 8:06pm` · `approve · since 8:05pm` · `needs you · since 8:08pm` (needs null) · `done · your turn · 47 min` · `working · 28 min` · `stuck · quiet since 7:10pm` · `ended 9:49pm` (Claude) / `done 7:40pm` (Codex exec) · `state unknown`. A null `status_since` drops the time part (`done · your turn`, `ended`). Clock words use the existing local-time formatter. Symbols ◆ needs you, ◇ your turn, ● working, ! stuck, ○ ended, ? unknown. |
+| V4 palette G | Text on dark (TUI, dark web, dark menu bar words): working `#4f9bff` (256: 75), your turn `#5fd38a` (78), needs you `#e8c468` (221), stuck `#e86f6f` (203), ended `#8a919c` (245); on light: `#1659d6`, `#1b7d3e`, `#8c6400`, `#c03d3d`, `#6b7380`. Card tints (TUI and web): dark `#0f1522` / `#0f1712` / `#17150e` / `#1a1111`, light `#f1f5fe` / `#f1f9f3` / `#fdf8ea` / `#fdf2f2` (working / your turn / needs you / stuck; none for ended, unknown). Menu-bar block edges, no fill: dark `#0a84ff` / `#30d158` / `#ffd60a` / `#ff453a`, light `#007aff` / `#28a745` / `#e0a800` / `#ff3b30`; in dark the state words use the edge colour. Claude `#f2a36b` / `#b4582a` and Codex `#7db3ff` / `#2c64c4` colour only the tool name. Every text colour ≥ 4.5:1 on its background. NO_COLOR: symbols and words only. |
+| V5 visibility | Order, tiers, `waiting` and the `--since` window still use `state`. A `your_turn` row shows wherever a `waiting` row would: TUI attention list, the web page's folded active cards, menu-bar blocks; the live grid's idle line adds `◇ N your turn`. |
+
+### Inventory (for 29.1–29.4 Files)
+
+Constructors of Session / SessionRow / Card: `crates/core/src/{sessions,overview,open,live}.rs`,
+`crates/cli/src/rows.rs`; tests `crates/core/tests/{graph,live}.rs`, `crates/model/tests/model.rs`,
+`crates/tui/tests/started.rs`. Places that turn `state` into a look: `crates/tui/src/{home,live,view,timeline,app}.rs`,
+`crates/core/src/{graph,live,overview}.rs`, `crates/cli/src/{menubar,rows,tui,web}.rs`, `crates/cli/web/app.mjs`,
+`apps/menubar/Sources/MenubarCore/Presentation.swift` and its tests (`Setup*.swift` and `crates/hook` match on
+setup states, not session states, and stay out).
