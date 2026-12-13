@@ -4216,7 +4216,9 @@ TUI theme; new surfaces.
   idle line counts), `crates/core/src/open.rs` (constructors), `crates/tui/src/view.rs` (phrases, attention list),
   `crates/cli/src/rows.rs`, `crates/cli/src/menubar.rs` (summary counts), tests next to each, the existing answer
   keys under `fixtures/expected/**` that gain the fields, `docs/output-schema.md` (planned → current),
-  `PROGRESS.md`, plus any file 29.0's inventory named.
+  `PROGRESS.md`, plus from 29.0's inventory: `crates/core/src/graph.rs`, `crates/cli/src/tui.rs`,
+  `crates/cli/src/web.rs` (only where they read `state` for a look), `crates/core/tests/graph.rs`,
+  `crates/core/tests/live.rs`, `crates/tui/tests/started.rs` (constructors).
 - Answer keys: every existing key that serialises Session / SessionRow / Card gains the new fields. Codex
   regenerates them and lists each; a guard proves nothing else moved: for each changed key, `jq 'walk(if type ==
   "object" then del(.status, .needs, .detail, .status_since) else . end)'` of the new file equals the old file
@@ -4237,8 +4239,8 @@ TUI theme; new surfaces.
 ### Step 29.2 — Terminal in palette G (Codex)
 - Depends on: 29.1. V3, V4.
 - Files: `crates/tui/src/theme.rs`, `crates/tui/src/home.rs`, `crates/tui/src/live.rs`, `crates/tui/src/view.rs`,
-  `crates/tui/src/timeline.rs`, `crates/tui/src/graph.rs` (every place 29.0's inventory found turning `state` into a
-  look), `crates/tui/tests/*` (snapshots), `fixtures/expected/tui/**` (only re-rendered snapshots, listed),
+  `crates/tui/src/timeline.rs`, `crates/tui/src/graph.rs`, `crates/tui/src/app.rs` (every place 29.0's inventory
+  found turning `state` into a look), `crates/tui/tests/*` (snapshots), `fixtures/expected/tui/**` (only re-rendered snapshots, listed),
   `PROGRESS.md`
 - Verify: `TZ=UTC cargo test -p multi-link-tui --locked` (0 failed) and the workspace suite; a truecolor render of
   `fixtures/sessions-phase29` at 29.0's pinned `--now` (`COLORTERM=truecolor`, captured through a pty with `script
