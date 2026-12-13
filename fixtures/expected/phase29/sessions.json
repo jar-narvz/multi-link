@@ -1,0 +1,454 @@
+{
+  "now": "2026-12-12T20:10:00.000Z",
+  "sessions": [
+    {
+      "id": "2910000b-0000-4000-8000-00000000000b",
+      "harness": "codex",
+      "transcript": ".codex/sessions/2026/12/12/rollout-2026-12-12T19-00-00-2910000b-0000-4000-8000-00000000000b.jsonl",
+      "record": null,
+      "host_session_id": null,
+      "cwd": "/home/dev/repo-v",
+      "repo": "/home/dev/repo-v",
+      "checkout": "/home/dev/repo-v",
+      "branch": null,
+      "started_at": "2026-12-12T19:00:00.000Z",
+      "last_activity": "2026-12-12T19:10:00.000Z",
+      "state": "stale",
+      "state_evidence": "open_turn",
+      "segments": [
+        {
+          "from": "2026-12-12T19:00:00.000Z",
+          "to": "2026-12-12T19:10:00.000Z",
+          "step": null,
+          "step_source": "unknown"
+        }
+      ],
+      "subagents": [],
+      "activity": [
+        {
+          "from": "2026-12-12T19:00:00.000Z",
+          "to": "2026-12-12T19:00:00.000Z"
+        },
+        {
+          "from": "2026-12-12T19:10:00.000Z",
+          "to": "2026-12-12T19:10:00.000Z"
+        }
+      ],
+      "asked": "run the roads checks by hand",
+      "last_asked": "run the roads checks by hand",
+      "title": null,
+      "started_by": null,
+      "imported": false,
+      "state_since": null,
+      "status": "stuck",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-12-12T19:10:00.000Z"
+    },
+    {
+      "id": "29000004-0000-4000-8000-000000000004",
+      "harness": "claude",
+      "transcript": ".claude/projects/-home-dev-repo-t/29000004-0000-4000-8000-000000000004.jsonl",
+      "record": ".claude/sessions/72904.json",
+      "host_session_id": null,
+      "cwd": "/home/dev/repo-t",
+      "repo": "/home/dev/repo-t",
+      "checkout": "/home/dev/repo-t",
+      "branch": "main",
+      "started_at": "2026-12-12T19:20:00.000Z",
+      "last_activity": "2026-12-12T19:23:00.000Z",
+      "state": "idle",
+      "state_evidence": "session_record",
+      "segments": [
+        {
+          "from": "2026-12-12T19:20:00.000Z",
+          "to": "2026-12-12T19:23:00.000Z",
+          "step": null,
+          "step_source": "unknown"
+        }
+      ],
+      "subagents": [],
+      "activity": [
+        {
+          "from": "2026-12-12T19:20:00.000Z",
+          "to": "2026-12-12T19:23:00.000Z"
+        }
+      ],
+      "asked": "review step 6.1",
+      "last_asked": "review step 6.1",
+      "title": null,
+      "started_by": null,
+      "imported": false,
+      "state_since": null,
+      "status": "your_turn",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-12-12T19:23:00.000Z"
+    },
+    {
+      "id": "29100009-0000-4000-8000-000000000009",
+      "harness": "codex",
+      "transcript": ".codex/sessions/2026/12/12/rollout-2026-12-12T19-30-00-29100009-0000-4000-8000-000000000009.jsonl",
+      "record": null,
+      "host_session_id": null,
+      "cwd": "/home/dev/repo-t",
+      "repo": "/home/dev/repo-t",
+      "checkout": "/home/dev/repo-t",
+      "branch": null,
+      "started_at": "2026-12-12T19:30:00.000Z",
+      "last_activity": "2026-12-12T19:40:00.000Z",
+      "state": "unknown",
+      "state_evidence": "turns_complete",
+      "segments": [
+        {
+          "from": "2026-12-12T19:30:00.000Z",
+          "to": "2026-12-12T19:40:00.000Z",
+          "step": null,
+          "step_source": "unknown"
+        }
+      ],
+      "subagents": [],
+      "activity": [
+        {
+          "from": "2026-12-12T19:30:00.000Z",
+          "to": "2026-12-12T19:40:00.000Z"
+        }
+      ],
+      "asked": "check the bridge script",
+      "last_asked": "check the bridge script",
+      "title": null,
+      "started_by": null,
+      "imported": false,
+      "state_since": "2026-12-12T19:40:00.000Z",
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-12-12T19:40:00.000Z"
+    },
+    {
+      "id": "29000005-0000-4000-8000-000000000005",
+      "harness": "claude",
+      "transcript": ".claude/projects/-home-dev-repo-u/29000005-0000-4000-8000-000000000005.jsonl",
+      "record": ".claude/sessions/72905.json",
+      "host_session_id": null,
+      "cwd": "/home/dev/repo-u",
+      "repo": "/home/dev/repo-u",
+      "checkout": "/home/dev/repo-u",
+      "branch": "main",
+      "started_at": "2026-12-12T19:42:00.000Z",
+      "last_activity": "2026-12-12T20:09:00.000Z",
+      "state": "busy",
+      "state_evidence": "session_record",
+      "segments": [
+        {
+          "from": "2026-12-12T19:42:00.000Z",
+          "to": "2026-12-12T20:09:00.000Z",
+          "step": null,
+          "step_source": "unknown"
+        }
+      ],
+      "subagents": [],
+      "activity": [
+        {
+          "from": "2026-12-12T19:42:00.000Z",
+          "to": "2026-12-12T19:42:00.000Z"
+        },
+        {
+          "from": "2026-12-12T20:09:00.000Z",
+          "to": "2026-12-12T20:09:00.000Z"
+        }
+      ],
+      "asked": "implement step 2.4",
+      "last_asked": "implement step 2.4",
+      "title": null,
+      "started_by": null,
+      "imported": false,
+      "state_since": null,
+      "status": "working",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-12-12T20:09:00.000Z"
+    },
+    {
+      "id": "2910000a-0000-4000-8000-00000000000a",
+      "harness": "codex",
+      "transcript": ".codex/sessions/2026/12/12/rollout-2026-12-12T19-50-00-2910000a-0000-4000-8000-00000000000a.jsonl",
+      "record": null,
+      "host_session_id": null,
+      "cwd": "/home/dev/repo-u",
+      "repo": "/home/dev/repo-u",
+      "checkout": "/home/dev/repo-u",
+      "branch": null,
+      "started_at": "2026-12-12T19:50:00.000Z",
+      "last_activity": "2026-12-12T19:55:00.000Z",
+      "state": "unknown",
+      "state_evidence": "turns_complete",
+      "segments": [
+        {
+          "from": "2026-12-12T19:50:00.000Z",
+          "to": "2026-12-12T19:55:00.000Z",
+          "step": null,
+          "step_source": "unknown"
+        }
+      ],
+      "subagents": [],
+      "activity": [
+        {
+          "from": "2026-12-12T19:50:00.000Z",
+          "to": "2026-12-12T19:55:00.000Z"
+        }
+      ],
+      "asked": "tidy the notes",
+      "last_asked": "tidy the notes",
+      "title": null,
+      "started_by": null,
+      "imported": false,
+      "state_since": "2026-12-12T19:55:00.000Z",
+      "status": "your_turn",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-12-12T19:55:00.000Z"
+    },
+    {
+      "id": "29000006-0000-4000-8000-000000000006",
+      "harness": "claude",
+      "transcript": ".claude/projects/-home-dev-repo-u/29000006-0000-4000-8000-000000000006.jsonl",
+      "record": ".claude/sessions/72906.json",
+      "host_session_id": null,
+      "cwd": "/home/dev/repo-u",
+      "repo": "/home/dev/repo-u",
+      "checkout": "/home/dev/repo-u",
+      "branch": "main",
+      "started_at": "2026-12-12T20:00:00.000Z",
+      "last_activity": "2026-12-12T20:00:30.000Z",
+      "state": "idle",
+      "state_evidence": "session_record",
+      "segments": [
+        {
+          "from": "2026-12-12T20:00:00.000Z",
+          "to": "2026-12-12T20:00:30.000Z",
+          "step": null,
+          "step_source": "unknown"
+        }
+      ],
+      "subagents": [],
+      "activity": [
+        {
+          "from": "2026-12-12T20:00:00.000Z",
+          "to": "2026-12-12T20:00:30.000Z"
+        }
+      ],
+      "asked": "ask me which colour",
+      "last_asked": "ask me which colour",
+      "title": null,
+      "started_by": null,
+      "imported": false,
+      "state_since": null,
+      "status": "your_turn",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-12-12T20:01:00.000Z"
+    },
+    {
+      "id": "29000001-0000-4000-8000-000000000001",
+      "harness": "claude",
+      "transcript": ".claude/projects/-home-dev-repo-t/29000001-0000-4000-8000-000000000001.jsonl",
+      "record": ".claude/sessions/72901.json",
+      "host_session_id": null,
+      "cwd": "/home/dev/repo-t",
+      "repo": "/home/dev/repo-t",
+      "checkout": "/home/dev/repo-t",
+      "branch": "main",
+      "started_at": "2026-12-12T20:04:00.000Z",
+      "last_activity": "2026-12-12T20:05:00.000Z",
+      "state": "waiting",
+      "state_evidence": "session_record",
+      "segments": [
+        {
+          "from": "2026-12-12T20:04:00.000Z",
+          "to": "2026-12-12T20:05:00.000Z",
+          "step": null,
+          "step_source": "unknown"
+        }
+      ],
+      "subagents": [],
+      "activity": [
+        {
+          "from": "2026-12-12T20:04:00.000Z",
+          "to": "2026-12-12T20:05:00.000Z"
+        }
+      ],
+      "asked": "clean the build folder and rebuild for step 6.2",
+      "last_asked": "clean the build folder and rebuild for step 6.2",
+      "title": null,
+      "started_by": null,
+      "imported": false,
+      "state_since": "2026-12-12T20:05:00.000Z",
+      "status": "needs_you",
+      "needs": "approve",
+      "detail": "Bash: rm -rf build/ && make all CONFIG=release VERBOSE=1 JO…",
+      "status_since": "2026-12-12T20:05:00.000Z"
+    },
+    {
+      "id": "29000002-0000-4000-8000-000000000002",
+      "harness": "claude",
+      "transcript": ".claude/projects/-home-dev-repo-t/29000002-0000-4000-8000-000000000002.jsonl",
+      "record": ".claude/sessions/72902.json",
+      "host_session_id": null,
+      "cwd": "/home/dev/repo-t",
+      "repo": "/home/dev/repo-t",
+      "checkout": "/home/dev/repo-t",
+      "branch": "main",
+      "started_at": "2026-12-12T20:05:30.000Z",
+      "last_activity": "2026-12-12T20:06:00.000Z",
+      "state": "waiting",
+      "state_evidence": "session_record",
+      "segments": [
+        {
+          "from": "2026-12-12T20:05:30.000Z",
+          "to": "2026-12-12T20:06:00.000Z",
+          "step": null,
+          "step_source": "unknown"
+        }
+      ],
+      "subagents": [],
+      "activity": [
+        {
+          "from": "2026-12-12T20:05:30.000Z",
+          "to": "2026-12-12T20:06:00.000Z"
+        }
+      ],
+      "asked": "plan step 6.3 and ask me what you need",
+      "last_asked": "plan step 6.3 and ask me what you need",
+      "title": null,
+      "started_by": null,
+      "imported": false,
+      "state_since": "2026-12-12T20:06:00.000Z",
+      "status": "needs_you",
+      "needs": "question",
+      "detail": "Tailscale, plain HTTP, or self-signed?",
+      "status_since": "2026-12-12T20:06:00.000Z"
+    },
+    {
+      "id": "29000003-0000-4000-8000-000000000003",
+      "harness": "claude",
+      "transcript": ".claude/projects/-home-dev-repo-u/29000003-0000-4000-8000-000000000003.jsonl",
+      "record": ".claude/sessions/72903.json",
+      "host_session_id": null,
+      "cwd": "/home/dev/repo-u",
+      "repo": "/home/dev/repo-u",
+      "checkout": "/home/dev/repo-u",
+      "branch": "main",
+      "started_at": "2026-12-12T20:06:30.000Z",
+      "last_activity": "2026-12-12T20:07:00.000Z",
+      "state": "waiting",
+      "state_evidence": "session_record",
+      "segments": [
+        {
+          "from": "2026-12-12T20:06:30.000Z",
+          "to": "2026-12-12T20:07:00.000Z",
+          "step": null,
+          "step_source": "unknown"
+        }
+      ],
+      "subagents": [],
+      "activity": [
+        {
+          "from": "2026-12-12T20:06:30.000Z",
+          "to": "2026-12-12T20:07:00.000Z"
+        }
+      ],
+      "asked": "plan adding hello.txt",
+      "last_asked": "plan adding hello.txt",
+      "title": null,
+      "started_by": null,
+      "imported": false,
+      "state_since": "2026-12-12T20:07:00.000Z",
+      "status": "needs_you",
+      "needs": "question",
+      "detail": "Plan: add hello.txt",
+      "status_since": "2026-12-12T20:07:00.000Z"
+    },
+    {
+      "id": "29000007-0000-4000-8000-000000000007",
+      "harness": "claude",
+      "transcript": ".claude/projects/-home-dev-repo-v/29000007-0000-4000-8000-000000000007.jsonl",
+      "record": ".claude/sessions/72907.json",
+      "host_session_id": null,
+      "cwd": "/home/dev/repo-v",
+      "repo": "/home/dev/repo-v",
+      "checkout": "/home/dev/repo-v",
+      "branch": "main",
+      "started_at": "2026-12-12T20:08:00.000Z",
+      "last_activity": "2026-12-12T20:08:00.000Z",
+      "state": "waiting",
+      "state_evidence": "session_record",
+      "segments": [
+        {
+          "from": "2026-12-12T20:08:00.000Z",
+          "to": "2026-12-12T20:08:00.000Z",
+          "step": null,
+          "step_source": "unknown"
+        }
+      ],
+      "subagents": [],
+      "activity": [
+        {
+          "from": "2026-12-12T20:08:00.000Z",
+          "to": "2026-12-12T20:08:00.000Z"
+        }
+      ],
+      "asked": "run the tests",
+      "last_asked": "run the tests",
+      "title": null,
+      "started_by": null,
+      "imported": false,
+      "state_since": "2026-12-12T20:08:00.000Z",
+      "status": "needs_you",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-12-12T20:08:00.000Z"
+    },
+    {
+      "id": "29000008-0000-4000-8000-000000000008",
+      "harness": "claude",
+      "transcript": ".claude/projects/-home-dev-repo-v/29000008-0000-4000-8000-000000000008.jsonl",
+      "record": ".claude/sessions/72908.json",
+      "host_session_id": null,
+      "cwd": "/home/dev/repo-v",
+      "repo": "/home/dev/repo-v",
+      "checkout": "/home/dev/repo-v",
+      "branch": "main",
+      "started_at": "2026-12-12T20:09:00.000Z",
+      "last_activity": "2026-12-12T20:09:00.000Z",
+      "state": "unknown",
+      "state_evidence": "session_record",
+      "segments": [
+        {
+          "from": "2026-12-12T20:09:00.000Z",
+          "to": "2026-12-12T20:09:00.000Z",
+          "step": null,
+          "step_source": "unknown"
+        }
+      ],
+      "subagents": [],
+      "activity": [
+        {
+          "from": "2026-12-12T20:09:00.000Z",
+          "to": "2026-12-12T20:09:00.000Z"
+        }
+      ],
+      "asked": "summarise the log",
+      "last_asked": "summarise the log",
+      "title": null,
+      "started_by": null,
+      "imported": false,
+      "state_since": null,
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null
+    }
+  ],
+  "skipped": []
+}

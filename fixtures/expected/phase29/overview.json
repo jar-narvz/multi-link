@@ -1,0 +1,389 @@
+{
+  "now": "2026-12-12T20:10:00.000Z",
+  "hook": {
+    "records": 0,
+    "latest": null
+  },
+  "repos": [
+    {
+      "repo": "/home/dev/repo-u",
+      "tier": "waiting",
+      "last_activity": "2026-12-12T20:09:00.000Z",
+      "plan": {
+        "convention": "missing",
+        "latest_step": null
+      },
+      "active_steps": [],
+      "concurrency": [],
+      "latest_handoff": null,
+      "rows": [
+        {
+          "kind": "session",
+          "id": "29000003-0000-4000-8000-000000000003",
+          "harness": "claude",
+          "state": "waiting",
+          "state_evidence": "session_record",
+          "checkout": "/home/dev/repo-u",
+          "branch": "main",
+          "started_at": "2026-12-12T20:06:30.000Z",
+          "last_activity": "2026-12-12T20:07:00.000Z",
+          "handoffs": [],
+          "made": [],
+          "activity": [
+            {
+              "from": "2026-12-12T20:06:30.000Z",
+              "to": "2026-12-12T20:07:00.000Z"
+            }
+          ],
+          "asked": "plan adding hello.txt",
+          "last_asked": "plan adding hello.txt",
+          "title": null,
+          "started_by": null,
+          "imported": false,
+          "state_since": "2026-12-12T20:07:00.000Z",
+          "children": [],
+          "status": "needs_you",
+          "needs": "question",
+          "detail": "Plan: add hello.txt",
+          "status_since": "2026-12-12T20:07:00.000Z"
+        },
+        {
+          "kind": "session",
+          "id": "29000005-0000-4000-8000-000000000005",
+          "harness": "claude",
+          "state": "busy",
+          "state_evidence": "session_record",
+          "checkout": "/home/dev/repo-u",
+          "branch": "main",
+          "started_at": "2026-12-12T19:42:00.000Z",
+          "last_activity": "2026-12-12T20:09:00.000Z",
+          "handoffs": [],
+          "made": [],
+          "activity": [
+            {
+              "from": "2026-12-12T19:42:00.000Z",
+              "to": "2026-12-12T19:42:00.000Z"
+            },
+            {
+              "from": "2026-12-12T20:09:00.000Z",
+              "to": "2026-12-12T20:09:00.000Z"
+            }
+          ],
+          "asked": "implement step 2.4",
+          "last_asked": "implement step 2.4",
+          "title": null,
+          "started_by": null,
+          "imported": false,
+          "state_since": null,
+          "children": [],
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-12-12T20:09:00.000Z"
+        },
+        {
+          "kind": "session",
+          "id": "29000006-0000-4000-8000-000000000006",
+          "harness": "claude",
+          "state": "idle",
+          "state_evidence": "session_record",
+          "checkout": "/home/dev/repo-u",
+          "branch": "main",
+          "started_at": "2026-12-12T20:00:00.000Z",
+          "last_activity": "2026-12-12T20:00:30.000Z",
+          "handoffs": [],
+          "made": [],
+          "activity": [
+            {
+              "from": "2026-12-12T20:00:00.000Z",
+              "to": "2026-12-12T20:00:30.000Z"
+            }
+          ],
+          "asked": "ask me which colour",
+          "last_asked": "ask me which colour",
+          "title": null,
+          "started_by": null,
+          "imported": false,
+          "state_since": null,
+          "children": [],
+          "status": "your_turn",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-12-12T20:01:00.000Z"
+        },
+        {
+          "kind": "session",
+          "id": "2910000a-0000-4000-8000-00000000000a",
+          "harness": "codex",
+          "state": "unknown",
+          "state_evidence": "turns_complete",
+          "checkout": "/home/dev/repo-u",
+          "branch": null,
+          "started_at": "2026-12-12T19:50:00.000Z",
+          "last_activity": "2026-12-12T19:55:00.000Z",
+          "handoffs": [],
+          "made": [],
+          "activity": [
+            {
+              "from": "2026-12-12T19:50:00.000Z",
+              "to": "2026-12-12T19:55:00.000Z"
+            }
+          ],
+          "asked": "tidy the notes",
+          "last_asked": "tidy the notes",
+          "title": null,
+          "started_by": null,
+          "imported": false,
+          "state_since": "2026-12-12T19:55:00.000Z",
+          "children": [],
+          "status": "your_turn",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-12-12T19:55:00.000Z"
+        }
+      ]
+    },
+    {
+      "repo": "/home/dev/repo-v",
+      "tier": "waiting",
+      "last_activity": "2026-12-12T20:09:00.000Z",
+      "plan": {
+        "convention": "missing",
+        "latest_step": null
+      },
+      "active_steps": [],
+      "concurrency": [],
+      "latest_handoff": null,
+      "rows": [
+        {
+          "kind": "session",
+          "id": "29000007-0000-4000-8000-000000000007",
+          "harness": "claude",
+          "state": "waiting",
+          "state_evidence": "session_record",
+          "checkout": "/home/dev/repo-v",
+          "branch": "main",
+          "started_at": "2026-12-12T20:08:00.000Z",
+          "last_activity": "2026-12-12T20:08:00.000Z",
+          "handoffs": [],
+          "made": [],
+          "activity": [
+            {
+              "from": "2026-12-12T20:08:00.000Z",
+              "to": "2026-12-12T20:08:00.000Z"
+            }
+          ],
+          "asked": "run the tests",
+          "last_asked": "run the tests",
+          "title": null,
+          "started_by": null,
+          "imported": false,
+          "state_since": "2026-12-12T20:08:00.000Z",
+          "children": [],
+          "status": "needs_you",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-12-12T20:08:00.000Z"
+        },
+        {
+          "kind": "session",
+          "id": "2910000b-0000-4000-8000-00000000000b",
+          "harness": "codex",
+          "state": "stale",
+          "state_evidence": "open_turn",
+          "checkout": "/home/dev/repo-v",
+          "branch": null,
+          "started_at": "2026-12-12T19:00:00.000Z",
+          "last_activity": "2026-12-12T19:10:00.000Z",
+          "handoffs": [],
+          "made": [],
+          "activity": [
+            {
+              "from": "2026-12-12T19:00:00.000Z",
+              "to": "2026-12-12T19:00:00.000Z"
+            },
+            {
+              "from": "2026-12-12T19:10:00.000Z",
+              "to": "2026-12-12T19:10:00.000Z"
+            }
+          ],
+          "asked": "run the roads checks by hand",
+          "last_asked": "run the roads checks by hand",
+          "title": null,
+          "started_by": null,
+          "imported": false,
+          "state_since": null,
+          "children": [],
+          "status": "stuck",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-12-12T19:10:00.000Z"
+        },
+        {
+          "kind": "session",
+          "id": "29000008-0000-4000-8000-000000000008",
+          "harness": "claude",
+          "state": "unknown",
+          "state_evidence": "session_record",
+          "checkout": "/home/dev/repo-v",
+          "branch": "main",
+          "started_at": "2026-12-12T20:09:00.000Z",
+          "last_activity": "2026-12-12T20:09:00.000Z",
+          "handoffs": [],
+          "made": [],
+          "activity": [
+            {
+              "from": "2026-12-12T20:09:00.000Z",
+              "to": "2026-12-12T20:09:00.000Z"
+            }
+          ],
+          "asked": "summarise the log",
+          "last_asked": "summarise the log",
+          "title": null,
+          "started_by": null,
+          "imported": false,
+          "state_since": null,
+          "children": [],
+          "status": "unknown",
+          "needs": null,
+          "detail": null,
+          "status_since": null
+        }
+      ]
+    },
+    {
+      "repo": "/home/dev/repo-t",
+      "tier": "waiting",
+      "last_activity": "2026-12-12T20:06:00.000Z",
+      "plan": {
+        "convention": "missing",
+        "latest_step": null
+      },
+      "active_steps": [],
+      "concurrency": [],
+      "latest_handoff": null,
+      "rows": [
+        {
+          "kind": "session",
+          "id": "29000002-0000-4000-8000-000000000002",
+          "harness": "claude",
+          "state": "waiting",
+          "state_evidence": "session_record",
+          "checkout": "/home/dev/repo-t",
+          "branch": "main",
+          "started_at": "2026-12-12T20:05:30.000Z",
+          "last_activity": "2026-12-12T20:06:00.000Z",
+          "handoffs": [],
+          "made": [],
+          "activity": [
+            {
+              "from": "2026-12-12T20:05:30.000Z",
+              "to": "2026-12-12T20:06:00.000Z"
+            }
+          ],
+          "asked": "plan step 6.3 and ask me what you need",
+          "last_asked": "plan step 6.3 and ask me what you need",
+          "title": null,
+          "started_by": null,
+          "imported": false,
+          "state_since": "2026-12-12T20:06:00.000Z",
+          "children": [],
+          "status": "needs_you",
+          "needs": "question",
+          "detail": "Tailscale, plain HTTP, or self-signed?",
+          "status_since": "2026-12-12T20:06:00.000Z"
+        },
+        {
+          "kind": "session",
+          "id": "29000001-0000-4000-8000-000000000001",
+          "harness": "claude",
+          "state": "waiting",
+          "state_evidence": "session_record",
+          "checkout": "/home/dev/repo-t",
+          "branch": "main",
+          "started_at": "2026-12-12T20:04:00.000Z",
+          "last_activity": "2026-12-12T20:05:00.000Z",
+          "handoffs": [],
+          "made": [],
+          "activity": [
+            {
+              "from": "2026-12-12T20:04:00.000Z",
+              "to": "2026-12-12T20:05:00.000Z"
+            }
+          ],
+          "asked": "clean the build folder and rebuild for step 6.2",
+          "last_asked": "clean the build folder and rebuild for step 6.2",
+          "title": null,
+          "started_by": null,
+          "imported": false,
+          "state_since": "2026-12-12T20:05:00.000Z",
+          "children": [],
+          "status": "needs_you",
+          "needs": "approve",
+          "detail": "Bash: rm -rf build/ && make all CONFIG=release VERBOSE=1 JO…",
+          "status_since": "2026-12-12T20:05:00.000Z"
+        },
+        {
+          "kind": "session",
+          "id": "29000004-0000-4000-8000-000000000004",
+          "harness": "claude",
+          "state": "idle",
+          "state_evidence": "session_record",
+          "checkout": "/home/dev/repo-t",
+          "branch": "main",
+          "started_at": "2026-12-12T19:20:00.000Z",
+          "last_activity": "2026-12-12T19:23:00.000Z",
+          "handoffs": [],
+          "made": [],
+          "activity": [
+            {
+              "from": "2026-12-12T19:20:00.000Z",
+              "to": "2026-12-12T19:23:00.000Z"
+            }
+          ],
+          "asked": "review step 6.1",
+          "last_asked": "review step 6.1",
+          "title": null,
+          "started_by": null,
+          "imported": false,
+          "state_since": null,
+          "children": [],
+          "status": "your_turn",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-12-12T19:23:00.000Z"
+        },
+        {
+          "kind": "session",
+          "id": "29100009-0000-4000-8000-000000000009",
+          "harness": "codex",
+          "state": "unknown",
+          "state_evidence": "turns_complete",
+          "checkout": "/home/dev/repo-t",
+          "branch": null,
+          "started_at": "2026-12-12T19:30:00.000Z",
+          "last_activity": "2026-12-12T19:40:00.000Z",
+          "handoffs": [],
+          "made": [],
+          "activity": [
+            {
+              "from": "2026-12-12T19:30:00.000Z",
+              "to": "2026-12-12T19:40:00.000Z"
+            }
+          ],
+          "asked": "check the bridge script",
+          "last_asked": "check the bridge script",
+          "title": null,
+          "started_by": null,
+          "imported": false,
+          "state_since": "2026-12-12T19:40:00.000Z",
+          "children": [],
+          "status": "ended",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-12-12T19:40:00.000Z"
+        }
+      ]
+    }
+  ]
+}
