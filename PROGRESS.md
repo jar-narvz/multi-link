@@ -6,6 +6,10 @@ it in the current main session, putting the current tailscale phase step on hold
 dashboard (TUI, menu bar, web, later ones), see at a glance which sessions are working, done, or waiting on a reply
 (a question, an approval, or just my next message). Board first, owner picks a palette, then it is planned as its
 own phase; Phase 28 resumes after that, at Step 28.0 (Tailscale is installed on the Mac; owner sign-in pending).
+- Board: `docs/boards/board-states.html` (3 rounds). **Owner picked palette G (2026-12-12):** blue ● working, green ◇
+  "done · your turn", amber ◆ needs you (question / approve), red ! stuck, grey ○ ended; Claude orange and Codex blue
+  only on tool names; menu-bar blocks keep only a coloured outline (no fill); terminal cards as on the board.
+  Rejected on the way: purple (owner unsure), a yellow fill over menu-bar blocks. Next: plan it as its own phase.
 
 **Phase 28 is planned (2026-12-12): the page on the owner's phone through Tailscale; waiting on the owner (stop and ask).**
 - Owner picked Tailscale over plain HTTP + token or self-signed HTTPS; the server stays loopback-only. Plan in PLAN.md

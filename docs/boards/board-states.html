@@ -96,16 +96,12 @@ section.pal { margin: 0 0 44px; }
 .mb .pop .sum > span, .term .sum > span, .web .sum > span { white-space: nowrap; }
 .mb .blk { border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; background: rgba(0,0,0,.04); border: 1px solid transparent; }
 :root[data-theme="dark"] .mb .blk { background: rgba(255,255,255,.05); }
-/* Like the terminal cards: the block keeps a quiet, nearly neutral fill; the state shows in a bright edge, symbol and words */
-.surfaces .mb .blk.c-ask { border-color: var(--ask-hi); background: color-mix(in srgb, var(--ask-hi) 7%, transparent); }
-.surfaces .mb .blk.c-turn { border-color: var(--turn-hi); background: color-mix(in srgb, var(--turn-hi) 6%, transparent); }
-.surfaces .mb .blk.c-work { border-color: var(--work-hi); background: color-mix(in srgb, var(--work-hi) 6%, transparent); }
-.surfaces .mb .blk.c-stuck { border-color: var(--stuck-hi); background: color-mix(in srgb, var(--stuck-hi) 6%, transparent); }
+/* Owner, 2026-12-12: no fill, only the coloured outline; the block keeps the same neutral fill as every other block */
+.surfaces .mb .blk.c-ask { border-color: var(--ask-hi); }
+.surfaces .mb .blk.c-turn { border-color: var(--turn-hi); }
+.surfaces .mb .blk.c-work { border-color: var(--work-hi); }
+.surfaces .mb .blk.c-stuck { border-color: var(--stuck-hi); }
 :root[data-theme="dark"] .surfaces .mb .blk { background: #232326; }
-:root[data-theme="dark"] .surfaces .mb .blk.c-ask { background: color-mix(in srgb, var(--ask-hi) 7%, #1e1e21); }
-:root[data-theme="dark"] .surfaces .mb .blk.c-turn { background: color-mix(in srgb, var(--turn-hi) 6%, #1e1e21); }
-:root[data-theme="dark"] .surfaces .mb .blk.c-work { background: color-mix(in srgb, var(--work-hi) 6%, #1e1e21); }
-:root[data-theme="dark"] .surfaces .mb .blk.c-stuck { background: color-mix(in srgb, var(--stuck-hi) 6%, #1e1e21); }
 /* Dark menu bar: state words and symbols in the bright colours */
 :root[data-theme="dark"] .pal .mb { --work: var(--work-hi); --ask: var(--ask-hi); --turn: var(--turn-hi); --stuck: var(--stuck-hi); }
 .mb .s-work, .mb .s-ask, .mb .s-turn, .mb .s-stuck { font-weight: 600; }
@@ -141,7 +137,7 @@ section.pal { margin: 0 0 44px; }
 <h1>Session states at a glance</h1>
 <p class="lede">Need (owner, 2026-12-12): on every dashboard, see quickly which sessions are <b>working</b>, which are
 <b>done</b>, and which are <b>stopped waiting on me</b> (a question, an approval, or just my next message). Same rows
-everywhere; only the colours differ between palettes. Round 3: working in purple (F) or blue (G), done · your turn in green; menu-bar blocks styled like the terminal cards.</p>
+everywhere; only the colours differ between palettes. <b>Owner picked G (blue working, green done), 2026-12-12</b>; menu-bar blocks keep only the coloured outline. F stays for the record.</p>
 
 <div class="bar">
   <button id="light" aria-pressed="true">Light</button>
