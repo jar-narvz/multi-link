@@ -1,14 +1,16 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29: Step 29.3 is done (2026-12-12). Next: Step 29.4, the web page in palette G (Codex).**
+**Phase 29: Step 29.4 is done (2026-12-12). Next: Step 29.5, real check, docs, Release 1.22 and the owner check (Claude).**
+- Web: palette G cards (tint and border by the most urgent row status), status symbols and words, tool-name
+  colours, escaped `detail`, `your_turn` rows kept in folded cards; the header shows `statuses` counts
+  ("◆ 4 need you · ◇ 3 your turn · ● 1 working · ! 1 stuck"). Old JSON keeps the legacy look and pills. Light
+  Claude orange / ended grey sit on an untinted backing to keep 4.5:1 on the tints.
+- Web visual check: `TZ=UTC target/debug/multi-link web --port 4791 --root fixtures/sessions-phase29 --now
+  2026-12-12T20:10:00Z`, then the built-in browser in light and dark.
 - Menu bar: palette G symbols, state words and tool-name colours from row `status` / `needs`; blocks get a 1pt
   outline in the top row's status colour, no fill, 6pt apart; the phrase never truncates (the label does).
-  Old JSON without `status` keeps the legacy look.
-- `multi-link-menubar --render-popover <menubar.json> <dir>` writes popover-light.png / popover-dark.png from a
-  saved report (used for the 29.3 board check; reuse it in 29.5's real check).
-- 29.4 needs: web cards read the same `status` / `needs` / `detail` / `status_since` from the live JSON; V4 card
-  tints light `#f1f5fe` / `#f1f9f3` / `#fdf8ea` / `#fdf2f2`, dark `#0f1522` / `#0f1712` / `#17150e` / `#1a1111`.
+  `multi-link-menubar --render-popover <menubar.json> <dir>` draws a saved report in light and dark.
 - Palette G drives TUI session colours, glyphs and card tints from `status` / `needs` (`crates/tui/src/theme.rs`
   `status_color()` / `status_background()`); the live idle line and legend show `◇ your turn`. Claude orange /
   Codex blue colour only tool names (graph boxes no longer tint by harness). TUI snapshots under
@@ -1186,6 +1188,420 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-12 — Step 29.4: Web page in palette G — Codex
+- Did: Synced board27-mockup-t.html with board-states palette G first, then copied its style to app.css excluding
+  only board controls/stage rules (27.2b). Synced the mockup renderer with app.mjs and updated preview data.
+  Status selects symbols, state words and card emphasis (needs_you > stuck > your_turn > working > unknown >
+  ended), without reordering repos/rows or changing state-based busy caps. Your-turn rows remain visible in folded
+  cards, including otherwise quiet cards. Rust phrases render unchanged; needs/time wording is not reconstructed
+  in JavaScript, including null status_since. Escaped detail appears below the phrase and follows Hide prompts;
+  placement counts its extra line. Missing status keeps the legacy card/row appearance.
+- Changed: crates/cli/web/app.mjs, crates/cli/web/app.css, crates/cli/web/tests/render.test.mjs,
+  docs/boards/board27-mockup-t.html, PROGRESS.md.
+- Verify: Initial red run: 29 tests, 18 passed / 11 failed (new presentation missing). Contrast test then caught
+  light Claude #b4582a on #f7f7f5 = 4.480029688977686, and on #f1f5fe = 4.400994461123226.
+  Final `node --test 'crates/cli/web/tests/*.test.mjs'` → exit 0; actual output:
+```text
+TAP version 13
+# Subtest: multi-repo: report order, rows, steps and children
+ok 1 - multi-repo: report order, rows, steps and children
+  ---
+  duration_ms: 4.028584
+  ...
+# Subtest: open-actions: report order, rows, steps and children
+ok 2 - open-actions: report order, rows, steps and children
+  ---
+  duration_ms: 1.041
+  ...
+# Subtest: phase9-early: report order, rows, steps and children
+ok 3 - phase9-early: report order, rows, steps and children
+  ---
+  duration_ms: 1.655291
+  ...
+# Subtest: phase9-noon: report order, rows, steps and children
+ok 4 - phase9-noon: report order, rows, steps and children
+  ---
+  duration_ms: 2.223542
+  ...
+# Subtest: waiting-quiet: report order, rows, steps and children
+ok 5 - waiting-quiet: report order, rows, steps and children
+  ---
+  duration_ms: 0.977
+  ...
+# Subtest: W-B quiet headers and capped working rows
+ok 6 - W-B quiet headers and capped working rows
+  ---
+  duration_ms: 0.46125
+  ...
+# Subtest: waiting and stale are never capped, expansion uses paths
+ok 7 - waiting and stale are never capped, expansion uses paths
+  ---
+  duration_ms: 0.428542
+  ...
+# Subtest: real said wins for Codex only, hidden prompts omitted and HTML escaped
+ok 8 - real said wins for Codex only, hidden prompts omitted and HTML escaped
+  ---
+  duration_ms: 0.461375
+  ...
+# Subtest: empty report
+ok 9 - empty report
+  ---
+  duration_ms: 0.324292
+  ...
+# Subtest: shortest columns and leftmost ties
+ok 10 - shortest columns and leftmost ties
+  ---
+  duration_ms: 1.042667
+  ...
+# Subtest: report, tick, error, disconnect and recovery retain rows and update status/title
+ok 11 - report, tick, error, disconnect and recovery retain rows and update status/title
+  ---
+  duration_ms: 0.38175
+  ...
+# Subtest: placement uses visible rows, children, notes and hidden prompt heights
+ok 12 - placement uses visible rows, children, notes and hidden prompt heights
+  ---
+  duration_ms: 0.431625
+  ...
+# Subtest: Codex top-level said is escaped and waiting count clears on an empty recovery
+ok 13 - Codex top-level said is escaped and waiting count clears on an empty recovery
+  ---
+  duration_ms: 0.351708
+  ...
+# Subtest: browser receives live lines, ages checks, reconnects and preserves path preferences
+ok 14 - browser receives live lines, ages checks, reconnects and preserves path preferences
+  ---
+  duration_ms: 3.08125
+  ...
+# Subtest: browser survives blocked/corrupt storage and copies or selects the real id
+ok 15 - browser survives blocked/corrupt storage and copies or selects the real id
+  ---
+  duration_ms: 9.378209
+  ...
+# Subtest: hiding prompts recalculates placement with hand-off line overhead
+ok 16 - hiding prompts recalculates placement with hand-off line overhead
+  ---
+  duration_ms: 0.421583
+  ...
+# Subtest: stale-only repo header says stale, while a busy row keeps working
+ok 17 - stale-only repo header says stale, while a busy row keeps working
+  ---
+  duration_ms: 0.1765
+  ...
+# Subtest: palette G: working drives row and card independently of state
+ok 18 - palette G: working drives row and card independently of state
+  ---
+  duration_ms: 0.159917
+  ...
+# Subtest: palette G: your_turn drives row and card independently of state
+ok 19 - palette G: your_turn drives row and card independently of state
+  ---
+  duration_ms: 0.051084
+  ...
+# Subtest: palette G: needs_you drives row and card independently of state
+ok 20 - palette G: needs_you drives row and card independently of state
+  ---
+  duration_ms: 0.054875
+  ...
+# Subtest: palette G: stuck drives row and card independently of state
+ok 21 - palette G: stuck drives row and card independently of state
+  ---
+  duration_ms: 0.041792
+  ...
+# Subtest: palette G: ended drives row and card independently of state
+ok 22 - palette G: ended drives row and card independently of state
+  ---
+  duration_ms: 0.112917
+  ...
+# Subtest: palette G: unknown drives row and card independently of state
+ok 23 - palette G: unknown drives row and card independently of state
+  ---
+  duration_ms: 0.058333
+  ...
+# Subtest: needs question: detail is escaped below the Rust phrase and follows Hide prompts
+ok 24 - needs question: detail is escaped below the Rust phrase and follows Hide prompts
+  ---
+  duration_ms: 0.104292
+  ...
+# Subtest: needs approve: detail is escaped below the Rust phrase and follows Hide prompts
+ok 25 - needs approve: detail is escaped below the Rust phrase and follows Hide prompts
+  ---
+  duration_ms: 0.056125
+  ...
+# Subtest: needs null: detail is escaped below the Rust phrase and follows Hide prompts
+ok 26 - needs null: detail is escaped below the Rust phrase and follows Hide prompts
+  ---
+  duration_ms: 0.054916
+  ...
+# Subtest: your_turn remains visible in a folded otherwise quiet card without a time
+ok 27 - your_turn remains visible in a folded otherwise quiet card without a time
+  ---
+  duration_ms: 0.072333
+  ...
+# Subtest: status rank colours the card, without reordering or capping your_turn
+ok 28 - status rank colours the card, without reordering or capping your_turn
+  ---
+  duration_ms: 0.096459
+  ...
+# Subtest: missing status retains legacy markup and no detail is invented
+ok 29 - missing status retains legacy markup and no detail is invented
+  ---
+  duration_ms: 0.053375
+  ...
+# Subtest: current fixture rows preserve Rust phrases, child statuses and folded your_turn
+ok 30 - current fixture rows preserve Rust phrases, child statuses and folded your_turn
+  ---
+  duration_ms: 0.742167
+  ...
+# Subtest: shipped stylesheet is copied from the mockup excluding board controls
+ok 31 - shipped stylesheet is copied from the mockup excluding board controls
+  ---
+  duration_ms: 0.131292
+  ...
+# Subtest: palette G text roles meet 4.5:1 on every status card in both themes
+ok 32 - palette G text roles meet 4.5:1 on every status card in both themes
+  ---
+  duration_ms: 1.700333
+  ...
+# Subtest: mockup renderer stays in sync with the live renderer
+ok 33 - mockup renderer stays in sync with the live renderer
+  ---
+  duration_ms: 0.223208
+  ...
+# Subtest: palette G retains the approved exact text colours and card tints
+ok 34 - palette G retains the approved exact text colours and card tints
+  ---
+  duration_ms: 0.092625
+  ...
+1..34
+# tests 34
+# suites 0
+# pass 34
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 103.542958
+```
+  `git diff --check` → exit 0, no output.
+- Review round 1 (Claude): Live fixture cards, rows, symbols, tints and tool names match the board in light/dark.
+  Fixed the missing summary: read top-level `statuses` in needs_you / your_turn / working / stuck order; omit zero
+  counts; palette G text, bold need-you count. Absent statuses preserves legacy pills. Tab-title waiting count
+  unchanged. Synced mockup renderer, preview counts and stylesheet first, then copied CSS per 27.2b.
+  Added exact header/order/count, zero-count and old-JSON fallback tests. Red: 37 tests, 35 passed / 2 failed.
+  `node --test 'crates/cli/web/tests/*.test.mjs'` → exit 0; actual round-1 output:
+```text
+TAP version 13
+# Subtest: multi-repo: report order, rows, steps and children
+ok 1 - multi-repo: report order, rows, steps and children
+  ---
+  duration_ms: 2.223417
+  ...
+# Subtest: open-actions: report order, rows, steps and children
+ok 2 - open-actions: report order, rows, steps and children
+  ---
+  duration_ms: 0.552834
+  ...
+# Subtest: phase9-early: report order, rows, steps and children
+ok 3 - phase9-early: report order, rows, steps and children
+  ---
+  duration_ms: 0.962916
+  ...
+# Subtest: phase9-noon: report order, rows, steps and children
+ok 4 - phase9-noon: report order, rows, steps and children
+  ---
+  duration_ms: 0.394416
+  ...
+# Subtest: waiting-quiet: report order, rows, steps and children
+ok 5 - waiting-quiet: report order, rows, steps and children
+  ---
+  duration_ms: 0.790542
+  ...
+# Subtest: W-B quiet headers and capped working rows
+ok 6 - W-B quiet headers and capped working rows
+  ---
+  duration_ms: 0.3215
+  ...
+# Subtest: waiting and stale are never capped, expansion uses paths
+ok 7 - waiting and stale are never capped, expansion uses paths
+  ---
+  duration_ms: 0.355584
+  ...
+# Subtest: real said wins for Codex only, hidden prompts omitted and HTML escaped
+ok 8 - real said wins for Codex only, hidden prompts omitted and HTML escaped
+  ---
+  duration_ms: 0.495958
+  ...
+# Subtest: empty report
+ok 9 - empty report
+  ---
+  duration_ms: 0.300375
+  ...
+# Subtest: shortest columns and leftmost ties
+ok 10 - shortest columns and leftmost ties
+  ---
+  duration_ms: 0.739417
+  ...
+# Subtest: report, tick, error, disconnect and recovery retain rows and update status/title
+ok 11 - report, tick, error, disconnect and recovery retain rows and update status/title
+  ---
+  duration_ms: 0.324959
+  ...
+# Subtest: placement uses visible rows, children, notes and hidden prompt heights
+ok 12 - placement uses visible rows, children, notes and hidden prompt heights
+  ---
+  duration_ms: 0.386042
+  ...
+# Subtest: Codex top-level said is escaped and waiting count clears on an empty recovery
+ok 13 - Codex top-level said is escaped and waiting count clears on an empty recovery
+  ---
+  duration_ms: 0.49575
+  ...
+# Subtest: browser receives live lines, ages checks, reconnects and preserves path preferences
+ok 14 - browser receives live lines, ages checks, reconnects and preserves path preferences
+  ---
+  duration_ms: 2.099833
+  ...
+# Subtest: browser survives blocked/corrupt storage and copies or selects the real id
+ok 15 - browser survives blocked/corrupt storage and copies or selects the real id
+  ---
+  duration_ms: 7.327666
+  ...
+# Subtest: hiding prompts recalculates placement with hand-off line overhead
+ok 16 - hiding prompts recalculates placement with hand-off line overhead
+  ---
+  duration_ms: 0.284375
+  ...
+# Subtest: stale-only repo header says stale, while a busy row keeps working
+ok 17 - stale-only repo header says stale, while a busy row keeps working
+  ---
+  duration_ms: 0.154208
+  ...
+# Subtest: palette G: working drives row and card independently of state
+ok 18 - palette G: working drives row and card independently of state
+  ---
+  duration_ms: 0.15025
+  ...
+# Subtest: palette G: your_turn drives row and card independently of state
+ok 19 - palette G: your_turn drives row and card independently of state
+  ---
+  duration_ms: 0.051334
+  ...
+# Subtest: palette G: needs_you drives row and card independently of state
+ok 20 - palette G: needs_you drives row and card independently of state
+  ---
+  duration_ms: 0.0555
+  ...
+# Subtest: palette G: stuck drives row and card independently of state
+ok 21 - palette G: stuck drives row and card independently of state
+  ---
+  duration_ms: 0.045209
+  ...
+# Subtest: palette G: ended drives row and card independently of state
+ok 22 - palette G: ended drives row and card independently of state
+  ---
+  duration_ms: 0.102167
+  ...
+# Subtest: palette G: unknown drives row and card independently of state
+ok 23 - palette G: unknown drives row and card independently of state
+  ---
+  duration_ms: 0.055167
+  ...
+# Subtest: needs question: detail is escaped below the Rust phrase and follows Hide prompts
+ok 24 - needs question: detail is escaped below the Rust phrase and follows Hide prompts
+  ---
+  duration_ms: 0.09775
+  ...
+# Subtest: needs approve: detail is escaped below the Rust phrase and follows Hide prompts
+ok 25 - needs approve: detail is escaped below the Rust phrase and follows Hide prompts
+  ---
+  duration_ms: 0.053541
+  ...
+# Subtest: needs null: detail is escaped below the Rust phrase and follows Hide prompts
+ok 26 - needs null: detail is escaped below the Rust phrase and follows Hide prompts
+  ---
+  duration_ms: 0.050875
+  ...
+# Subtest: your_turn remains visible in a folded otherwise quiet card without a time
+ok 27 - your_turn remains visible in a folded otherwise quiet card without a time
+  ---
+  duration_ms: 0.065666
+  ...
+# Subtest: status rank colours the card, without reordering or capping your_turn
+ok 28 - status rank colours the card, without reordering or capping your_turn
+  ---
+  duration_ms: 0.089458
+  ...
+# Subtest: missing status retains legacy markup and no detail is invented
+ok 29 - missing status retains legacy markup and no detail is invented
+  ---
+  duration_ms: 0.051833
+  ...
+# Subtest: current fixture rows preserve Rust phrases, child statuses and folded your_turn
+ok 30 - current fixture rows preserve Rust phrases, child statuses and folded your_turn
+  ---
+  duration_ms: 0.665792
+  ...
+# Subtest: shipped stylesheet is copied from the mockup excluding board controls
+ok 31 - shipped stylesheet is copied from the mockup excluding board controls
+  ---
+  duration_ms: 0.123167
+  ...
+# Subtest: palette G text roles meet 4.5:1 on every status card in both themes
+ok 32 - palette G text roles meet 4.5:1 on every status card in both themes
+  ---
+  duration_ms: 1.58375
+  ...
+# Subtest: mockup renderer stays in sync with the live renderer
+ok 33 - mockup renderer stays in sync with the live renderer
+  ---
+  duration_ms: 0.257834
+  ...
+# Subtest: palette G retains the approved exact text colours and card tints
+ok 34 - palette G retains the approved exact text colours and card tints
+  ---
+  duration_ms: 0.100417
+  ...
+# Subtest: header uses report status counts in board order and keeps the waiting tab title
+ok 35 - header uses report status counts in board order and keeps the waiting tab title
+  ---
+  duration_ms: 0.114583
+  ...
+# Subtest: status header omits zero counts without falling back to legacy pills
+ok 36 - status header omits zero counts without falling back to legacy pills
+  ---
+  duration_ms: 0.096125
+  ...
+# Subtest: old JSON header keeps waiting and running pills when statuses is absent
+ok 37 - old JSON header keeps waiting and running pills when statuses is absent
+  ---
+  duration_ms: 0.061542
+  ...
+1..37
+# tests 37
+# suites 0
+# pass 37
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 80.7265
+```
+  `git diff --check` → exit 0, no output. No sockets bound, staging or commits. Header visual acceptance remains
+  with Claude.
+- Review (Claude, final): 1 round (header pills → `statuses` counts, as on the board). Colours checked against
+  design V4. Re-ran outside the sandbox: `node --test 'crates/cli/web/tests/*.test.mjs'` → pass 37, fail 0;
+  `sh fixtures/expected/web/check.sh` → exit 0; `TZ=UTC cargo test --workspace --locked` → 785 passed, 0 failed,
+  1 ignored. Live page over `fixtures/sessions-phase29` at `--now 2026-12-12T20:10:00Z` in the built-in browser,
+  light and dark: matches the board's palette G web column (amber-tinted needs-you cards, blue working, green
+  done · your turn, red stuck, tool names orange / blue, status header).
+- Gotchas: No sockets bound, no web/check.sh, no staging or commits. Existing fixture JSON already contains Phase
+  29 fields, so old W-B tests explicitly remove those fields; a separate test covers current fixture statuses.
+  Preserved the exact approved colours: Claude tool names and ended/unknown symbols/phrases use the untinted
+  card background as a small text backing, since several light-tint combinations otherwise fall below 4.5:1.
+  Contrast tests cover all new text roles across all status-card backgrounds, system dark and explicit dark;
+  CSS and renderer parity with the mockup are also tested. Live browser visual acceptance remains untested here.
 
 ### 2026-12-12 — Step 29.3: Menu bar in palette G — Codex
 - Did: Decoded optional `status` / `needs` on parent and child rows. Added palette G state symbols and words,
