@@ -1,0 +1,1 @@
+{"type": "user", "parentUuid": null, "sessionId": "29000008-0000-4000-8000-000000000008", "cwd": "/home/dev/repo-v", "gitBranch": "main", "timestamp": "2026-12-12T20:09:00.000Z", "uuid": "29000008-0001-4000-8000-000000000008", "message": {"role": "user", "content": "summarise the log"}}
