@@ -4161,6 +4161,83 @@ Non-goals: Codex waiting detection; answering a question or approving from a das
 notifications for "your turn" (Phase 31 browser notifications may reuse `status`); re-ordering by `status`; a light
 TUI theme; new surfaces.
 
+### Step 29.0 — Real-data check for questions, approvals and "your turn"; pins and keys (Claude)
+- Spike (scratch, never committed; transcript formats are undocumented, so every field is an assumption until seen):
+  a background logger samples every 2 s the live session record (`status`, `waitingFor`, `statusUpdatedAt`) and the
+  transcript tail of chosen sessions while, in turn: (a) a sandbox session (`~/multi-link-sandbox/repo-a`) waits on a
+  permission prompt; (b) a Claude session asks the owner an AskUserQuestion; (c) a plan-mode approval is open;
+  (d) a session finishes its turn and sits idle, then the owner sends a message. Record per case: the record's
+  `status` / `waitingFor`, the last transcript entries (a pending `tool_use` name and input without its
+  `tool_result`?), and how long each lags. **Owner joins (b)–(d) by answering in their own session (stop and ask).**
+  Also: over all of today's real records, does `status: idle` with a live process ever mean anything but "turn done,
+  waiting for a message"?
+- Decide from the log: the `question` signal (pinned, or V2's fallback), the `approve` detail source (tool name and
+  a ≤ 60-char input, or none), and the `your_turn` rule.
+- Pins: `docs/design.md` → "Phase 29 decisions" (V1–V6 as confirmed, the observed fields, palette G hex values and
+  TUI indexes from the board); `docs/output-schema.md` → `status` / `needs` (marked planned). Keys: a new fixture
+  `fixtures/sessions-phase29` (session records and transcripts for each status: question, approve, your turn,
+  working, stuck, ended, unknown; built from the spike's shapes with made-up text) and its expected
+  `sessions --json`, `overview` and `menubar --json` under `fixtures/expected/phase29/`, plus a `check.sh`.
+- Files: `docs/design.md`, `docs/output-schema.md`, `fixtures/sessions-phase29/**`, `fixtures/expected/phase29/**`,
+  `PROGRESS.md`
+- Verify: `sh fixtures/expected/phase29/check.sh` → exit 2 "status field missing" (keys ahead of code), after its
+  own sanity checks pass; `TZ=UTC cargo test --workspace` unchanged (0 failed); the spike's findings per case in
+  PROGRESS.md (no real prompts or paths committed).
+
+### Step 29.1 — `status`, `needs` and the words, in Rust (Codex)
+- Depends on: 29.0. V1–V3, V5.
+- Files: `crates/model/src/lib.rs` (Status, Needs on Session and SessionRow), `crates/claude/src/lib.rs` (fields
+  29.0 pinned, e.g. `waitingFor` or the pending tool_use), `crates/core/src/state.rs` (pure `status()`),
+  `crates/core/src/sessions.rs`, `crates/core/src/overview.rs`, `crates/tui/src/view.rs` (phrases),
+  `crates/cli/src/rows.rs`, `crates/cli/src/menubar.rs` (summary counts), tests next to each, `docs/output-schema.md`
+  (planned → current), `PROGRESS.md`. Existing answer keys may change only where a phrase changes; each such file is
+  named in the PROGRESS entry with the reason.
+- Verify: `TZ=UTC cargo test --workspace` (0 failed), clippy `-D warnings`, `cargo fmt --check`;
+  `sh fixtures/expected/phase29/check.sh` → exit 0; `fixtures/expected/menubar/check.sh` and the other existing
+  `check.sh` keys → exit 0 (updated phrases only); unit tests for every V2 row, including probe `Unavailable`, an
+  `idle` record whose process is gone (→ `ended`), and the question fallback when the signal is absent.
+
+### Step 29.2 — Terminal in palette G (Codex)
+- Depends on: 29.1. V3, V4.
+- Files: `crates/tui/src/theme.rs`, `crates/tui/src/home.rs`, `crates/tui/src/live.rs`, `crates/tui/src/view.rs`
+  (glyph and colour by `status`), `crates/tui/tests/*` (snapshots), `fixtures/expected/tui/**` (only re-rendered
+  snapshots, listed), `PROGRESS.md`
+- Verify: `TZ=UTC cargo test -p multi-link-tui` (0 failed) and the workspace suite; a truecolor render of
+  `fixtures/sessions-phase29` (`TZ=UTC cargo run -- tui --root fixtures/sessions-phase29 --now <pinned>` captured
+  with colours, as in Step 6.x) compared by Claude with the board's terminal column (blue working, green your turn,
+  amber needs you, faint card tints); `NO_COLOR=1` render keeps every symbol and word.
+
+### Step 29.3 — Menu bar in palette G (Codex)
+- Depends on: 29.1. V3, V4.
+- Files: `apps/menubar/Sources/MenubarCore/Model.swift` (decode `status`, `needs`; missing → derive nothing, show
+  today's look), `apps/menubar/Sources/MenubarCore/Presentation.swift` (palette G, outline-only blocks),
+  `apps/menubar/Sources/MenubarApp/App.swift`, `apps/menubar/Tests/MenubarCoreTests/*`, `PROGRESS.md`
+- Verify: `(cd apps/menubar && swift test --disable-sandbox)` → all pass (48 + new); `./build.sh` passes (Claude,
+  outside Codex's sandbox); a screenshot of the built app's popover over `fixtures/sessions-phase29` in light and
+  dark, compared by Claude with the board's menu-bar column: coloured outline only, no fill, bright state words.
+
+### Step 29.4 — Web page in palette G (Codex)
+- Depends on: 29.1. V3, V4.
+- Files: `crates/cli/web/app.mjs` (symbol and class by `status`), `crates/cli/web/app.css` (palette G, light and
+  dark), `crates/cli/web/tests/*.test.mjs`, `docs/boards/board27-mockup-t.html` (first, per the 27.2b rule: the
+  board's stylesheet is the source), `PROGRESS.md`
+- Verify: `node --test 'crates/cli/web/tests/*.test.mjs'` → 0 failures (render covers every status and `needs`);
+  `sh fixtures/expected/web/check.sh` → exit 0 (Claude, outside the sandbox); the live page over
+  `fixtures/sessions-phase29` in the built-in browser, light and dark, compared with the board's web column.
+
+### Step 29.5 — Real check, docs, Release 1.22, owner check (Claude)
+- Depends on: 29.2–29.4. All three surfaces against real `~` at one moment: the same sessions read the same status
+  everywhere; a real question, approval and "your turn" show as pinned. README "Using it" and `docs/reference.md`
+  states table use the new words; Limitations keep "Codex waiting unsupported" and add the question fallback if
+  used. `apps/menubar/Info.plist` and `Cargo.toml` to `1.22` / `1.22.0`; `docs/history/phase29-check.md` with
+  Claude's checks and the owner checklist (push, CI, tag `v1.22` through the gate, publish, `brew upgrade`, a look
+  at all three). **Owner: release and use it (stop and ask).** Then Phase 28 resumes at Step 28.0.
+- Files: `README.md`, `docs/reference.md`, `docs/history/phase29-check.md`, `docs/history/README.md`,
+  `apps/menubar/Info.plist`, `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`
+- Verify (whole phase): `TZ=UTC cargo test --workspace` (0 failed), clippy, fmt; every `fixtures/expected/*/check.sh`
+  → exit 0; node tests 0 failures; `(cd apps/menubar && swift test --disable-sandbox)` all pass;
+  `python3 -I tools/check-links.py` → exit 0; `apps/menubar/release.sh` → DMG 1.22; the owner's answer recorded.
+
 ### Backlog (ordered, uncommitted)
 `hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost, terminal style in 27.2b), phone through Tailscale in Phase 28 (owner choice 2026-12-12, replacing "phone on LAN"), timeline / step graph and browser notifications as Phases 29–30 · notarized download (if the owner enrolls).
 
