@@ -4009,10 +4009,128 @@ Later phases (ordered, planned one at a time after this one closes; each gets it
   `actionlint` → no output, exit 0. On GitHub (owner, after push): the next tag's Release run shows jobs `gate`
   (ubuntu) and `release` (macOS) only.
 
+### Phase 28 — multi-link on my phone, through Tailscale (Release 1.22)
+Need (owner, 2026-11-30, restated 2026-12-12): "see what's working, waiting and done in every repo from my phone",
+with the phone and the laptop on the same connection. Current state: `multi-link web` (Phase 27) serves the page on
+`127.0.0.1` only and refuses any other `Host`, so a phone cannot reach it; the page is already responsive to 360 px.
+The page shows prompt text, so how the phone reaches it is a security decision, not only a transport one.
+Comparables (Phase 27 list): cocomon binds `0.0.0.0` with a QR code and no auth; Agent Console warns that plain HTTP
+on a LAN IP is only for a trusted network and suggests a TLS proxy. What's weak in both: prompts in clear text on
+whatever Wi-Fi the laptop is on, and no idea who else can connect.
+**Owner's choice (2026-12-12): Tailscale** (over plain HTTP + token, self-signed HTTPS, or HTTP plus a Tailscale doc).
+Why it wins: the server stays loopback-only (W4 unchanged, AGENTS.md unchanged), Tailscale gives real HTTPS and lets
+in only devices the tailnet's access rules allow (a personal tailnet with default rules: the owner's own devices), it works on networks that block device-to-device traffic (campus Wi-Fi) as well as
+at home, and multi-link adds no TLS, token or LAN code. Cost: the owner installs a third-party app on the Mac and the
+iPhone and signs in; that is an owner step.
+
+Decisions:
+- **P1 Transport is `tailscale serve`, run by the owner.** `tailscale serve --bg http://127.0.0.1:4747` makes
+  `https://<mac>.<tailnet>.ts.net/` proxy to the loopback server; the audience is whoever the tailnet's access rules
+  let reach the Mac's HTTPS port. 28.0 confirms the tailnet has one user (the owner) and no shared nodes before real
+  prompts go through it; README states the audience as "anyone on your tailnet". multi-link never runs, configures or
+  detects Tailscale (no new process calls, no outbound calls). `--bg` survives restarts, so the forward outlives
+  `multi-link web` (the phone then gets a Tailscale error page, harmless); stopping the page and removing the forward
+  are separate commands. The undo is scoped to this one forward (`tailscale serve --https=443 off`, never `serve
+  reset`, which clears unrelated Serve config), run after checking `tailscale serve status`. How to get the name:
+  pinned by 28.0 (e.g. `tailscale status --json` → `.Self.DNSName`). Every owner command is one copy-paste line.
+- **P2 The guard learns one more host, only when asked.** Assumption until 28.0 (upstream source, per the Codex
+  critique): Tailscale forwards the browser's `Host` (`<mac>.<tailnet>.ts.net`), which today's guard answers with 421.
+  New flag `multi-link web --allow-host <name>` (exact DNS name, no port, no wildcard, one name) adds `<name>` to the
+  `Host` allow-list and `https://<name>` to the `Origin` allow-list. Host and Origin become two separate sets
+  (loopback Origins stay `http://` only; the tailnet Origin is `https://` only), so extending one list cannot admit
+  the wrong scheme. No CORS headers are added. Loopback hosts stay allowed; nothing else changes; the
+  first stdout line stays the loopback URL and a second line prints `multi-link web: also https://<name>/`. Why a flag
+  and not "accept any `*.ts.net`": the guard exists against DNS rebinding, and an exact name keeps it exact. If 28.0
+  shows Tailscale rewrites `Host` to `127.0.0.1:4747`, P2 shrinks to the `Origin` entry (or nothing) and the step
+  says so.
+- **P3 Never on the public internet.** `tailscale funnel` would publish the page to anyone. Docs say never run it
+  for multi-link. Upstream source (per the Codex critique) strips incoming copies and sets `Tailscale-Funnel-Request:
+  ?1` on Funnel traffic. If 28.0 confirms that in the owner's installed version, the server answers any request
+  carrying that header 403 before Host, Origin and routing (defense in depth, not a guarantee against every public
+  proxy set-up). If not confirmed, it stays a documented limitation, not code.
+- **P4 Copy id uses the real clipboard on the phone** (HTTPS is a secure context); the Phase 27 fallback box stays
+  for anything else. No page code change is planned; 28.2 checks the phone layout against board 27 mockup T at 375 px.
+  A failed phone check blocks the release: Claude plans a fix step (28.1b, naming the page files) before any repair.
+- **P5 Release 1.22** through the Phase 22 pipeline, now with Step 27.3b's `gate` → `release` flow (its first tag).
+
+Non-goals: binding a LAN address, tokens, QR codes, self-signed TLS (all made unnecessary by P1); starting the server
+from the menu-bar app or at login (the Mac must be awake and `multi-link web` running; README says so); Tailscale
+Funnel or any public URL; per-user checks with Tailscale identity headers (the tailnet is the owner's own devices);
+Android-specific checks; changing the page's look.
+
+### Step 28.0 — Tailscale spike and pins (Claude, owner installs)
+- **Owner first (stop and ask):** install Tailscale on the Mac and the iPhone, sign in to the same account on both,
+  and turn on HTTPS certificates for the tailnet (each as one click or one command Claude gives).
+- Spike (scratch, never committed), three parts kept apart: (a) baseline: serve forwards to the unchanged Phase 27
+  server and the phone gets 421 (proves P2 is needed, or not); (b) serve repointed to a scratch backend that logs
+  every request's headers and streams a timed SSE event every 2 s: record `Host`, the `Origin` the phone's Safari
+  really sends on the page and on `/api/events` (not made up with curl), `X-Forwarded-*`, Tailscale headers, whether
+  events arrive on time (no buffering) and after locking and unlocking the phone; (c) the installed version
+  (`tailscale version`), whether its Funnel path sets `Tailscale-Funnel-Request` (docs and source, read-only), the
+  name command, `tailscale serve status` before and after, and the scoped undo. The tailnet's users and shared nodes
+  are checked (P1) before part (a).
+- Pins: `docs/design.md` → "Phase 28 decisions" (P1–P5 as confirmed, the observed headers); answer key additions in
+  `fixtures/expected/web/check.sh` for `--allow-host` (allowed name 200, its `https://` Origin 200, a near-miss name
+  `<name>.evil.test` 421, `http://<name>` Origin 403, loopback still 200) behind a check that the flag exists.
+- Files: `docs/design.md`, `fixtures/expected/web/check.sh`, `PLAN.md` (28.1 scope per findings), `PROGRESS.md`
+- Verify (conditional on the pins): if P2 needs code, `sh fixtures/expected/web/check.sh` → the Phase 27 checks
+  pass first (any failure there exits 1), then exit 2 "allow-host flag missing" (keys ahead of code). If 28.0 shows
+  no code is needed, the keys are unchanged (exit 0), 28.1 is dropped and 28.2 ships docs only. The spike's header log
+  summarised in PROGRESS.md (no tailnet name or IPs committed: written as `<mac>.<tailnet>.ts.net`).
+
+### Step 28.1 — `--allow-host` and the Funnel refusal (Codex)
+- Depends on: 28.0. P2, P3 (as pinned).
+- Files: `crates/cli/src/web.rs` (`WebArgs` lives here), `crates/cli/tests/web.rs`, `fixtures/expected/web/check.sh`
+  (only if a key needs a fix found while coding; say why), `docs/output-schema.md` (Web: flag validation, the
+  separate Host and Origin rules, the Funnel 403 if pinned, the second stdout line), `docs/reference.md` (Run →
+  `--allow-host`), `PROGRESS.md`
+- Verify: `TZ=UTC cargo test --workspace` (0 failed), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`; `sh fixtures/expected/web/check.sh` → exit 0; `node --test 'crates/cli/web/tests/*.test.mjs'`
+  → 0 failures. Codex's sandbox denies loopback binds, so Claude re-runs every socket-binding check (the workspace
+  tests and `check.sh`) outside it and pastes the real output. Tests on an ephemeral port, on `/`, `/api/menubar` and
+  `/api/events`: the allowed name with and without the flag (421 without); exact match only (`<name>.evil.test`,
+  `x<name>`, `<name>:443` unless 28.0 shows Tailscale sends a port, case as pinned); with the flag on, `https://<name>`
+  Origin allowed, `http://<name>`, `null`, foreign Origins 403, absent Origin allowed, duplicate Host 421, forged
+  `X-Forwarded-Host` ignored; error responses keep the W3 headers and no CORS header; a bad flag value (contains `/`,
+  `:`, `*`, or is empty) exits 2 with a message; the Funnel header 403 even with a valid Host and Origin (if pinned);
+  the listener still `127.0.0.1` only; the second stdout line.
+
+### Step 28.2 — Phone check, README, Release 1.22, owner check (Claude)
+- Depends on: 28.1. Real run before release with the checkout's build (`target/debug/multi-link web --allow-host
+  <name>`; Homebrew's 1.21 lacks the flag) and serve pointed at the same port; repeated after `brew upgrade` with
+  `/opt/homebrew/bin/multi-link`. On the owner's iPhone: real repos, the waiting count in the tab title, a live change
+  within a scan, Copy id pasted and compared with the exact id, reconnect after a server restart and after locking /
+  backgrounding Safari, layout compared with board 27 mockup T at 375 px (owner screenshot). A failure blocks the
+  release (P4). README: a short "On your phone" section (install Tailscale on both, one serve command, one `web` command,
+  how to stop and undo; Funnel warning); Limitations: Mac awake and server running, anyone on the tailnet can read it.
+  `apps/menubar/Info.plist` and `Cargo.toml` to `1.22` / `1.22.0`; `docs/history/phase28-check.md` with Claude's
+  checks and the owner checklist (push, CI, tag `v1.22` with the new gate flow, publish, `brew upgrade`, phone).
+  **Owner: release and use it (stop and ask).**
+- Files: `README.md`, `docs/reference.md`, `docs/install.md`, `docs/history/phase28-check.md`,
+  `docs/history/README.md`, `apps/menubar/Info.plist`, `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`
+- Verify (whole phase): `TZ=UTC cargo test --workspace` (0 failed), clippy and fmt as above; `sh
+  fixtures/expected/web/check.sh` → exit 0; `fixtures/expected/menubar/check.sh` → exit 0; node tests 0 failures;
+  `(cd apps/menubar && swift test --disable-sandbox)` → 48 pass (unchanged); `python3 -I tools/check-links.py` → exit
+  0; `apps/menubar/release.sh` → DMG 1.22; the owner's phone answer recorded.
+
 ### Backlog (ordered, uncommitted)
-`hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost, terminal style in 27.2b), with phone on LAN, timeline / step graph and browser notifications as Phases 28–30 · notarized download (if the owner enrolls).
+`hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost, terminal style in 27.2b), phone through Tailscale in Phase 28 (owner choice 2026-12-12, replacing "phone on LAN"), timeline / step graph and browser notifications as Phases 29–30 · notarized download (if the owner enrolls).
 
 ## Review log
+
+### 2026-12-12 — Phase 28 plan critique (Codex, read-only, Codex loop)
+| # | Finding | Decision |
+|---|---|---|
+| 1 | "Only the owner's own devices" overclaims: Serve follows tailnet access rules | Accepted: P1 states the audience as the tailnet's rules; 28.0 checks one user, no shared nodes, before real prompts; README says "anyone on your tailnet". Rejected requiring custom ACLs: a one-user tailnet with default rules already limits it to the owner's devices |
+| 2 | Funnel refusal needs a firm contract; upstream sets `Tailscale-Funnel-Request: ?1` | Accepted: 28.0 confirms it in the installed version; then 403 before Host / Origin / routing, tested with an otherwise valid request; called defense in depth |
+| 3 | `serve reset` clears unrelated config; `--bg` outlives the server | Accepted: scoped `--https=443 off` after `serve status`; stopping the page and the forward documented as separate |
+| 4 | The spike cannot see SSE through the unchanged server (421 first); a listener on another port gets nothing | Accepted: 28.0 split into baseline 421, a scratch header / SSE backend that serve is repointed to, and the app test in 28.2; Origin taken from the phone's real Safari |
+| 5 | Guard tests must block the easy wrong shortcut (one list for Host and `http://` Origin) | Accepted: P2 makes Host and Origin separate sets; tests for foreign / `null` / absent Origin, duplicate Host, forged `X-Forwarded-*`, on all three routes, error headers kept |
+| 6 | 28.0 Verify contradicts the "no code needed" branch; exit 2 could hide Phase 27 failures | Accepted: Verify is conditional; Phase 27 failures exit 1 before the deliberate exit 2; no-code branch drops 28.1 |
+| 7 | Socket-binding checks beyond `check.sh` can't run in Codex's sandbox; Swift needs `--disable-sandbox` | Accepted: Claude re-runs all of them outside and pastes output; Swift command fixed |
+| 8 | The pre-release phone run would use Homebrew's 1.21, which lacks the flag | Accepted: checkout build before release, `/opt/homebrew/bin` after upgrade; how to get the name is pinned by 28.0 |
+| 9 | `WebArgs` is in `web.rs`, so `main.rs` is not needed; schema needs the guard contract | Accepted (checked `web.rs:24`): `main.rs` dropped; output-schema gets flag validation, both guard sets, the Funnel rule |
+| 10 | Phone acceptance has no repair path; clipboard and reconnect checks too weak | Accepted: a failed phone check blocks the release and Claude plans a 28.1b with the page files first; paste compared with the exact id; reconnect after lock / background too |
 
 ### 2026-12-04 — Step 27.3b: release gate (adversarial Claude subagent review)
 | # | Finding | Decision |

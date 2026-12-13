@@ -1,6 +1,13 @@
 # PROGRESS.md — multi-link
 
 ## Current state
+**Phase 28 is planned (2026-12-12): the page on the owner's phone through Tailscale; waiting on the owner (stop and ask).**
+- Owner picked Tailscale over plain HTTP + token or self-signed HTTPS; the server stays loopback-only. Plan in PLAN.md
+  → Phase 28 (P1–P5, Steps 28.0–28.2); Codex critique: 10 findings, all accepted (Review log, 2026-12-12).
+- Next: Step 28.0. First the owner installs Tailscale on the Mac and the iPhone, signs in to one account on both, and
+  turns on HTTPS certificates; then Claude runs the spike (baseline 421, scratch header / SSE backend, Funnel header
+  and undo command) and pins the decisions.
+
 **Phase 27 is closed (2026-12-04): Release 1.21 is published; owner check all pass** (`docs/history/phase27-check.md`
 → "Owner answer"). The owner runs 1.21 from Homebrew; `multi-link web` works from `/opt/homebrew/bin`.
 - Next: nothing is planned; the owner picks. Ordered options in PLAN.md: Phase 28 (phone on LAN; owner decides plain
