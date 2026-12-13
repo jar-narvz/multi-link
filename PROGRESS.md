@@ -1,12 +1,16 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29 is planned (2026-12-12): one `status` for working / done · your turn / needs you, palette G everywhere
-(Release 1.22).** PLAN.md → Phase 29 (V1–V6, Steps 29.0–29.5); Codex critique: 10 findings, all accepted (Review log).
-- Next: Step 29.0 (Claude): real-data spike for questions, approvals, "your turn" and Codex exec vs interactive;
-  the owner joins the question / plan-approval cases in a separate session (stop and ask). Then pins, the
-  constructor inventory, `fixtures/sessions-phase29` and its keys.
-- Phase 28 (Tailscale) moved to Release 1.23 and resumes after Phase 29; timeline / notifications are now 30–31.
+**Phase 29: Step 29.0 is done (2026-12-12): states pinned from a live spike; keys ahead of code. Next: Step 29.1
+(Codex).** What 29.1 needs:
+- Rules: `docs/design.md` → "Phase 29 decisions" (V1 fields, V2 status and needs, V3 detail / since / words, V4
+  palette G, V5 visibility, the inventory). The record decides, the transcript refines: `waitingFor` (`permission
+  prompt` / `input needed` / `dialog open`) plus a pending `AskUserQuestion` / `ExitPlanMode` / tool call.
+- Codex exec vs app: rollout `session_meta.payload.originator` (`codex_exec` → finished = `ended`; else `your_turn`).
+- Keys: `bash fixtures/expected/phase29/check.sh` (exit 2 "status field missing" until 29.1); keys =
+  today's output + new fields, proven by a jq strip (sessions / overview: only new fields; menubar: plus phrases).
+- Every existing key that serialises Session / SessionRow / Card will gain the four fields in 29.1 (plan's jq guard).
+- Phase 28 (Tailscale) resumes after Phase 29, at Step 28.0, Release 1.23.
 
 **Phase 28 is on hold (owner, 2026-12-12) for a state-colour board.** Owner's words: "build the board but can we do
 it in the current main session, putting the current tailscale phase step on hold until now". Need: on every
@@ -1172,6 +1176,28 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-12 — Step 29.0: Real-data check for questions, approvals and "your turn"; pins and keys — Claude (Codex loop; no code)
+- Did: Logged every 2 s the live session records and transcript tails while the owner drove sandbox sessions
+  (`~/multi-link-sandbox/repo-a`): a permission prompt, an AskUserQuestion answered and cancelled, a plan approval
+  (`--permission-mode plan`, ExitPlanMode) cancelled, a login dialog, idle turns, exit. Read 44 recent Codex rollouts'
+  `session_meta`. Pinned V1–V5 in design.md, noted the planned fields in output-schema.md, built
+  `fixtures/sessions-phase29` (8 Claude records + 3 Codex rollouts, one per status, made-up text) and its keys.
+- Changed: `docs/design.md`, `docs/output-schema.md`, `fixtures/sessions-phase29/**`, `fixtures/expected/phase29/**`
+  (`sessions.json`, `overview.json`, `menubar.json`, `check.sh`), `PLAN.md` (29.1 / 29.2 Files from the inventory),
+  `PROGRESS.md`.
+- Verify (Claude, 2026-12-12): `bash fixtures/expected/phase29/check.sh` → `status field missing`, exit 2 (its
+  sanity checks passed first); jq strip of the new fields → sessions and overview equal today's output, menubar
+  equal except `phrase`; `python3 -I tools/check-links.py` → `check-links: 142 links ok`; `TZ=UTC cargo test
+  --workspace --locked` → 774 passed, 0 failed, 1 ignored (unchanged since Step 27.3).
+- Findings: `waitingFor` has 3 values (`permission prompt`, `input needed` for AskUserQuestion, `dialog open` for
+  /login). ExitPlanMode shows as `permission prompt` with a pending `ExitPlanMode`. After Esc the record goes `idle` at
+  once and the transcript's `tool_result` lands ~3 s later, so the record must decide. A short plan in plan mode is
+  plain text (no prompt). Codex `originator`: `codex_exec` (14) vs `Codex Desktop` (30).
+- Review: none (Claude step, design and keys only); the 29.1 diff is checked against these keys.
+- Gotchas: The sandbox Claude's login had expired at first (that is the `dialog open` sample). Shift+Tab did not
+  reach plan mode in the owner's first try; `claude --permission-mode plan` did. Not observed: a resumed session
+  with an old pending question; a Codex CLI interactive session.
 
 ### 2026-12-04 — Phase 27 close: owner check, Release 1.21 published — Claude (with the owner)
 - Did: Walked the owner through `docs/history/phase27-check.md` items 4–8 (1–3 done before the session) and checked
