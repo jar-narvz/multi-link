@@ -4218,7 +4218,9 @@ TUI theme; new surfaces.
   keys under `fixtures/expected/**` that gain the fields, `docs/output-schema.md` (planned → current),
   `PROGRESS.md`, plus from 29.0's inventory: `crates/core/src/graph.rs`, `crates/cli/src/tui.rs`,
   `crates/cli/src/web.rs` (only where they read `state` for a look), `crates/core/tests/graph.rs`,
-  `crates/core/tests/live.rs`, `crates/tui/tests/started.rs` (constructors).
+  `crates/core/tests/live.rs`, `crates/tui/tests/started.rs` (constructors); and the literal `Rollout`
+  constructors `crates/core/src/link.rs` (unit-test helper only) and `crates/core/tests/sessions.rs` (amendment
+  2026-12-12, Codex stopped on scope).
 - Answer keys: every existing key that serialises Session / SessionRow / Card gains the new fields. Codex
   regenerates them and lists each; a guard proves nothing else moved: for each changed key, `jq 'walk(if type ==
   "object" then del(.status, .needs, .detail, .status_since) else . end)'` of the new file equals the old file
@@ -4285,6 +4287,12 @@ TUI theme; new surfaces.
 `hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost, terminal style in 27.2b), phone through Tailscale in Phase 28 (owner choice 2026-12-12, replacing "phone on LAN"; on hold), state colours in Phase 29 (board-states, palette G), timeline / step graph and browser notifications as Phases 30–31 · notarized download (if the owner enrolls).
 
 ## Review log
+
+### 2026-12-12 — Step 29.1 Files amendment (Codex stopped on scope)
+Codex stopped before any code: keeping `session_meta.payload.originator` on `Rollout` (V2's exec / app split) also
+needs the literal `Rollout` in `crates/core/src/link.rs` (test helper `run`, line 311). Claude found one more in
+`crates/core/tests/sessions.rs:141`. Both added to 29.1's Files; no other scope change. Codex's blocked notes in
+PROGRESS.md were dropped (this entry records it); its full entry comes with the implementation.
 
 ### 2026-12-12 — Phase 29 plan critique (Codex, read-only, Codex loop)
 | # | Finding | Decision |
