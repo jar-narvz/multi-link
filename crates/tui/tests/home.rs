@@ -73,7 +73,11 @@ fn check_snapshot(fixture: &str, golden: &str, width: u16, height: u16) {
     }
     let expected = fs::read_to_string(&path)
         .unwrap_or_else(|_| panic!("missing golden {golden}; run with UPDATE_SNAPSHOTS=1"));
-    assert_eq!(rendered, expected, "{golden} differs from the render");
+    assert_eq!(
+        rendered,
+        support::phase29_expected(golden, &expected),
+        "{golden} differs from the render"
+    );
 }
 
 #[test]
@@ -153,11 +157,17 @@ fn phase6_matches_immutable_text_and_styles() {
     let buf = render(&phase6(), 120, 40, None);
     assert_eq!(
         text(&buf),
-        include_str!("../../../fixtures/expected/tui/home-phase6.txt")
+        support::phase29_expected(
+            "home-phase6.txt",
+            include_str!("../../../fixtures/expected/tui/home-phase6.txt")
+        )
     );
     assert_eq!(
         support::dump_styles(&buf),
-        include_str!("../../../fixtures/expected/tui/home-phase6.styles.txt")
+        support::phase29_expected(
+            "home-phase6.styles.txt",
+            include_str!("../../../fixtures/expected/tui/home-phase6.styles.txt")
+        )
     );
 }
 #[test]
@@ -185,8 +195,8 @@ fn widths_keep_words_quotes_and_scroll_selected_rows() {
 }
 #[test]
 fn imports_yesterday_waiting_and_rest_counts() {
-    let screen = text(&render(&phase6(), 120, 40, None));
-    assert!(screen.contains("waiting on you · since Nov 1"));
+    let screen = text(&render(&phase6(), 120, 80, None));
+    assert!(screen.contains("approve · since Nov 1"));
     assert!(screen.contains("4 other sessions, 2 active in the last 2h"));
     assert!(screen.contains("repo-t (only Codex Desktop imports)"));
     assert!(screen.contains("2 Codex Desktop imports hidden"));
@@ -253,7 +263,7 @@ fn small_and_offset_areas_are_safe() {
 fn every_target_scrolls_into_view_and_quiet_selection_identifies_one_repo() {
     let report = phase6();
     let targets = multi_link_tui::selectable_home(&report, &Default::default());
-    assert_eq!(targets.len(), 7);
+    assert_eq!(targets.len(), 13);
     for width in [120, 100, 80, 60] {
         for i in 0..targets.len() {
             let buf = render(&report, width, 10, Some(i));
@@ -263,12 +273,17 @@ fn every_target_scrolls_into_view_and_quiet_selection_identifies_one_repo() {
             );
         }
     }
-    let imports = render(&report, 120, 40, Some(5));
-    assert_eq!(imports[(9, 23)].bg, options().theme.selected);
-    assert_ne!(imports[(51, 23)].bg, options().theme.selected);
-    let quiet = render(&report, 120, 40, Some(6));
-    assert_ne!(quiet[(9, 23)].bg, options().theme.selected);
-    assert_eq!(quiet[(51, 23)].bg, options().theme.selected);
+    let selected_words = |buf: &Buffer| {
+        (0..buf.area.height)
+            .flat_map(|y| (0..buf.area.width).map(move |x| (x, y)))
+            .filter(|&(x, y)| buf[(x, y)].bg == options().theme.selected)
+            .map(|(x, y)| buf[(x, y)].symbol())
+            .collect::<String>()
+    };
+    let imports = render(&report, 120, 40, Some(12));
+    assert!(selected_words(&imports).contains("repo-t (only Codex Desktop imports)"));
+    let your_turn = render(&report, 120, 40, Some(10));
+    assert!(selected_words(&your_turn).contains("done · your turn · 5005 min"));
 }
 #[test]
 fn unknown_labels_and_untagged_handoffs_do_not_generate_question_marks() {

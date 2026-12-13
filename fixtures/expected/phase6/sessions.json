@@ -2,6 +2,10 @@
   "now": "2026-11-03T06:25:00.000Z",
   "sessions": [
     {
+      "status": "your_turn",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-10-30T19:00:00.000Z",
       "id": "60410000-0000-4000-8000-000000006041",
       "harness": "claude",
       "transcript": null,
@@ -26,6 +30,10 @@
       "state_since": null
     },
     {
+      "status": "your_turn",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-10-31T19:20:00.000Z",
       "id": "60030000-0000-4000-8000-000000006003",
       "harness": "claude",
       "transcript": null,
@@ -50,6 +58,10 @@
       "state_since": null
     },
     {
+      "status": "your_turn",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-01T17:45:00.000Z",
       "id": "60040000-0000-4000-8000-000000006004",
       "harness": "claude",
       "transcript": null,
@@ -74,6 +86,10 @@
       "state_since": null
     },
     {
+      "status": "needs_you",
+      "needs": "approve",
+      "detail": "Bash: gh release create v0.6 --notes-file NOTES.md",
+      "status_since": "2026-11-02T00:41:00.000Z",
       "id": "60010000-0000-4000-8000-000000006001",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p/60010000-0000-4000-8000-000000006001.jsonl",
@@ -105,6 +121,10 @@
       "state_since": "2026-11-02T00:41:00.000Z"
     },
     {
+      "status": "your_turn",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-03T05:44:00.000Z",
       "id": "60220000-0000-4000-8000-000000006022",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/03/rollout-2026-11-03T04-50-00-60220000-0000-4000-8000-000000006022.jsonl",
@@ -141,6 +161,10 @@
       "state_since": "2026-11-03T05:44:00.000Z"
     },
     {
+      "status": "working",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-03T06:23:00.000Z",
       "id": "60310000-0000-4000-8000-000000006031",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-q/60310000-0000-4000-8000-000000006031.jsonl",
@@ -185,6 +209,10 @@
       "state_since": null
     },
     {
+      "status": "working",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-03T06:20:00.000Z",
       "id": "60020000-0000-4000-8000-000000006002",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p/60020000-0000-4000-8000-000000006002.jsonl",
@@ -233,6 +261,10 @@
       "state_since": null
     },
     {
+      "status": "your_turn",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-03T05:28:00.000Z",
       "id": "60120000-0000-4000-8000-000000006012",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r/60120000-0000-4000-8000-000000006012.jsonl",
@@ -269,6 +301,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-03T05:31:00.000Z",
       "id": "60210000-0000-4000-8000-000000006021",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/03/rollout-2026-11-03T05-25-02-60210000-0000-4000-8000-000000006021.jsonl",
@@ -305,6 +341,10 @@
       "state_since": "2026-11-03T05:31:00.000Z"
     },
     {
+      "status": "your_turn",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-03T06:24:10.000Z",
       "id": "60110000-0000-4000-8000-000000006011",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r/60110000-0000-4000-8000-000000006011.jsonl",
@@ -347,6 +387,10 @@
       "state_since": null
     },
     {
+      "status": "your_turn",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "60510000-0000-4000-8000-000000006051",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/03/rollout-2026-11-03T05-50-00-60510000-0000-4000-8000-000000006051.jsonl",
@@ -378,6 +422,10 @@
       "state_since": null
     },
     {
+      "status": "your_turn",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "60140000-0000-4000-8000-000000006014",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/03/rollout-2026-11-03T06-13-00-60140000-0000-4000-8000-000000006014.jsonl",
@@ -409,6 +457,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-03T06:24:40.000Z",
       "id": "60130000-0000-4000-8000-000000006013",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/03/rollout-2026-11-03T06-23-56-60130000-0000-4000-8000-000000006013.jsonl",

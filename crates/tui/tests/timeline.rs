@@ -74,11 +74,18 @@ fn phase6_repo_matches_immutable_text_and_styles() {
     let b = normal();
     assert_eq!(
         text(&b),
-        fs::read_to_string(root().join("fixtures/expected/tui/repo-phase6.txt")).unwrap()
+        support::phase29_expected(
+            "repo-phase6.txt",
+            &fs::read_to_string(root().join("fixtures/expected/tui/repo-phase6.txt")).unwrap()
+        )
     );
     assert_eq!(
         support::dump_styles(&b),
-        fs::read_to_string(root().join("fixtures/expected/tui/repo-phase6.styles.txt")).unwrap()
+        support::phase29_expected(
+            "repo-phase6.styles.txt",
+            &fs::read_to_string(root().join("fixtures/expected/tui/repo-phase6.styles.txt"))
+                .unwrap()
+        )
     );
 }
 #[test]
@@ -794,11 +801,17 @@ fn fixture_lane_reaching_now_matches_snapshot() {
     let dir = root().join("fixtures/expected/tui");
     assert_eq!(
         text(&b),
-        fs::read_to_string(dir.join("repo-now.txt")).unwrap()
+        support::phase29_expected(
+            "repo-now.txt",
+            &fs::read_to_string(dir.join("repo-now.txt")).unwrap()
+        )
     );
     assert_eq!(
         support::dump_styles(&b),
-        fs::read_to_string(dir.join("repo-now.styles.txt")).unwrap()
+        support::phase29_expected(
+            "repo-now.styles.txt",
+            &fs::read_to_string(dir.join("repo-now.styles.txt")).unwrap()
+        )
     );
 }
 

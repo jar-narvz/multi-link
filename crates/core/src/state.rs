@@ -59,3 +59,94 @@ pub(crate) fn within_window(now: Timestamp, activity: Timestamp, window: Duratio
     };
     (instant(now) - instant(activity)).whole_nanoseconds() <= window.as_nanos() as i128
 }
+
+/// Presentation only: state remains the authority for ordering and history windows.
+pub fn status(
+    state: State,
+    evidence: StateEvidence,
+    harness: multi_link_model::Harness,
+    originator: Option<&str>,
+    liveness: Liveness,
+) -> multi_link_model::Status {
+    use multi_link_model::{Harness, Status};
+    match state {
+        State::Waiting => Status::NeedsYou,
+        State::Busy => Status::Working,
+        State::Stale => Status::Stuck,
+        State::Finished => Status::Ended,
+        State::Idle if harness == Harness::Claude && liveness != Liveness::Gone => Status::YourTurn,
+        State::Unknown if harness == Harness::Codex && evidence == StateEvidence::TurnsComplete => {
+            if originator == Some("codex_exec") {
+                Status::Ended
+            } else {
+                Status::YourTurn
+            }
+        }
+        _ => Status::Unknown,
+    }
+}
+
+/// The record decides whether help is needed; the transcript only refines that need.
+pub fn needs(
+    state: State,
+    record: Option<&SessionRecord>,
+    pending: &[multi_link_claude::PendingTool],
+) -> (Option<multi_link_model::Needs>, Option<String>) {
+    use multi_link_model::Needs;
+    if state != State::Waiting {
+        return (None, None);
+    }
+    let Some(record) = record else {
+        return (Some(Needs::Approve), None);
+    };
+    let question = pending
+        .iter()
+        .rev()
+        .find(|p| matches!(p.name.as_str(), "AskUserQuestion" | "ExitPlanMode"));
+    let need = if question.is_some() || record.waiting_for.as_deref() == Some("input needed") {
+        Some(Needs::Question)
+    } else if record.waiting_for.as_deref() == Some("permission prompt") {
+        Some(Needs::Approve)
+    } else {
+        None
+    };
+    let detail = match need {
+        Some(Needs::Question) => question.and_then(|p| {
+            if p.name == "AskUserQuestion" {
+                p.input
+                    .pointer("/questions/0/question")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned)
+            } else {
+                p.input["plan"].as_str().and_then(|plan| {
+                    plan.lines().find_map(|line| {
+                        let line = line.trim_start();
+                        let text = line.trim_start_matches('#');
+                        (text.len() < line.len() && text.starts_with(char::is_whitespace))
+                            .then(|| text.trim().trim_end_matches('#').trim_end().to_owned())
+                    })
+                })
+            }
+        }),
+        Some(Needs::Approve) => pending.last().map(|p| {
+            let input = if p.name == "Bash" {
+                p.input["command"].as_str()
+            } else {
+                ["file_path", "path", "url", "pattern"]
+                    .iter()
+                    .find_map(|key| p.input[*key].as_str())
+            };
+            input.map_or_else(|| p.name.clone(), |input| format!("{}: {input}", p.name))
+        }),
+        None => None,
+    }
+    .map(|text| {
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if text.chars().count() > 60 {
+            text.chars().take(59).chain(['…']).collect()
+        } else {
+            text
+        }
+    });
+    (need, detail)
+}

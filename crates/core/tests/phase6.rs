@@ -30,6 +30,10 @@ fn strip(value: &mut Value) {
                 "imported",
                 "state_since",
                 "started_by",
+                "status",
+                "needs",
+                "detail",
+                "status_since",
             ] {
                 map.remove(field);
             }

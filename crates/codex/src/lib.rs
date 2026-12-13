@@ -20,6 +20,7 @@ pub struct Turn {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rollout {
+    pub originator: Option<String>,
     pub id: String,
     pub transcript: String,
     pub cwd: String,
@@ -305,6 +306,7 @@ fn parse<R: BufRead>(
         return Ok(None);
     };
     Ok(Some(Rollout {
+        originator: metadata["originator"].as_str().map(str::to_owned),
         id: id.to_owned(),
         transcript: transcript.to_owned(),
         cwd: cwd.to_owned(),

@@ -2,6 +2,10 @@
   "now": "2026-11-09T12:00:00.000Z",
   "sessions": [
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "96000001-0000-4000-8000-000096000001",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9r/96000001-0000-4000-8000-000096000001.jsonl",
@@ -38,6 +42,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T03:07:01.000Z",
       "id": "96c00001-0000-4000-8000-000096c00001",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T03-00-45-96c00001-0000-4000-8000-000096c00001.jsonl",
@@ -74,6 +82,10 @@
       "state_since": "2026-11-09T03:07:01.000Z"
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "96000002-0000-4000-8000-000096000002",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9s/96000002-0000-4000-8000-000096000002.jsonl",
@@ -110,6 +122,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T03:13:15.000Z",
       "id": "96c00002-0000-4000-8000-000096c00002",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T03-10-25-96c00002-0000-4000-8000-000096c00002.jsonl",
@@ -146,6 +162,10 @@
       "state_since": "2026-11-09T03:13:15.000Z"
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "96000003-0000-4000-8000-000096000003",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9t/96000003-0000-4000-8000-000096000003.jsonl",
@@ -182,6 +202,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T03:23:01.000Z",
       "id": "96c00003-0000-4000-8000-000096c00003",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T03-20-25-96c00003-0000-4000-8000-000096c00003.jsonl",
@@ -218,6 +242,10 @@
       "state_since": "2026-11-09T03:23:01.000Z"
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T03:22:40.000Z",
       "id": "96c00005-0000-4000-8000-000096c00005",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T03-20-50-96c00005-0000-4000-8000-000096c00005.jsonl",
@@ -254,6 +282,10 @@
       "state_since": "2026-11-09T03:22:40.000Z"
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "96000004-0000-4000-8000-000096000004",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9u/96000004-0000-4000-8000-000096000004.jsonl",
@@ -290,6 +322,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T03:36:00.000Z",
       "id": "96c00004-0000-4000-8000-000096c00004",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T03-30-02-96c00004-0000-4000-8000-000096c00004.jsonl",
@@ -326,6 +362,10 @@
       "state_since": "2026-11-09T03:36:00.000Z"
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "92000001-0000-4000-8000-000092000001",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9c/92000001-0000-4000-8000-000092000001.jsonl",
@@ -362,6 +402,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "92000002-0000-4000-8000-000092000002",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9c/92000002-0000-4000-8000-000092000002.jsonl",
@@ -398,6 +442,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "92000003-0000-4000-8000-000092000003",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9c/92000003-0000-4000-8000-000092000003.jsonl",
@@ -434,6 +482,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "92000004-0000-4000-8000-000092000004",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9c/92000004-0000-4000-8000-000092000004.jsonl",
@@ -470,6 +522,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "92000005-0000-4000-8000-000092000005",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9c/92000005-0000-4000-8000-000092000005.jsonl",
@@ -506,6 +562,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "92000006-0000-4000-8000-000092000006",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9c/92000006-0000-4000-8000-000092000006.jsonl",
@@ -542,6 +602,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "92000007-0000-4000-8000-000092000007",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9c/92000007-0000-4000-8000-000092000007.jsonl",
@@ -578,6 +642,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "93000001-0000-4000-8000-000093000001",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r1/93000001-0000-4000-8000-000093000001.jsonl",
@@ -614,6 +682,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T05:11:40.000Z",
       "id": "93c00001-0000-4000-8000-000093c00001",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T05-10-25-93c00001-0000-4000-8000-000093c00001.jsonl",
@@ -650,6 +722,10 @@
       "state_since": "2026-11-09T05:11:40.000Z"
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "92000008-0000-4000-8000-000092000008",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9c/92000008-0000-4000-8000-000092000008.jsonl",
@@ -686,6 +762,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "93000002-0000-4000-8000-000093000002",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r2/93000002-0000-4000-8000-000093000002.jsonl",
@@ -722,6 +802,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T05:21:40.000Z",
       "id": "93c00002-0000-4000-8000-000093c00002",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T05-20-25-93c00002-0000-4000-8000-000093c00002.jsonl",
@@ -758,6 +842,10 @@
       "state_since": "2026-11-09T05:21:40.000Z"
     },
     {
+      "status": "stuck",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T05:30:30.000Z",
       "id": "92000009-0000-4000-8000-000092000009",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9c/92000009-0000-4000-8000-000092000009.jsonl",
@@ -794,6 +882,10 @@
       "state_since": "2026-11-09T05:30:30.000Z"
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "93000003-0000-4000-8000-000093000003",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r3/93000003-0000-4000-8000-000093000003.jsonl",
@@ -830,6 +922,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T05:31:40.000Z",
       "id": "93c00003-0000-4000-8000-000093c00003",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T05-30-25-93c00003-0000-4000-8000-000093c00003.jsonl",
@@ -866,6 +962,10 @@
       "state_since": "2026-11-09T05:31:40.000Z"
     },
     {
+      "status": "your_turn",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T05:40:30.000Z",
       "id": "92000010-0000-4000-8000-00009200000a",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9c/92000010-0000-4000-8000-00009200000a.jsonl",
@@ -902,6 +1002,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "93000004-0000-4000-8000-000093000004",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r4/93000004-0000-4000-8000-000093000004.jsonl",
@@ -938,6 +1042,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "92000011-0000-4000-8000-00009200000b",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9c/92000011-0000-4000-8000-00009200000b.jsonl",
@@ -974,6 +1082,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "93000005-0000-4000-8000-000093000005",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r5/93000005-0000-4000-8000-000093000005.jsonl",
@@ -1010,6 +1122,10 @@
       "state_since": null
     },
     {
+      "status": "needs_you",
+      "needs": "approve",
+      "detail": null,
+      "status_since": "2026-11-09T06:02:00.000Z",
       "id": "92000012-0000-4000-8000-00009200000c",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9c/92000012-0000-4000-8000-00009200000c.jsonl",
@@ -1046,6 +1162,10 @@
       "state_since": "2026-11-09T06:02:00.000Z"
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "93000006-0000-4000-8000-000093000006",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r6/93000006-0000-4000-8000-000093000006.jsonl",
@@ -1082,6 +1202,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "95000002-0000-4000-8000-000095000002",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9l/95000002-0000-4000-8000-000095000002.jsonl",
@@ -1118,6 +1242,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T10:31:20.000Z",
       "id": "95c00002-0000-4000-8000-000095c00002",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T06-00-35-95c00002-0000-4000-8000-000095c00002.jsonl",
@@ -1158,6 +1286,10 @@
       "state_since": "2026-11-09T10:31:20.000Z"
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "92000013-0000-4000-8000-00009200000d",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9c/92000013-0000-4000-8000-00009200000d.jsonl",
@@ -1194,6 +1326,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "93000007-0000-4000-8000-000093000007",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r7/93000007-0000-4000-8000-000093000007.jsonl",
@@ -1230,6 +1366,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "92000014-0000-4000-8000-00009200000e",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9c/92000014-0000-4000-8000-00009200000e.jsonl",
@@ -1266,6 +1406,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "93000008-0000-4000-8000-000093000008",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r8/93000008-0000-4000-8000-000093000008.jsonl",
@@ -1302,6 +1446,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T06:21:40.000Z",
       "id": "93c00008-0000-4000-8000-000093c00008",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T06-20-25-93c00008-0000-4000-8000-000093c00008.jsonl",
@@ -1338,6 +1486,10 @@
       "state_since": "2026-11-09T06:21:40.000Z"
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "93000009-0000-4000-8000-000093000009",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r9/93000009-0000-4000-8000-000093000009.jsonl",
@@ -1374,6 +1526,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "9300000a-0000-4000-8000-00009300000a",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r10/9300000a-0000-4000-8000-00009300000a.jsonl",
@@ -1410,6 +1566,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "9300000b-0000-4000-8000-00009300000b",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r11/9300000b-0000-4000-8000-00009300000b.jsonl",
@@ -1446,6 +1606,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "9300000c-0000-4000-8000-00009300000c",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r12/9300000c-0000-4000-8000-00009300000c.jsonl",
@@ -1482,6 +1646,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "95000001-0000-4000-8000-000095000001",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9l/95000001-0000-4000-8000-000095000001.jsonl",
@@ -1518,6 +1686,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T07:01:40.000Z",
       "id": "93c0000c-0000-4000-8000-000093c0000c",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T07-00-25-93c0000c-0000-4000-8000-000093c0000c.jsonl",
@@ -1554,6 +1726,10 @@
       "state_since": "2026-11-09T07:01:40.000Z"
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T11:30:00.000Z",
       "id": "95c00001-0000-4000-8000-000095c00001",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T07-00-35-95c00001-0000-4000-8000-000095c00001.jsonl",
@@ -1598,6 +1774,10 @@
       "state_since": "2026-11-09T11:30:00.000Z"
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "9300000d-0000-4000-8000-00009300000d",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r13/9300000d-0000-4000-8000-00009300000d.jsonl",
@@ -1634,6 +1814,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "94000001-0000-4000-8000-000094000001",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9e/94000001-0000-4000-8000-000094000001.jsonl",
@@ -1670,6 +1854,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "9300000e-0000-4000-8000-00009300000e",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-r14/9300000e-0000-4000-8000-00009300000e.jsonl",
@@ -1706,6 +1894,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "94000002-0000-4000-8000-000094000002",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9e/94000002-0000-4000-8000-000094000002.jsonl",
@@ -1742,6 +1934,10 @@
       "state_since": null
     },
     {
+      "status": "your_turn",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T07:21:30.000Z",
       "id": "94000003-0000-4000-8000-000094000003",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9e/94000003-0000-4000-8000-000094000003.jsonl",
@@ -1778,6 +1974,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "94000004-0000-4000-8000-000094000004",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9e/94000004-0000-4000-8000-000094000004.jsonl",
@@ -1814,6 +2014,10 @@
       "state_since": null
     },
     {
+      "status": "your_turn",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T08:02:00.000Z",
       "id": "94000006-0000-4000-8000-000094000006",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9e/94000006-0000-4000-8000-000094000006.jsonl",
@@ -1850,6 +2054,10 @@
       "state_since": null
     },
     {
+      "status": "needs_you",
+      "needs": "approve",
+      "detail": null,
+      "status_since": "2026-11-09T08:12:00.000Z",
       "id": "94000007-0000-4000-8000-000094000007",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9e/94000007-0000-4000-8000-000094000007.jsonl",
@@ -1886,6 +2094,10 @@
       "state_since": "2026-11-09T08:12:00.000Z"
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "91000001-0000-4000-8000-000091000001",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9a/91000001-0000-4000-8000-000091000001.jsonl",
@@ -1926,6 +2138,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T09:11:50.000Z",
       "id": "91c00001-0000-4000-8000-000091c00001",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T09-00-45-91c00001-0000-4000-8000-000091c00001.jsonl.zst",
@@ -1966,6 +2182,10 @@
       "state_since": "2026-11-09T09:11:50.000Z"
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T09:55:00.000Z",
       "id": "91c00002-0000-4000-8000-000091c00002",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T09-30-00-91c00002-0000-4000-8000-000091c00002.jsonl",
@@ -2006,6 +2226,10 @@
       "state_since": "2026-11-09T09:55:00.000Z"
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "95000003-0000-4000-8000-000095000003",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9m/95000003-0000-4000-8000-000095000003.jsonl",
@@ -2042,6 +2266,10 @@
       "state_since": null
     },
     {
+      "status": "unknown",
+      "needs": null,
+      "detail": null,
+      "status_since": null,
       "id": "95000004-0000-4000-8000-000095000004",
       "harness": "claude",
       "transcript": ".claude/projects/-home-dev-repo-p9l/95000004-0000-4000-8000-000095000004.jsonl",
@@ -2078,6 +2306,10 @@
       "state_since": null
     },
     {
+      "status": "ended",
+      "needs": null,
+      "detail": null,
+      "status_since": "2026-11-09T11:01:00.000Z",
       "id": "95c00004-0000-4000-8000-000095c00004",
       "harness": "codex",
       "transcript": ".codex/sessions/2026/11/09/rollout-2026-11-09T11-00-35-95c00004-0000-4000-8000-000095c00004.jsonl",

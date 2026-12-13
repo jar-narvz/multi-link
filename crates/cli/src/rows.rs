@@ -25,6 +25,11 @@ struct Section {
 }
 #[derive(Debug, Serialize)]
 struct Row {
+    status: multi_link_model::Status,
+    needs: Option<multi_link_model::Needs>,
+    detail: Option<String>,
+    status_since: Option<Timestamp>,
+
     id: String,
     harness: Harness,
     label: String,
@@ -40,6 +45,11 @@ struct Row {
 }
 #[derive(Debug, Serialize)]
 struct Child {
+    status: multi_link_model::Status,
+    needs: Option<multi_link_model::Needs>,
+    detail: Option<String>,
+    status_since: Option<Timestamp>,
+
     id: String,
     harness: Harness,
     state: State,
@@ -159,7 +169,9 @@ fn details(
 
 fn visible(row: &SessionRow) -> bool {
     !row.imported
-        && (!row.activity.is_empty() || matches!(row.state, State::Waiting | State::Stale))
+        && (!row.activity.is_empty()
+            || matches!(row.state, State::Waiting | State::Stale)
+            || row.status == multi_link_model::Status::YourTurn)
 }
 
 fn newest_first(a: &&SessionRow, b: &&SessionRow) -> std::cmp::Ordering {
@@ -212,6 +224,10 @@ fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
         let children = children
             .into_iter()
             .map(|child| Child {
+                status: child.status,
+                needs: child.needs,
+                detail: child.detail.clone(),
+                status_since: child.status_since,
                 id: child.id.clone(),
                 harness: child.harness,
                 state: child.state,
@@ -251,6 +267,10 @@ fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
             _ => 2,
         };
         rows.sections[section].rows.push(Row {
+            status: row.status,
+            needs: row.needs,
+            detail: row.detail.clone(),
+            status_since: row.status_since,
             id: row.id.clone(),
             harness: row.harness,
             label: view::home_label(group, row),

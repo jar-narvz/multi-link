@@ -114,7 +114,9 @@ pub fn link_words(link: &Link) -> String {
 /// Home attention rows are individual sessions; imports never affect presentation counts.
 pub fn attention(group: &RepoGroup) -> Vec<&SessionRow> {
     let mut rows: Vec<_> = sessions(group)
-        .filter(|r| !r.imported && rank(r.state) < 3)
+        .filter(|r| {
+            !r.imported && (rank(r.state) < 3 || r.status == multi_link_model::Status::YourTurn)
+        })
         .collect();
     rows.sort_by_key(|r| (rank(r.state), r.started_at, &r.id));
     rows
@@ -134,35 +136,37 @@ pub fn last_active(at: Timestamp, now: Timestamp, offset: UtcOffset) -> String {
 }
 
 pub fn status(row: &SessionRow, now: Timestamp, offset: UtcOffset) -> String {
-    let since = || clock(row.state_since.unwrap_or(row.last_activity), now, offset);
-    match row.state {
-        State::Busy => row.activity.last().map_or_else(
-            || "working now".into(),
-            |burst| {
-                format!(
-                    "working now · for {} min",
-                    minutes(now.epoch_ms() - burst.from.epoch_ms())
-                )
+    use multi_link_model::{Needs, Status};
+    let (word, time) = match row.status {
+        Status::NeedsYou => (
+            match row.needs {
+                Some(Needs::Question) => "question",
+                Some(Needs::Approve) => "approve",
+                None => "needs you",
             },
+            0,
         ),
-        State::Waiting => format!("waiting on you · since {}", since()),
-        State::Stale => format!("stale since {}", since()),
-        State::Unknown
-            if row.harness == Harness::Codex
-                && row.state_evidence == multi_link_model::StateEvidence::TurnsComplete =>
-        {
-            format!("done {}", since())
-        }
-        State::Idle => format!(
-            "idle · last active {}",
-            last_active(
-                row.activity.last().map_or(row.last_activity, |b| b.to),
-                now,
-                offset
-            )
+        Status::YourTurn => ("done · your turn", 1),
+        Status::Working => ("working", 1),
+        Status::Stuck => ("stuck", 2),
+        Status::Ended => (
+            if row.harness == Harness::Codex {
+                "done"
+            } else {
+                "ended"
+            },
+            3,
         ),
-        State::Finished => "finished".into(),
-        State::Unknown => "state unknown".into(),
+        Status::Unknown => return "state unknown".into(),
+    };
+    let Some(at) = row.status_since else {
+        return word.into();
+    };
+    match time {
+        0 => format!("{word} · since {}", clock(at, now, offset)),
+        1 => format!("{word} · {} min", minutes(now.epoch_ms() - at.epoch_ms())),
+        2 => format!("{word} · quiet since {}", clock(at, now, offset)),
+        _ => format!("{word} {}", clock(at, now, offset)),
     }
 }
 

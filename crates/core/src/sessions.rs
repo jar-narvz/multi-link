@@ -108,11 +108,31 @@ pub(crate) fn assemble(
                 .as_ref()
                 .and_then(|(r, _)| record_state_since(state, state_evidence, r))
         };
+        let status = crate::state::status(
+            state,
+            state_evidence,
+            Harness::Claude,
+            None,
+            record
+                .as_ref()
+                .map_or(Liveness::Unavailable, |(_, live)| *live),
+        );
+        let (needs, detail) =
+            crate::state::needs(state, record.as_ref().map(|(r, _)| r), &transcript.pending);
+        let status_since = if status == multi_link_model::Status::YourTurn {
+            record.as_ref().map(|(r, _)| r.status_updated_at)
+        } else {
+            state_since
+        };
         let (record, host_session_id) = match record {
             Some((record, _)) => (Some(record.record), record.host_session_id),
             None => (None, None),
         };
         sessions.push(Session {
+            status,
+            needs,
+            detail,
+            status_since,
             id: transcript.id,
             harness: Harness::Claude,
             transcript: Some(transcript.transcript),
@@ -139,7 +159,17 @@ pub(crate) fn assemble(
     }
     for (record, liveness) in records.into_values() {
         let (state, state_evidence) = claude_state(options.now, Some(&record), liveness);
+        let status = crate::state::status(state, state_evidence, Harness::Claude, None, liveness);
+        let (needs, detail) = crate::state::needs(state, Some(&record), &[]);
         sessions.push(Session {
+            status,
+            needs,
+            detail,
+            status_since: if status == multi_link_model::Status::YourTurn {
+                Some(record.status_updated_at)
+            } else {
+                record_state_since(state, state_evidence, &record)
+            },
             state_since: record_state_since(state, state_evidence, &record),
             activity: Vec::new(),
             asked: None,
@@ -166,7 +196,22 @@ pub(crate) fn assemble(
     }
     for rollout in codex.rollouts {
         let (state, state_evidence) = codex_state(options.now, &rollout);
+        let status = crate::state::status(
+            state,
+            state_evidence,
+            Harness::Codex,
+            rollout.originator.as_deref(),
+            Liveness::Unavailable,
+        );
         sessions.push(Session {
+            status,
+            needs: None,
+            detail: None,
+            status_since: if state_evidence == StateEvidence::TurnsComplete {
+                rollout.last_real_complete
+            } else {
+                None
+            },
             activity: activity(rollout.activity_timestamps, options.now, options.since),
             asked: rollout.asked,
             last_asked: rollout.last_asked,
@@ -196,6 +241,14 @@ pub(crate) fn assemble(
             segments: segment(rollout.started_at, rollout.last_activity),
             subagents: Vec::new(),
         });
+    }
+    for session in &mut sessions {
+        session.status_since = match session.status {
+            multi_link_model::Status::Working => session.activity.last().map(|a| a.from),
+            multi_link_model::Status::Stuck => Some(session.last_activity),
+            multi_link_model::Status::Unknown => None,
+            _ => session.status_since,
+        };
     }
     // S1: only transcript-backed Claude sessions can be either end of a started-by link,
     // judged before the window so a cycle with a member outside it still counts.

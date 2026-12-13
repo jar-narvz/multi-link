@@ -23,6 +23,18 @@ string_enum!(State {
     Unknown,
     Waiting
 });
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    NeedsYou,
+    YourTurn,
+    Working,
+    Stuck,
+    Ended,
+    #[default]
+    Unknown,
+}
+string_enum!(Needs { Question, Approve });
 string_enum!(StateEvidence {
     ProcessExit,
     TranscriptExit,
@@ -86,6 +98,15 @@ pub struct SessionsReport {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
+    #[serde(default)]
+    pub status: Status,
+    #[serde(default)]
+    pub needs: Option<Needs>,
+    #[serde(default)]
+    pub detail: Option<String>,
+    #[serde(default)]
+    pub status_since: Option<Timestamp>,
+
     pub id: String,
     pub harness: Harness,
     pub transcript: Option<String>,
@@ -258,6 +279,15 @@ pub enum Row {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename = "session")]
 pub struct SessionRow {
+    #[serde(default)]
+    pub status: Status,
+    #[serde(default)]
+    pub needs: Option<Needs>,
+    #[serde(default)]
+    pub detail: Option<String>,
+    #[serde(default)]
+    pub status_since: Option<Timestamp>,
+
     /// Display-only checkout place; never changes the recorded JSON branch.
     #[serde(skip)]
     pub place: Option<String>,
@@ -616,6 +646,8 @@ pub struct LiveCounts {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LiveIdle {
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub your_turn: usize,
     pub count: usize,
     pub repos: Vec<String>,
 }
@@ -628,6 +660,15 @@ pub struct LiveGroup {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Card {
+    #[serde(default)]
+    pub status: Status,
+    #[serde(default)]
+    pub needs: Option<Needs>,
+    #[serde(default)]
+    pub detail: Option<String>,
+    #[serde(default)]
+    pub status_since: Option<Timestamp>,
+
     pub id: String,
     pub harness: Harness,
     pub state: State,
@@ -691,4 +732,8 @@ pub struct FeedRow {
     pub candidates: usize,
     pub outcome: Option<LiveOutcome>,
     pub outcome_at: Option<Timestamp>,
+}
+
+fn is_zero(value: &usize) -> bool {
+    *value == 0
 }

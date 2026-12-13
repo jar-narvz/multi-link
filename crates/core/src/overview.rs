@@ -89,6 +89,10 @@ pub fn build(
         };
         handoffs.sort_by_key(|link| key(link));
         SessionRow {
+            status: session.status,
+            needs: session.needs,
+            detail: session.detail.clone(),
+            status_since: session.status_since,
             place: crate::repo::place(repo_mode, session),
             id: session.id.clone(),
             harness: session.harness,
@@ -417,6 +421,10 @@ mod tests {
 
     fn session(id: &str, harness: Harness, repo: &str, state: State, minute: u32) -> Session {
         Session {
+            status: multi_link_model::Status::Unknown,
+            needs: None,
+            detail: None,
+            status_since: None,
             id: id.into(),
             harness,
             transcript: None,

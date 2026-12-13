@@ -1,4 +1,4 @@
-use multi_link_model::{OverviewReport, Row, State};
+use multi_link_model::{OverviewReport, Row, State, Status};
 use multi_link_tui::view;
 
 fn phase6() -> OverviewReport {
@@ -15,31 +15,40 @@ fn status_phrases_use_evidence_and_whole_minutes() {
     let row = |id: &str| *rows.iter().find(|r| r.id.ends_with(id)).unwrap();
     assert_eq!(
         view::status(row("6001"), r.now, offset),
-        "waiting on you · since Nov 1"
+        "approve · since Nov 1"
     );
-    assert_eq!(
-        view::status(row("6002"), r.now, offset),
-        "working now · for 5 min"
-    );
+    assert_eq!(view::status(row("6002"), r.now, offset), "working · 5 min");
     assert_eq!(view::status(row("6021"), r.now, offset), "done 9:31pm");
     assert_eq!(
         view::status(row("6011"), r.now, offset),
-        "idle · last active 1 min ago"
+        "done · your turn · 1 min"
     );
     let mut s = row("6002").clone();
-    s.state = State::Stale;
-    s.state_since = Some("2026-11-03T06:00:00Z".parse().unwrap());
-    assert_eq!(view::status(&s, r.now, offset), "stale since 10:00pm");
-    s.state = State::Busy;
-    s.activity.clear();
-    assert_eq!(view::status(&s, r.now, offset), "working now");
-    s.state = State::Idle;
-    s.last_activity = "2026-11-03T05:24:00Z".parse().unwrap();
-    assert_eq!(view::status(&s, r.now, offset), "idle · last active 9:24pm");
-    s.state = State::Unknown;
-    assert_eq!(view::status(&s, r.now, offset), "state unknown");
-    s.state = State::Finished;
-    assert_eq!(view::status(&s, r.now, offset), "finished");
+    s.status = Status::Stuck;
+    s.status_since = Some("2026-11-03T06:00:00Z".parse().unwrap());
+    assert_eq!(
+        view::status(&s, r.now, offset),
+        "stuck · quiet since 10:00pm"
+    );
+    // Missing evidence never borrows last_activity or invents an end time.
+    s.status_since = None;
+    for (status, expected) in [
+        (Status::Working, "working"),
+        (Status::YourTurn, "done · your turn"),
+        (Status::Ended, "ended"),
+        (Status::Stuck, "stuck"),
+        (Status::Unknown, "state unknown"),
+        (Status::NeedsYou, "needs you"),
+    ] {
+        s.status = status;
+        s.needs = None;
+        assert_eq!(view::status(&s, r.now, offset), expected);
+    }
+    s.status = Status::NeedsYou;
+    s.needs = Some(multi_link_model::Needs::Question);
+    assert_eq!(view::status(&s, r.now, offset), "question");
+    s.needs = Some(multi_link_model::Needs::Approve);
+    assert_eq!(view::status(&s, r.now, offset), "approve");
 }
 #[test]
 fn clocks_use_elapsed_days_and_fractional_offsets() {
@@ -131,13 +140,13 @@ fn home_attention_includes_children_and_merged_members_but_hides_imports() {
             .iter()
             .map(|r| &r.id[r.id.len() - 4..])
             .collect::<Vec<_>>(),
-        ["6001", "6002", "6021"]
+        ["6001", "6002", "6021", "6003", "6004", "6022"]
     );
     let Row::Session(parent) = &mut g.rows[1] else {
         panic!("session")
     };
     parent.children[0].imported = true;
-    assert_eq!(view::attention(g).len(), 2);
+    assert_eq!(view::attention(g).len(), 5);
     let members = g
         .rows
         .drain(2..4)
@@ -152,7 +161,7 @@ fn home_attention_includes_children_and_merged_members_but_hides_imports() {
         rows: members,
     }));
     assert_eq!(view::sessions(g).count(), 6);
-    assert_eq!(view::attention(g).len(), 2);
+    assert_eq!(view::attention(g).len(), 5);
 }
 
 #[test]

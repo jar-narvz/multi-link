@@ -34,6 +34,7 @@ pub struct ClaudeScan {
 /// so consumers can re-read even an empty or partially written transcript.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Transcript {
+    pub pending: Vec<PendingTool>,
     pub id: String,
     pub transcript: String,
     pub cwd: Option<String>,
@@ -63,6 +64,7 @@ pub struct SubagentFile {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionRecord {
+    pub waiting_for: Option<String>,
     pub pid: u32,
     pub proc_start: String,
     pub session_id: String,
@@ -200,6 +202,7 @@ pub fn read_session_record(root: &Path, path: &Path) -> Option<SessionRecord> {
     let string = |key: &str| value.get(key)?.as_str().map(str::to_owned);
     let timestamp = |key: &str| Timestamp::from_epoch_ms(value.get(key)?.as_i64()?).ok();
     Some(SessionRecord {
+        waiting_for: string("waitingFor"),
         pid: value.get("pid")?.as_u64()?.try_into().ok()?,
         proc_start: string("procStart")?,
         session_id: string("sessionId")?,
@@ -461,6 +464,7 @@ pub fn parse_file(root: &Path, path: &Path, subagent: bool) -> io::Result<Parsed
         .and_then(|s| s.to_str())
         .unwrap_or_default();
     let mut transcript = Transcript {
+        pending: Vec::new(),
         id: id.to_owned(),
         transcript: relative_path(root, path),
         cwd: None,
@@ -526,6 +530,30 @@ pub fn parse_file(root: &Path, path: &Path, subagent: bool) -> io::Result<Parsed
         if own_record {
             transcript.activity_timestamps.extend(at);
         }
+        if !subagent
+            && own_record
+            && let Some(blocks) = value.pointer("/message/content").and_then(Value::as_array)
+        {
+            for block in blocks {
+                if value["type"] == "assistant"
+                    && block["type"] == "tool_use"
+                    && let (Some(id), Some(name)) = (block["id"].as_str(), block["name"].as_str())
+                {
+                    transcript.pending.retain(|tool| tool.id != id);
+                    transcript.pending.push(PendingTool {
+                        id: id.to_owned(),
+                        name: name.to_owned(),
+                        input: block["input"].clone(),
+                    });
+                } else if value["type"] == "user"
+                    && block["type"] == "tool_result"
+                    && let Some(id) = block["tool_use_id"].as_str()
+                {
+                    transcript.pending.retain(|tool| tool.id != id);
+                }
+            }
+        }
+
         if !subagent
             && own_record
             && let Some(entrypoint) = value["entrypoint"].as_str()
@@ -784,4 +812,12 @@ pub fn calls(root: &Path, transcript: &Transcript) -> io::Result<multi_link_mode
     }
     report.calls.sort_by_key(|call| call.at);
     Ok(report)
+}
+
+/// Unanswered own main-transcript tool calls in file order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingTool {
+    pub id: String,
+    pub name: String,
+    pub input: Value,
 }

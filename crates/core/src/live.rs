@@ -205,6 +205,10 @@ pub fn build(
         };
         let (counts, notable) = summarize_calls(s, calls, links);
         Card {
+            status: s.status,
+            needs: s.needs,
+            detail: s.detail.clone(),
+            status_since: s.status_since,
             id: s.id.clone(),
             harness: s.harness,
             state: s.state,
@@ -278,6 +282,12 @@ pub fn build(
         },
         groups,
         idle: LiveIdle {
+            your_turn: sessions
+                .iter()
+                .filter(|s| {
+                    !s.imported && !is_card(s) && s.status == multi_link_model::Status::YourTurn
+                })
+                .count(),
             count: idle.len(),
             repos: idle
                 .iter()

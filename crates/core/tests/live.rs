@@ -605,6 +605,7 @@ fn empty_report_window_boundaries_and_missing_parent_repo() {
     assert_eq!(
         empty.idle,
         LiveIdle {
+            your_turn: 0,
             count: 0,
             repos: vec![]
         }

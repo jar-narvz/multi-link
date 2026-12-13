@@ -37,6 +37,10 @@
           "rows": [
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00019-0000-4000-8000-000000008419",
               "harness": "claude",
               "state": "unknown",
@@ -63,6 +67,10 @@
             },
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00018-0000-4000-8000-000000008418",
               "harness": "claude",
               "state": "unknown",
@@ -89,6 +97,10 @@
             },
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00017-0000-4000-8000-000000008417",
               "harness": "claude",
               "state": "unknown",
@@ -115,6 +127,10 @@
             },
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00016-0000-4000-8000-000000008416",
               "harness": "claude",
               "state": "unknown",
@@ -141,6 +157,10 @@
             },
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00015-0000-4000-8000-000000008415",
               "harness": "claude",
               "state": "unknown",
@@ -167,6 +187,10 @@
             },
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00014-0000-4000-8000-000000008414",
               "harness": "claude",
               "state": "unknown",
@@ -193,6 +217,10 @@
             },
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00013-0000-4000-8000-000000008413",
               "harness": "claude",
               "state": "unknown",
@@ -219,6 +247,10 @@
             },
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00012-0000-4000-8000-000000008412",
               "harness": "claude",
               "state": "unknown",
@@ -245,6 +277,10 @@
             },
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00011-0000-4000-8000-000000008411",
               "harness": "claude",
               "state": "unknown",
@@ -271,6 +307,10 @@
             },
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00008-0000-4000-8000-000000008408",
               "harness": "claude",
               "state": "unknown",
@@ -297,6 +337,10 @@
             },
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00007-0000-4000-8000-000000008407",
               "harness": "claude",
               "state": "unknown",
@@ -323,6 +367,10 @@
             },
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00006-0000-4000-8000-000000008406",
               "harness": "claude",
               "state": "unknown",
@@ -349,6 +397,10 @@
             },
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00005-0000-4000-8000-000000008405",
               "harness": "claude",
               "state": "unknown",
@@ -377,6 +429,10 @@
         },
         {
           "kind": "session",
+          "status": "unknown",
+          "needs": null,
+          "detail": null,
+          "status_since": null,
           "id": "84c00001-0000-4000-8000-000000008401",
           "harness": "claude",
           "state": "unknown",
@@ -402,6 +458,10 @@
           "children": [
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00002-0000-4000-8000-000000008402",
               "harness": "claude",
               "state": "unknown",
@@ -437,6 +497,10 @@
               "children": [
                 {
                   "kind": "session",
+                  "status": "ended",
+                  "needs": null,
+                  "detail": null,
+                  "status_since": "2026-11-08T09:28:00.000Z",
                   "id": "84c000c2-0000-4000-8000-0000000084c2",
                   "harness": "codex",
                   "state": "unknown",
@@ -478,6 +542,10 @@
                 },
                 {
                   "kind": "session",
+                  "status": "working",
+                  "needs": null,
+                  "detail": null,
+                  "status_since": "2026-11-08T11:57:00.000Z",
                   "id": "84c00004-0000-4000-8000-000000008404",
                   "harness": "claude",
                   "state": "busy",
@@ -510,6 +578,10 @@
             },
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "84c00003-0000-4000-8000-000000008403",
               "harness": "claude",
               "state": "unknown",
@@ -552,6 +624,10 @@
       "rows": [
         {
           "kind": "session",
+          "status": "unknown",
+          "needs": null,
+          "detail": null,
+          "status_since": null,
           "id": "84c00010-0000-4000-8000-000000008410",
           "harness": "claude",
           "state": "unknown",
@@ -578,6 +654,10 @@
         },
         {
           "kind": "session",
+          "status": "unknown",
+          "needs": null,
+          "detail": null,
+          "status_since": null,
           "id": "84c00009-0000-4000-8000-000000008409",
           "harness": "claude",
           "state": "unknown",

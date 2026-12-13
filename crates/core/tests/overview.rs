@@ -105,6 +105,10 @@ fn older_keys_only_add_made_and_hook() {
                     "imported",
                     "state_since",
                     "started_by",
+                    "status",
+                    "needs",
+                    "detail",
+                    "status_since",
                 ] {
                     object.remove(field);
                 }

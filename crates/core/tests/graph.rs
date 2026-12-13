@@ -22,6 +22,10 @@ fn session(id: &str, harness: Harness, repo: &str, bursts: &[(&str, &str)]) -> S
         })
         .collect();
     Session {
+        status: multi_link_model::Status::Unknown,
+        needs: None,
+        detail: None,
+        status_since: None,
         id: id.to_string(),
         harness,
         transcript: Some(format!("transcripts/{id}.jsonl")),

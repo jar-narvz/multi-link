@@ -9,9 +9,13 @@ fn fixtures() -> PathBuf {
 }
 
 #[test]
-fn session_preserves_all_twenty_two_keys_and_nulls() {
+fn session_preserves_all_twenty_six_keys_and_nulls() {
     let instant = Timestamp::from_epoch_ms(0).unwrap();
     let session = Session {
+        status: multi_link_model::Status::Unknown,
+        needs: None,
+        detail: None,
+        status_since: None,
         id: "session".into(),
         harness: Harness::Claude,
         transcript: None,
@@ -36,7 +40,7 @@ fn session_preserves_all_twenty_two_keys_and_nulls() {
         state_since: None,
     };
     let value = serde_json::to_value(session).unwrap();
-    assert_eq!(value.as_object().unwrap().len(), 22);
+    assert_eq!(value.as_object().unwrap().len(), 26);
     assert_eq!(
         value,
         json!({
@@ -46,6 +50,7 @@ fn session_preserves_all_twenty_two_keys_and_nulls() {
             "started_at": "1970-01-01T00:00:00.000Z",
             "last_activity": "1970-01-01T00:00:00.000Z",
             "state": "unknown", "state_evidence": "no_signal",
+            "status":"unknown", "needs":null, "detail":null, "status_since":null,
             "segments": [], "subagents": [], "activity": [], "asked": null, "last_asked": null, "title": null, "started_by": null, "imported": false, "state_since": null
         })
     );
@@ -123,6 +128,8 @@ fn round_trip<T: DeserializeOwned + Serialize>(path: &std::path::Path) {
 
 #[test]
 fn every_expected_report_round_trips() {
+    round_trip::<SessionsReport>(&fixtures().join("expected/phase29/sessions.json"));
+    round_trip::<OverviewReport>(&fixtures().join("expected/phase29/overview.json"));
     round_trip::<OverviewReport>(&fixtures().join("expected/phase4/overview.json"));
     round_trip::<OverviewReport>(&fixtures().join("expected/phase5/overview.json"));
     for name in ["overview.json", "sessions.json", "sessions-2h.json"] {
@@ -331,4 +338,50 @@ fn link_launch_dir_is_optional_and_omitted_when_absent() {
     with_folder["launch_dir"] = json!("/target");
     assert_eq!(serde_json::to_value(&link).unwrap(), with_folder);
     assert_eq!(serde_json::from_value::<Link>(with_folder).unwrap(), link);
+}
+
+#[test]
+fn old_sessions_default_presentation_fields() {
+    let mut value: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/expected/phase29/sessions.json"
+    ))
+    .unwrap();
+    let session = &mut value["sessions"][0];
+    for field in ["status", "needs", "detail", "status_since"] {
+        session.as_object_mut().unwrap().remove(field);
+    }
+    let old: Session = serde_json::from_value(session.clone()).unwrap();
+    let encoded = serde_json::to_value(old).unwrap();
+    assert_eq!(encoded["status"], "unknown");
+    for field in ["needs", "detail", "status_since"] {
+        assert_eq!(encoded[field], Value::Null);
+    }
+}
+
+#[test]
+fn old_rows_and_cards_default_presentation_fields() {
+    let overview: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/expected/phase29/overview.json"
+    ))
+    .unwrap();
+    let live: Value =
+        serde_json::from_str(include_str!("../../../fixtures/expected/phase14/live.json")).unwrap();
+    let strip = |mut value: Value| {
+        for field in ["status", "needs", "detail", "status_since"] {
+            value.as_object_mut().unwrap().remove(field);
+        }
+        value
+    };
+    let row: SessionRow =
+        serde_json::from_value(strip(overview["repos"][0]["rows"][0].clone())).unwrap();
+    let card: Card = serde_json::from_value(strip(live["groups"][0]["head"].clone())).unwrap();
+    for value in [
+        serde_json::to_value(row).unwrap(),
+        serde_json::to_value(card).unwrap(),
+    ] {
+        assert_eq!(value["status"], "unknown");
+        for field in ["needs", "detail", "status_since"] {
+            assert_eq!(value[field], Value::Null);
+        }
+    }
 }

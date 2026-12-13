@@ -9,6 +9,10 @@
   "groups": [
     {
       "head": {
+        "status": "needs_you",
+        "needs": null,
+        "detail": null,
+        "status_since": "2026-11-10T22:12:00.000Z",
         "id": "14130000-0000-4000-8000-000000001413",
         "harness": "claude",
         "state": "waiting",
@@ -68,6 +72,10 @@
     },
     {
       "head": {
+        "status": "working",
+        "needs": null,
+        "detail": null,
+        "status_since": "2026-11-10T21:45:00.000Z",
         "id": "14110000-0000-4000-8000-000000001411",
         "harness": "claude",
         "state": "busy",
@@ -117,6 +125,10 @@
       },
       "children": [
         {
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T22:10:03.000Z",
           "id": "14210000-0000-4000-8000-000000001421",
           "harness": "codex",
           "state": "busy",
@@ -169,6 +181,10 @@
     },
     {
       "head": {
+        "status": "working",
+        "needs": null,
+        "detail": null,
+        "status_since": "2026-11-10T21:52:00.000Z",
         "id": "14120000-0000-4000-8000-000000001412",
         "harness": "claude",
         "state": "busy",
@@ -214,6 +230,10 @@
       },
       "children": [
         {
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T22:07:06.000Z",
           "id": "14220000-0000-4000-8000-000000001422",
           "harness": "codex",
           "state": "busy",
@@ -262,6 +282,10 @@
     },
     {
       "head": {
+        "status": "working",
+        "needs": null,
+        "detail": null,
+        "status_since": "2026-11-10T21:58:00.000Z",
         "id": "14150000-0000-4000-8000-000000001415",
         "harness": "claude",
         "state": "busy",
@@ -311,6 +335,10 @@
       },
       "children": [
         {
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T20:20:00.000Z",
           "id": "14250000-0000-4000-8000-000000001425",
           "harness": "codex",
           "state": "busy",
@@ -351,6 +379,10 @@
           }
         },
         {
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T21:20:04.000Z",
           "id": "14260000-0000-4000-8000-000000001426",
           "harness": "codex",
           "state": "busy",
@@ -396,6 +428,10 @@
           }
         },
         {
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T21:25:04.000Z",
           "id": "14270000-0000-4000-8000-000000001427",
           "harness": "codex",
           "state": "busy",
@@ -444,6 +480,10 @@
     },
     {
       "head": {
+        "status": "working",
+        "needs": null,
+        "detail": null,
+        "status_since": "2026-11-10T22:00:00.000Z",
         "id": "14160000-0000-4000-8000-000000001416",
         "harness": "claude",
         "state": "busy",
@@ -497,6 +537,10 @@
       },
       "children": [
         {
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T21:30:04.000Z",
           "id": "14280000-0000-4000-8000-000000001428",
           "harness": "codex",
           "state": "busy",
@@ -537,6 +581,10 @@
           }
         },
         {
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T21:32:03.000Z",
           "id": "14290000-0000-4000-8000-000000001429",
           "harness": "codex",
           "state": "busy",
@@ -584,6 +632,10 @@
     },
     {
       "head": {
+        "status": "stuck",
+        "needs": null,
+        "detail": null,
+        "status_since": "2026-11-10T21:50:00.000Z",
         "id": "14240000-0000-4000-8000-000000001424",
         "harness": "codex",
         "state": "stale",
@@ -624,6 +676,7 @@
     }
   ],
   "idle": {
+    "your_turn": 3,
     "count": 7,
     "repos": [
       "/home/dev/repo-m",

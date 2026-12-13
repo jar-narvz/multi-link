@@ -409,6 +409,10 @@ mod tests {
     }
     fn session(harness: Harness, state: State) -> Session {
         Session {
+            status: multi_link_model::Status::Unknown,
+            needs: None,
+            detail: None,
+            status_since: None,
             id: ID.into(),
             harness,
             transcript: Some("t.jsonl".into()),

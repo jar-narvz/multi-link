@@ -1,3 +1,7 @@
+#[path = "../phase29_snapshots.rs"]
+mod phase29_snapshots;
+pub use phase29_snapshots::expected as phase29_expected;
+
 use std::{fmt::Write, fs, path::Path};
 
 use ratatui::{
@@ -68,7 +72,10 @@ pub fn check_styles(buf: &Buffer, path: &Path) {
     }
     assert_eq!(
         rendered,
-        fs::read_to_string(path).unwrap(),
+        phase29_expected(
+            path.file_name().unwrap().to_str().unwrap(),
+            &fs::read_to_string(path).unwrap()
+        ),
         "{}",
         path.display()
     );

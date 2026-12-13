@@ -1,4 +1,8 @@
 //! Pure interaction state. Effects request work; they never contain a cached open decision.
+#[cfg(test)]
+#[path = "../tests/phase29_snapshots.rs"]
+mod phase29_snapshots;
+
 use std::{
     cell::Cell,
     collections::HashSet,
@@ -1484,7 +1488,9 @@ mod repo_tests {
         app.selection = app
             .targets(&view)
             .iter()
-            .position(|(repo, _)| repo.ends_with("repo-r"))
+            .position(|(repo, target)| {
+                repo.ends_with("repo-r") && matches!(target, Target::Hidden(_) | Target::Repo(_))
+            })
             .unwrap();
         app.update(Event::Key(KeyCode::Enter));
         app.offset = Some(time::UtcOffset::from_hms(-8, 0, 0).unwrap());
@@ -1674,7 +1680,10 @@ mod repo_tests {
             .collect::<String>();
         assert_eq!(
             actual,
-            include_str!("../../../fixtures/expected/tui/repo-phase6.txt")
+            super::phase29_snapshots::expected(
+                "repo-phase6.txt",
+                include_str!("../../../fixtures/expected/tui/repo-phase6.txt")
+            )
         );
     }
 }

@@ -309,6 +309,7 @@ mod tests {
 
     fn run(id: &str, ms: i64) -> Rollout {
         Rollout {
+            originator: None,
             id: id.into(),
             transcript: String::new(),
             cwd: "/repo".into(),

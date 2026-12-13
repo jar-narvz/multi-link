@@ -37,6 +37,7 @@ fn options(since: Option<Duration>) -> Options<'static> {
 }
 fn record(status: &str) -> SessionRecord {
     SessionRecord {
+        waiting_for: None,
         pid: 42,
         proc_start: "start".into(),
         session_id: "merged".into(),
@@ -139,6 +140,7 @@ fn claude_freshness_status_and_probe_precedence() {
 #[test]
 fn latest_codex_turn_governs_and_open_turn_uses_last_activity() {
     let mut rollout = Rollout {
+        originator: None,
         id: "codex".into(),
         transcript: "rollout.jsonl".into(),
         cwd: "/repo".into(),
@@ -222,6 +224,7 @@ fn merge_uses_transcript_fields_latest_record_and_bypasses_since() {
         serde_json::to_value(output.report).unwrap(),
         json!({
             "now":"2026-10-29T23:15:00.000Z", "skipped":[], "sessions":[{
+                "status":"working", "needs":null, "detail":null, "status_since":null,
                 "id":"merged", "harness":"claude", "transcript":".claude/projects/project/merged.jsonl",
                 "record":".claude/sessions/42.json", "host_session_id":null, "cwd":"/transcript-cwd",
                 "repo":"/transcript-cwd", "checkout":"/transcript-cwd", "branch":"main",
@@ -574,4 +577,239 @@ fn several_records_for_one_id_follow_the_not_gone_record() {
         .2,
         State::Busy
     );
+}
+
+#[test]
+fn phase29_status_rows_use_liveness_and_codex_originator() {
+    use multi_link_core::state::status;
+    use multi_link_model::{Harness, Status};
+    for (raw, live, expected) in [
+        ("waiting", Liveness::Unavailable, Status::NeedsYou),
+        ("busy", Liveness::Alive, Status::Working),
+        ("busy", Liveness::Unavailable, Status::Working),
+        ("idle", Liveness::Unavailable, Status::YourTurn),
+        ("idle", Liveness::Alive, Status::YourTurn),
+        ("idle", Liveness::Gone, Status::Ended),
+        ("busy", Liveness::Gone, Status::Ended),
+        ("future", Liveness::Unavailable, Status::Unknown),
+    ] {
+        let (state, evidence) = claude_state(now(), Some(&record(raw)), live);
+        assert_eq!(
+            status(state, evidence, Harness::Claude, None, live),
+            expected,
+            "{raw} {live:?}"
+        );
+    }
+    let (state, evidence) = claude_state(now(), None, Liveness::Unavailable);
+    assert_eq!(
+        status(
+            state,
+            evidence,
+            Harness::Claude,
+            None,
+            Liveness::Unavailable
+        ),
+        Status::Unknown
+    );
+    for (state, evidence, originator, expected) in [
+        (State::Stale, StateEvidence::OpenTurn, None, Status::Stuck),
+        (
+            State::Finished,
+            StateEvidence::TranscriptExit,
+            None,
+            Status::Ended,
+        ),
+        (
+            State::Unknown,
+            StateEvidence::TurnsComplete,
+            Some("codex_exec"),
+            Status::Ended,
+        ),
+        (
+            State::Unknown,
+            StateEvidence::TurnsComplete,
+            Some("Codex Desktop"),
+            Status::YourTurn,
+        ),
+        (
+            State::Unknown,
+            StateEvidence::TurnsComplete,
+            None,
+            Status::YourTurn,
+        ),
+        (
+            State::Unknown,
+            StateEvidence::NoSignal,
+            Some("codex_exec"),
+            Status::Unknown,
+        ),
+    ] {
+        assert_eq!(
+            status(
+                state,
+                evidence,
+                Harness::Codex,
+                originator,
+                Liveness::Unavailable
+            ),
+            expected
+        );
+    }
+}
+
+#[test]
+fn phase29_record_decides_transcript_refines_and_details_are_bounded() {
+    use multi_link_claude::PendingTool;
+    use multi_link_core::state::needs;
+    use multi_link_model::Needs;
+    let tool = |name: &str, input| PendingTool {
+        id: name.into(),
+        name: name.into(),
+        input,
+    };
+    let question = tool(
+        "AskUserQuestion",
+        json!({"questions":[{"question":"Which\ncolour?"}]}),
+    );
+    let plan = tool(
+        "ExitPlanMode",
+        json!({"plan":"Intro\n## Plan: add hello.txt\nbody"}),
+    );
+    let bash = tool("Bash", json!({"command":"cat\nhello.txt"}));
+    let mut r = record("waiting");
+    r.waiting_for = Some("permission prompt".into());
+    assert_eq!(
+        needs(State::Waiting, Some(&r), &[question.clone(), bash.clone()]),
+        (Some(Needs::Question), Some("Which colour?".into()))
+    );
+    assert_eq!(
+        needs(State::Waiting, Some(&r), &[plan]),
+        (Some(Needs::Question), Some("Plan: add hello.txt".into()))
+    );
+    assert_eq!(
+        needs(State::Waiting, Some(&r), &[bash]),
+        (Some(Needs::Approve), Some("Bash: cat hello.txt".into()))
+    );
+    for state in [
+        State::Idle,
+        State::Busy,
+        State::Stale,
+        State::Unknown,
+        State::Finished,
+    ] {
+        assert_eq!(
+            needs(state, Some(&r), std::slice::from_ref(&question)),
+            (None, None)
+        );
+    }
+    assert_eq!(
+        needs(State::Waiting, None, &[question]),
+        (Some(Needs::Approve), None)
+    );
+    for (waiting, expected) in [
+        (Some("input needed"), Some(Needs::Question)),
+        (Some("dialog open"), None),
+        (None, None),
+    ] {
+        r.waiting_for = waiting.map(str::to_owned);
+        assert_eq!(needs(State::Waiting, Some(&r), &[]), (expected, None));
+    }
+    r.waiting_for = Some("permission prompt".into());
+    for (input, text) in [
+        (json!({"file_path":"/a", "path":"/b"}), "Read: /a"),
+        (json!({"file_path":9, "path":"/b"}), "Read: /b"),
+        (
+            json!({"url":"https://example.test"}),
+            "Read: https://example.test",
+        ),
+        (json!({"pattern":"abc"}), "Read: abc"),
+        (json!({}), "Read"),
+    ] {
+        assert_eq!(
+            needs(State::Waiting, Some(&r), &[tool("Read", input)]),
+            (Some(Needs::Approve), Some(text.into()))
+        );
+    }
+    let (_, detail) = needs(
+        State::Waiting,
+        Some(&r),
+        &[tool("Bash", json!({"command":"é".repeat(70)}))],
+    );
+    assert_eq!(detail, Some(format!("Bash: {}…", "é".repeat(53))));
+}
+
+#[test]
+fn phase29_question_clears_on_answer_cancel_interrupt_and_resume() {
+    use multi_link_core::{Scanner, state::needs};
+    use multi_link_model::{Needs, Status};
+    for result in [
+        "Synthetic answer",
+        "The user doesn't want to proceed",
+        "[Request interrupted by user]",
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let path = ".claude/projects/project/merged.jsonl";
+        let mut lines = vec![
+            json!({"type":"user","sessionId":"merged","cwd":"/synthetic","timestamp":"2026-10-29T23:09:00Z","message":{"content":"Synthetic prompt"}}),
+            json!({"type":"assistant","sessionId":"merged","timestamp":"2026-10-29T23:10:00Z","message":{"content":[{"type":"tool_use","id":"question","name":"AskUserQuestion","input":{"questions":[{"question":"Which colour?"}]}}]}}),
+        ];
+        let save = |lines: &[Value]| {
+            write(
+                temp.path(),
+                path,
+                &lines
+                    .iter()
+                    .map(|line| format!("{line}\n"))
+                    .collect::<String>(),
+            )
+        };
+        save(&lines);
+        let mut r = record("waiting");
+        r.waiting_for = Some("permission prompt".into());
+        let parsed =
+            multi_link_claude::parse_file(temp.path(), &temp.path().join(path), false).unwrap();
+        assert_eq!(
+            needs(State::Waiting, Some(&r), &parsed.transcript.pending),
+            (Some(Needs::Question), Some("Which colour?".into()))
+        );
+        // An unrelated result cannot clear the pending question.
+        lines.push(json!({"type":"user","sessionId":"merged","message":{"content":[{"type":"tool_result","tool_use_id":"other","content":"Other result"}]}}));
+        save(&lines);
+        let parsed =
+            multi_link_claude::parse_file(temp.path(), &temp.path().join(path), false).unwrap();
+        assert_eq!(parsed.transcript.pending.len(), 1);
+        // Record precedence wins even during the lag before the matching result arrives.
+        write_record(temp.path(), 42, 1793315700000, "idle");
+        let mut scanner = Scanner::default();
+        let s = scanner
+            .sessions(temp.path(), &options(None))
+            .unwrap()
+            .report
+            .sessions
+            .remove(0);
+        assert_eq!(
+            (s.status, s.needs, s.detail),
+            (Status::YourTurn, None, None)
+        );
+        lines.push(json!({"type":"user","sessionId":"merged","timestamp":"2026-10-29T23:11:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"question","content":result}]}}));
+        save(&lines);
+        let parsed =
+            multi_link_claude::parse_file(temp.path(), &temp.path().join(path), false).unwrap();
+        assert!(parsed.transcript.pending.is_empty(), "{result}");
+        assert_eq!(
+            needs(State::Waiting, Some(&r), &parsed.transcript.pending),
+            (Some(Needs::Approve), None)
+        );
+        // Resume with a newer turn: the cached scanner cannot resurrect the old question.
+        lines.push(json!({"type":"user","sessionId":"merged","timestamp":"2026-10-29T23:14:00Z","message":{"content":"Synthetic resumed prompt"}}));
+        save(&lines);
+        write_record(temp.path(), 42, 1793315700000, "busy");
+        let s = scanner
+            .sessions(temp.path(), &options(None))
+            .unwrap()
+            .report
+            .sessions
+            .remove(0);
+        assert_eq!((s.status, s.needs, s.detail), (Status::Working, None, None));
+    }
 }

@@ -50,6 +50,10 @@
       "rows": [
         {
           "kind": "session",
+          "status": "needs_you",
+          "needs": "approve",
+          "detail": null,
+          "status_since": "2026-10-29T00:05:00.000Z",
           "id": "00000000-0000-4000-8000-000000005001",
           "harness": "claude",
           "state": "waiting",
@@ -71,6 +75,10 @@
         },
         {
           "kind": "session",
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-10-29T23:19:30.000Z",
           "id": "00000000-0000-4000-8000-000000005002",
           "harness": "claude",
           "state": "busy",
@@ -97,6 +105,10 @@
           "rows": [
             {
               "kind": "session",
+              "status": "your_turn",
+              "needs": null,
+              "detail": null,
+              "status_since": "2026-10-29T22:26:00.000Z",
               "id": "00000000-0000-4000-8000-000000005016",
               "harness": "claude",
               "state": "idle",
@@ -118,6 +130,10 @@
             },
             {
               "kind": "session",
+              "status": "your_turn",
+              "needs": null,
+              "detail": null,
+              "status_since": "2026-10-29T22:14:00.000Z",
               "id": "00000000-0000-4000-8000-000000005015",
               "harness": "claude",
               "state": "idle",
@@ -140,6 +156,10 @@
               "children": [
                 {
                   "kind": "session",
+                  "status": "your_turn",
+                  "needs": null,
+                  "detail": null,
+                  "status_since": "2026-10-29T22:17:00.000Z",
                   "id": "00000000-0000-4000-8000-000000005026",
                   "harness": "codex",
                   "state": "unknown",
@@ -183,6 +203,10 @@
             },
             {
               "kind": "session",
+              "status": "your_turn",
+              "needs": null,
+              "detail": null,
+              "status_since": "2026-10-29T22:09:00.000Z",
               "id": "00000000-0000-4000-8000-000000005014",
               "harness": "claude",
               "state": "idle",
@@ -205,6 +229,10 @@
               "children": [
                 {
                   "kind": "session",
+                  "status": "your_turn",
+                  "needs": null,
+                  "detail": null,
+                  "status_since": "2026-10-29T22:05:00.000Z",
                   "id": "00000000-0000-4000-8000-000000005024",
                   "harness": "codex",
                   "state": "unknown",
@@ -248,6 +276,10 @@
             },
             {
               "kind": "session",
+              "status": "your_turn",
+              "needs": null,
+              "detail": null,
+              "status_since": "2026-10-29T22:02:00.000Z",
               "id": "00000000-0000-4000-8000-000000005013",
               "harness": "claude",
               "state": "idle",
@@ -270,6 +302,10 @@
               "children": [
                 {
                   "kind": "session",
+                  "status": "your_turn",
+                  "needs": null,
+                  "detail": null,
+                  "status_since": "2026-10-29T22:00:00.000Z",
                   "id": "00000000-0000-4000-8000-000000005023",
                   "harness": "codex",
                   "state": "unknown",
@@ -313,6 +349,10 @@
             },
             {
               "kind": "session",
+              "status": "your_turn",
+              "needs": null,
+              "detail": null,
+              "status_since": "2026-10-29T21:57:00.000Z",
               "id": "00000000-0000-4000-8000-000000005012",
               "harness": "claude",
               "state": "idle",
@@ -334,6 +374,10 @@
             },
             {
               "kind": "session",
+              "status": "your_turn",
+              "needs": null,
+              "detail": null,
+              "status_since": "2026-10-29T21:51:00.000Z",
               "id": "00000000-0000-4000-8000-000000005011",
               "harness": "claude",
               "state": "idle",
@@ -356,6 +400,10 @@
               "children": [
                 {
                   "kind": "session",
+                  "status": "your_turn",
+                  "needs": null,
+                  "detail": null,
+                  "status_since": "2026-10-29T21:49:30.000Z",
                   "id": "00000000-0000-4000-8000-000000005021",
                   "harness": "codex",
                   "state": "unknown",
@@ -394,6 +442,10 @@
             },
             {
               "kind": "session",
+              "status": "unknown",
+              "needs": null,
+              "detail": null,
+              "status_since": null,
               "id": "00000000-0000-4000-8000-000000005003",
               "harness": "claude",
               "state": "unknown",
@@ -417,6 +469,10 @@
         },
         {
           "kind": "session",
+          "status": "your_turn",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-10-29T22:07:00.000Z",
           "id": "00000000-0000-4000-8000-000000005025",
           "harness": "codex",
           "state": "unknown",
@@ -465,6 +521,10 @@
       "rows": [
         {
           "kind": "session",
+          "status": "your_turn",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-10-29T23:19:00.000Z",
           "id": "00000000-0000-4000-8000-000000005031",
           "harness": "claude",
           "state": "idle",
@@ -486,6 +546,10 @@
         },
         {
           "kind": "session",
+          "status": "your_turn",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-10-29T22:58:00.000Z",
           "id": "00000000-0000-4000-8000-000000005042",
           "harness": "codex",
           "state": "unknown",
@@ -507,6 +571,10 @@
         },
         {
           "kind": "session",
+          "status": "your_turn",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-10-29T22:47:00.000Z",
           "id": "00000000-0000-4000-8000-000000005041",
           "harness": "codex",
           "state": "unknown",
@@ -542,6 +610,10 @@
       "rows": [
         {
           "kind": "session",
+          "status": "your_turn",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-10-29T23:05:00.000Z",
           "id": "00000000-0000-4000-8000-000000005052",
           "harness": "codex",
           "state": "unknown",
@@ -563,6 +635,10 @@
         },
         {
           "kind": "session",
+          "status": "your_turn",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-10-29T22:35:00.000Z",
           "id": "00000000-0000-4000-8000-000000005051",
           "harness": "codex",
           "state": "unknown",

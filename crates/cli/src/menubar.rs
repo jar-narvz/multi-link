@@ -34,11 +34,19 @@ pub struct MenubarArgs {
     now: Option<Timestamp>,
 }
 
+#[derive(Default, Serialize)]
+struct Statuses {
+    needs_you: usize,
+    your_turn: usize,
+    working: usize,
+    stuck: usize,
+}
 #[derive(Serialize)]
 struct Report {
     v: u8,
     now: Timestamp,
     waiting: usize,
+    statuses: Statuses,
     running: bool,
     repos: Vec<Repo>,
 }
@@ -88,6 +96,7 @@ fn project_with_rows(
         v: 1,
         now,
         waiting: 0,
+        statuses: Statuses::default(),
         running: false,
         repos: Vec::new(),
     };
@@ -96,7 +105,10 @@ fn project_with_rows(
     let repos: BTreeSet<_> = sessions
         .iter()
         .filter(|s| {
-            !s.imported && (in_window(s, now) || matches!(s.state, State::Waiting | State::Stale))
+            !s.imported
+                && (in_window(s, now)
+                    || matches!(s.state, State::Waiting | State::Stale)
+                    || s.status == multi_link_model::Status::YourTurn)
         })
         .map(|s| s.repo.as_str())
         .collect();
@@ -129,6 +141,13 @@ fn project_with_rows(
                     {
                         report.waiting += 1;
                     }
+                }
+                match row["status"].as_str() {
+                    Some("needs_you") => report.statuses.needs_you += 1,
+                    Some("your_turn") => report.statuses.your_turn += 1,
+                    Some("working") => report.statuses.working += 1,
+                    Some("stuck") => report.statuses.stuck += 1,
+                    _ => {}
                 }
                 rows.push(flattened);
             }
