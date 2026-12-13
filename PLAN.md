@@ -4220,7 +4220,11 @@ TUI theme; new surfaces.
   `crates/cli/src/web.rs` (only where they read `state` for a look), `crates/core/tests/graph.rs`,
   `crates/core/tests/live.rs`, `crates/tui/tests/started.rs` (constructors); and the literal `Rollout`
   constructors `crates/core/src/link.rs` (unit-test helper only) and `crates/core/tests/sessions.rs` (amendment
-  2026-12-12, Codex stopped on scope).
+  2026-12-12, Codex stopped on scope); test code only, anywhere in the workspace: `crates/*/tests/*.rs` and `#[cfg(test)]`
+  modules (e.g. `crates/tui/tests/{home,view,timeline}.rs`, `crates/core/tests/{overview,phase6}.rs`,
+  `crates/cli/tests/cli.rs`, `crates/core/src/scanner.rs`, `crates/tui/src/app.rs` tests) where an expectation or
+  key guard must take the four new fields or V3's words (second amendment 2026-12-12). Non-test code outside the
+  list stays out of scope.
 - Answer keys: every existing key that serialises Session / SessionRow / Card gains the new fields. Codex
   regenerates them and lists each; a guard proves nothing else moved: for each changed key, `jq 'walk(if type ==
   "object" then del(.status, .needs, .detail, .status_since) else . end)'` of the new file equals the old file
@@ -4287,6 +4291,15 @@ TUI theme; new surfaces.
 `hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost, terminal style in 27.2b), phone through Tailscale in Phase 28 (owner choice 2026-12-12, replacing "phone on LAN"; on hold), state colours in Phase 29 (board-states, palette G), timeline / step graph and browser notifications as Phases 30–31 · notarized download (if the owner enrolls).
 
 ## Review log
+
+### 2026-12-12 — Step 29.1 second Files amendment (Codex stopped on test scope)
+Codex implemented the code and the three Phase 29 keys pass, then stopped: historical guards in
+`crates/core/tests/{overview,phase6}.rs` must also strip `status / needs / detail / status_since`, and
+`crates/tui/tests/{home,view}.rs` hold the old phrases. Its diagnostic run also fails tests in `cli/tests/cli.rs`,
+`tui/tests/timeline.rs` and test modules of `core/src/scanner.rs` and `tui/src/app.rs`, mostly because the existing
+keys are not yet regenerated. "Tests next to each" was too vague; 29.1 now allows test code anywhere in the
+workspace, limited to the new fields and V3's words. Non-test code scope is unchanged. Codex's partial PROGRESS
+entry stays and is completed on resume.
 
 ### 2026-12-12 — Step 29.1 Files amendment (Codex stopped on scope)
 Codex stopped before any code: keeping `session_meta.payload.originator` on `Rollout` (V2's exec / app split) also
