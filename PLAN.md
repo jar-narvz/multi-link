@@ -4273,8 +4273,26 @@ TUI theme; new surfaces.
   `sh fixtures/expected/web/check.sh` → exit 0 (Claude, outside the sandbox); the live page over
   `fixtures/sessions-phase29` in the built-in browser, light and dark, compared with the board's web column.
 
+### Step 29.4b — Terminal.app gets 256 colours even with a leaked `COLORTERM` (Codex)
+- Bug (owner, 2026-12-26, menu bar → Open TUI in Terminal.app on macOS 15.7.3): grey, white and blue blocks instead of
+  the palette. Cause, measured: the menu-bar app had been started from a Claude session, so it carried
+  `COLORTERM=truecolor`; Terminal and the TUI inherited it (`TERM_PROGRAM=Apple_Terminal`), and this Terminal.app does
+  not support 24-bit colour codes. In a PTY, the installed 1.21 wrote 8799 RGB codes and 0 indexed with the variable,
+  0 and 7627 without it.
+- Fix: when `TERM_PROGRAM` is exactly `Apple_Terminal`, the TUI ignores `COLORTERM` (so 256 colours). `NO_COLOR` still
+  wins. Every other terminal keeps today's rule. Why in the TUI and not in the menu-bar app: any parent can leak the
+  variable, and the TUI is the one place that knows its own terminal. Why no version check: 256 colours display
+  correctly in every Terminal.app; the cost is slightly less exact card tints on a version that supports 24-bit.
+- Files: `crates/cli/src/tui.rs` (a small pure helper next to `run`, plus unit tests), `docs/reference.md` (the
+  Colour line), `PROGRESS.md`
+- Verify: test first (red, then green): `Apple_Terminal` + `truecolor` / `24bit` → indexed; `Apple_Terminal` +
+  `NO_COLOR=1` → no colour; `iTerm.app`, missing and unknown `TERM_PROGRAM` + `truecolor` → truecolor.
+  `TZ=UTC cargo test --workspace` (0 failed), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`. Claude, outside the sandbox: the PTY count on the built binary → 0 RGB codes for
+  `Apple_Terminal` + `truecolor`, still RGB for `iTerm.app`; the real Terminal.app window looks right.
+
 ### Step 29.5 — Real check, docs, Release 1.22, owner check (Claude)
-- Depends on: 29.2–29.4. All three surfaces against real `~` at one moment: the same sessions read the same status
+- Depends on: 29.2–29.4b. All three surfaces against real `~` at one moment: the same sessions read the same status
   everywhere; a real approval and "your turn" show as pinned, and a real question shows as `question` if 29.0
   pinned detection, else as plain "needs you". README "Using it" and `docs/reference.md`
   states table use the new words; Limitations keep "Codex waiting unsupported" and add the question fallback if
