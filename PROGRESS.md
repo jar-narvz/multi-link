@@ -1,7 +1,10 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29: Step 29.4 is done (2026-12-12). Next: Step 29.5, real check, docs, Release 1.22 and the owner check (Claude).**
+**Phase 29: Step 29.4b is done (2026-12-26). Next: Step 29.5, real check, docs, Release 1.22 and the owner check (Claude).**
+- Step 29.4b: exact `TERM_PROGRAM=Apple_Terminal` ignores inherited `COLORTERM`; nonempty `NO_COLOR` still
+  wins. Test-first regression passes; workspace 786 passed, 0 failed, 1 ignored; clippy and fmt pass.
+  Web socket tests passed here; no loopback-denied failures to rerun.
 - Web: palette G cards (tint and border by the most urgent row status), status symbols and words, tool-name
   colours, escaped `detail`, `your_turn` rows kept in folded cards; the header shows `statuses` counts
   ("◆ 4 need you · ◇ 3 your turn · ● 1 working · ! 1 stuck"). Old JSON keeps the legacy look and pills. Light
@@ -1188,6 +1191,189 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-26 — Step 29.4b: Terminal.app ignores leaked COLORTERM — Codex
+- Did: Extracted a pure terminal theme selector next to `run`; exactly `Apple_Terminal` suppresses
+  `COLORTERM`, while the existing theme still applies nonempty `NO_COLOR` first. Added a table-driven
+  regression covering truecolor/24bit, NO_COLOR precedence/empty values, iTerm, missing/unknown terminal,
+  case-sensitive terminal matching and indexed fallbacks. Updated the Colour line.
+- Changed: `crates/cli/src/tui.rs`, `docs/reference.md`, `PROGRESS.md`.
+- Verify: Rust commands used the AGENTS.md PATH export. Actual output excerpts follow.
+  Test first: extracted the existing selector unchanged before applying the terminal exception.
+  `TZ=UTC cargo test -p multi-link terminal_theme_ignores_leaked_colorterm_only_for_apple_terminal`
+  → red (cargo reported failure):
+```text
+assertion `left == right` failed: TERM_PROGRAM=Some("Apple_Terminal"), COLORTERM=Some("truecolor"), NO_COLOR=None
+  left: Truecolor
+ right: Indexed
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 61 filtered out; finished in 0.00s
+```
+  Same command after the fix → exit 0:
+```text
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 0.00s
+```
+  `TZ=UTC cargo test --workspace` → exit 0; 786 passed, 0 failed, 1 ignored, summed from the actual
+  per-target output below (including web unit/socket tests and all four web integration tests):
+```text
+     Running unittests src/main.rs (target/debug/deps/multi_link-31412ddde5f63d8f)
+test result: ok. 62 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+     Running tests/canonical_path.rs (target/debug/deps/canonical_path-af647fd5264b84af)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+     Running tests/cli.rs (target/debug/deps/cli-b765156cebd84e2a)
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.45s
+     Running tests/graph.rs (target/debug/deps/graph-2d4098f25393ecbe)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+     Running tests/hook_check.rs (target/debug/deps/hook_check-d5888cd3f2b67c85)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s
+     Running tests/live.rs (target/debug/deps/live-02b5a4b4444a8977)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/menubar.rs (target/debug/deps/menubar-0d4852c0bfeba094)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.13s
+     Running tests/open_jump.rs (target/debug/deps/open_jump-ff16684d228abbaa)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.38s
+     Running tests/phase12.rs (target/debug/deps/phase12-5bc295657f504b36)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/phase13.rs (target/debug/deps/phase13-8a1638cd1a0f6386)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/phase9.rs (target/debug/deps/phase9-846ab522aa1b268f)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/setup.rs (target/debug/deps/setup-472ab9e287449db8)
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+     Running tests/web.rs (target/debug/deps/web-bf5d98b0984b583b)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.13s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_claude-9917c84d1cacae9b)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/app_record.rs (target/debug/deps/app_record-f98822cd6d20d17a)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/calls.rs (target/debug/deps/calls-f45f0e8926dace76)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/fixtures.rs (target/debug/deps/fixtures-26eccd21d683861e)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+     Running tests/invocation.rs (target/debug/deps/invocation-de65eae2e1f7217e)
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+     Running tests/last_turn.rs (target/debug/deps/last_turn-8cb5fba97a3fe813)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/phase6.rs (target/debug/deps/phase6-ed8d2345c3e3b335)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/phase7.rs (target/debug/deps/phase7-dc076ea0bf46e24f)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_codex-affaa4290ba4961c)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/calls.rs (target/debug/deps/calls-efd5c21e46f424b0)
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/compressed.rs (target/debug/deps/compressed-ac78c4765723b765)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.67s
+     Running tests/fixtures.rs (target/debug/deps/fixtures-5325253fc79e1206)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/phase6.rs (target/debug/deps/phase6-2e345f4338394c16)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_core-9e6a70dbe4a4714c)
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s
+     Running tests/compressed.rs (target/debug/deps/compressed-d890078dbc35137f)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/graph.rs (target/debug/deps/graph-3f84e9acca3f8fff)
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/graph_commit.rs (target/debug/deps/graph_commit-bafd3901467d4934)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+     Running tests/hook.rs (target/debug/deps/hook-fe80f0249b9dda7a)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+     Running tests/links.rs (target/debug/deps/links-29b6975d9b1cfe3e)
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+     Running tests/live.rs (target/debug/deps/live-08d886b64a4734fb)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/open_jump.rs (target/debug/deps/open_jump-29a231bb42552a19)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+     Running tests/overview.rs (target/debug/deps/overview-795556a6cc679383)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+     Running tests/parallel_scan.rs (target/debug/deps/parallel_scan-1efbb392b0b38e03)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.77s
+     Running tests/phase6.rs (target/debug/deps/phase6-0217048398bfd8d0)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/repo_probe.rs (target/debug/deps/repo_probe-19665bd06ae7c250)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+     Running tests/session_end.rs (target/debug/deps/session_end-3b1e42e3e5137a65)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/sessions.rs (target/debug/deps/sessions-e364736f4509c3ce)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+     Running tests/started.rs (target/debug/deps/started-6e9d27c42c6b934c)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+     Running tests/transcript_exit.rs (target/debug/deps/transcript_exit-2f050564b599e342)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_hook-6cafd12dec785c7d)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/hook.rs (target/debug/deps/hook-3b8ae93c7d80fa44)
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+     Running tests/settings.rs (target/debug/deps/settings-1f3e2490bb2e7bc1)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_model-e6df90539d83e813)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/calls.rs (target/debug/deps/calls-6d7c6949ea190aa3)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/graph.rs (target/debug/deps/graph-43dbbd2e85cd95e3)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/live.rs (target/debug/deps/live-d0f4a65a979c930a)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/model.rs (target/debug/deps/model-ccf8375865371958)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_plan-8ccacc3c21fd9d51)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/fixtures.rs (target/debug/deps/fixtures-b32bc668cb7019c2)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_tui-1357020b0a8558cf)
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+     Running tests/graph.rs (target/debug/deps/graph-abea2a51b0a0784a)
+test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+     Running tests/home.rs (target/debug/deps/home-975c7ae64c386ac0)
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+     Running tests/live.rs (target/debug/deps/live-ec3aa0cd81b77f06)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+     Running tests/loading.rs (target/debug/deps/loading-99ee494e963ceee4)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+     Running tests/loading_app.rs (target/debug/deps/loading_app-c93fa955a781ef22)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/palette_g.rs (target/debug/deps/palette_g-1d1defb38d1f1ad0)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/phase29_snapshots.rs (target/debug/deps/phase29_snapshots-5993ed74cb7bc64e)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/phase6_shape.rs (target/debug/deps/phase6_shape-f1d287aa28de45a4)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/phase8_shape.rs (target/debug/deps/phase8_shape-ee141c0b9ec6e8ce)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/started.rs (target/debug/deps/started-0d54a1765c0a6f87)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/theme.rs (target/debug/deps/theme-065391ec99374f6c)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/timeline.rs (target/debug/deps/timeline-58dcf3b660434602)
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/view.rs (target/debug/deps/view-e72e1498f74d22ad)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests multi_link_claude
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests multi_link_codex
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests multi_link_core
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests multi_link_hook
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests multi_link_model
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests multi_link_plan
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests multi_link_tui
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+  `cargo clippy --workspace --all-targets -- -D warnings` → exit 0:
+```text
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.51s
+```
+  `cargo fmt --check` → exit 0, no output. `git diff --check` → exit 0, no output.
+- Review (Claude, 2026-12-26): clean, 0 findings, only the step's files. Mode: Codex loop (`CODEX: OK`, 0% / 0%).
+  Re-ran: `TZ=UTC cargo test --workspace --locked` → 786 passed, 0 failed, 1 ignored; clippy and fmt exit 0. PTY
+  count on `target/debug/multi-link tui`: `Apple_Terminal` + `truecolor` → 0 RGB / 11696 indexed; `Apple_Terminal`
+  without it → 0 / 12802; `iTerm.app` + `truecolor` → 12769 / 0. Real Terminal.app 455.1 window started with
+  `COLORTERM=truecolor`: palette G as intended (screenshot checked, not committed: it shows prompts).
+- Gotchas: No loopback bind failures occurred in this run. The pre-existing README.md edit was left
+  untouched. PLAN.md unchanged; nothing staged or committed.
 
 ### 2026-12-12 — Step 29.4: Web page in palette G — Codex
 - Did: Synced board27-mockup-t.html with board-states palette G first, then copied its style to app.css excluding
