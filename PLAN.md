@@ -4291,8 +4291,28 @@ TUI theme; new surfaces.
   `cargo fmt --check`. Claude, outside the sandbox: the PTY count on the built binary → 0 RGB codes for
   `Apple_Terminal` + `truecolor`, still RGB for `iTerm.app`; the real Terminal.app window looks right.
 
+### Step 29.4c — A dead session stops saying "needs you" after 24 h (Codex)
+- Bug (29.5 real check, 2026-12-26): a sandbox session killed on 2026-12-01 with its permission prompt open still
+  showed `◆ approve · since Dec 1` and `ml 1`. It has no session record, no `SessionEnd` record and no clean exit in
+  its transcript, so its last hook `waiting` record is never cleared, and design H8 gives that fallback no age limit.
+  Without a fix it stays on every surface forever. 1 of the owner's 8 listed Claude sessions.
+- Rule (amends H8): a hook-only `waiting` (no session record) counts while `now − latest waiting record's at` ≤ 24 h;
+  after that the session falls through to the existing transcript-only row (`unknown` / `no_signal`) and the `--since`
+  window hides it like any other. Exactly 24 h still counts; an `at` in the future still counts. A session **with** a
+  record is untouched: it may wait for days and stays `needs_you`. Why 24 h: H8's own reason is "a session can wait
+  overnight"; every live session seen since Step 2.1 has a record, so the fallback mostly serves missing records.
+  Cost, documented: a live session with no record that has waited over 24 h is no longer flagged.
+- Files: `crates/core/src/sessions.rs` (or `crates/core/src/scanner.rs`, where the waiting set is built; one place
+  only, and it must hold on a cached re-scan as time passes), tests in `crates/core/tests/hook.rs`,
+  `docs/output-schema.md` (the hook row of the state table and Hook records → Waiting), `docs/reference.md`
+  (Limitations: one line), `PROGRESS.md`. Claude: `docs/design.md` H8 row.
+- Verify: test first (red, then green): 24 h → `waiting` / `hook`; 24 h + 1 s → `unknown` / `no_signal`, and hidden by
+  a 2 h window; a record-backed `waiting` older than 24 h → still `waiting`; one `Scanner` reused with a later `now`
+  crosses the limit without any file change. `TZ=UTC cargo test --workspace` (0 failed), clippy, fmt as in 29.1; every
+  answer key exits 0 **unchanged** (if one needs a change, stop and say which). Claude: real data → `needs_you` 0.
+
 ### Step 29.5 — Real check, docs, Release 1.22, owner check (Claude)
-- Depends on: 29.2–29.4b. All three surfaces against real `~` at one moment: the same sessions read the same status
+- Depends on: 29.2–29.4c. All three surfaces against real `~` at one moment: the same sessions read the same status
   everywhere; a real approval and "your turn" show as pinned, and a real question shows as `question` if 29.0
   pinned detection, else as plain "needs you". README "Using it" and `docs/reference.md`
   states table use the new words; Limitations keep "Codex waiting unsupported" and add the question fallback if
@@ -4309,6 +4329,11 @@ TUI theme; new surfaces.
 `hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost, terminal style in 27.2b), phone through Tailscale in Phase 28 (owner choice 2026-12-12, replacing "phone on LAN"; on hold), state colours in Phase 29 (board-states, palette G), timeline / step graph and browser notifications as Phases 30–31 · notarized download (if the owner enrolls).
 
 ## Review log
+
+### 2026-12-26 — Step 29.4c amends design H8 (Claude, found in the 29.5 real check)
+H8 said "no freshness limit" for hook `waiting`. That holds for a record-backed wait (H11), but a session killed at a
+prompt leaves only the hook record, and nothing ever clears it. Rejected: dropping the hook fallback (it still covers
+missing records); probing for the process (no record means no pid to check). Accepted: a 24 h limit on the fallback only.
 
 ### 2026-12-12 — Step 29.1 second Files amendment (Codex stopped on test scope)
 Codex implemented the code and the three Phase 29 keys pass, then stopped: historical guards in
