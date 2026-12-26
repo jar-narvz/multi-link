@@ -93,8 +93,10 @@ The real terminal uses your own font.*
   codex done`. Repos with no activity in the window share one `quiet` line.
 - **Codex Desktop imports are hidden** (they are Claude chats copied into Codex Desktop, not runs); the
   footer counts them.
-- **Colour** uses truecolor when `COLORTERM` is `truecolor`/`24bit`, else 256 colours; `NO_COLOR` keeps
-  every glyph and word. Below 80 columns the branch drops first, then labels shorten on a word boundary.
+- **Colour** uses truecolor when `COLORTERM` is `truecolor`/`24bit`, else 256 colours. Terminal.app
+  (`TERM_PROGRAM=Apple_Terminal`) always uses 256 colours, ignoring inherited `COLORTERM` values.
+  A nonempty `NO_COLOR` overrides both and keeps every glyph and word. Below 80 columns the branch drops
+  first, then labels shorten on a word boundary.
 
 ## Repo view
 

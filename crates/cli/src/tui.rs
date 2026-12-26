@@ -339,12 +339,28 @@ fn app_key(key: KeyEvent) -> KeyCode {
     }
 }
 
+/// Terminal.app can inherit COLORTERM from a truecolor parent without supporting RGB codes.
+fn terminal_theme(
+    term_program: Option<&std::ffi::OsStr>,
+    colorterm: Option<&std::ffi::OsStr>,
+    no_color: Option<&std::ffi::OsStr>,
+) -> multi_link_tui::theme::Theme {
+    let colorterm = if term_program == Some(std::ffi::OsStr::new("Apple_Terminal")) {
+        None
+    } else {
+        colorterm
+    };
+    multi_link_tui::theme::Theme::from_env(colorterm.and_then(|value| value.to_str()), no_color)
+}
+
 pub fn run(args: TuiArgs) -> Result<(), Box<dyn std::error::Error>> {
     let root = args.root.clone().map(Ok).unwrap_or_else(super::home)?;
     let colorterm = std::env::var_os("COLORTERM");
     let no_color = std::env::var_os("NO_COLOR");
-    let theme = multi_link_tui::theme::Theme::from_env(
-        colorterm.as_deref().and_then(|value| value.to_str()),
+    let term_program = std::env::var_os("TERM_PROGRAM");
+    let theme = terminal_theme(
+        term_program.as_deref(),
+        colorterm.as_deref(),
         no_color.as_deref(),
     );
     let screen = Screen::enter(TerminalModes)?;
@@ -502,6 +518,45 @@ mod tests {
     use crossterm::event::KeyCode;
     use multi_link_tui::Effect;
     use std::{cell::RefCell, rc::Rc};
+
+    #[test]
+    fn terminal_theme_ignores_leaked_colorterm_only_for_apple_terminal() {
+        use multi_link_tui::theme::ColorMode::{Indexed, NoColor, Truecolor};
+        use std::ffi::OsStr;
+
+        for (terminal, colorterm, no_color, expected) in [
+            (Some("Apple_Terminal"), Some("truecolor"), None, Indexed),
+            (Some("Apple_Terminal"), Some("24bit"), None, Indexed),
+            (
+                Some("Apple_Terminal"),
+                Some("truecolor"),
+                Some("1"),
+                NoColor,
+            ),
+            (Some("Apple_Terminal"), Some("24bit"), Some("1"), NoColor),
+            (Some("Apple_Terminal"), Some("truecolor"), Some(""), Indexed),
+            (Some("iTerm.app"), Some("truecolor"), None, Truecolor),
+            (None, Some("truecolor"), None, Truecolor),
+            (Some("unknown"), Some("truecolor"), None, Truecolor),
+            (Some("apple_terminal"), Some("truecolor"), None, Truecolor),
+            (Some("iTerm.app"), Some("24bit"), None, Truecolor),
+            (Some("iTerm.app"), Some("truecolor"), Some("1"), NoColor),
+            (Some("iTerm.app"), Some("truecolor"), Some(""), Truecolor),
+            (Some("iTerm.app"), None, None, Indexed),
+            (None, Some("unknown"), None, Indexed),
+        ] {
+            assert_eq!(
+                terminal_theme(
+                    terminal.map(OsStr::new),
+                    colorterm.map(OsStr::new),
+                    no_color.map(OsStr::new),
+                )
+                .mode,
+                expected,
+                "TERM_PROGRAM={terminal:?}, COLORTERM={colorterm:?}, NO_COLOR={no_color:?}"
+            );
+        }
+    }
 
     #[test]
     fn control_c_uses_the_same_quit_effect_as_q() {
