@@ -62,6 +62,7 @@ impl LoadProgress {
 }
 
 /// Reuse this refresh's batch results during session assembly.
+#[derive(Clone)]
 struct BatchProcessProbe {
     results: HashMap<(u32, String), Liveness>,
 }
@@ -162,6 +163,11 @@ pub struct OverviewOutput {
 #[derive(Default)]
 pub struct Scanner {
     root: Option<PathBuf>,
+    directories: HashMap<PathBuf, io::Result<Vec<PathBuf>>>,
+    rollout_manifest: Option<io::Result<Vec<PathBuf>>>,
+    app_manifest: Option<AppManifest>,
+    resolver_scan: Option<ClaudeScan>,
+    pass: Option<Pass>,
     // Last assembled states decide whether opening needs a process snapshot.
     open_context: Option<(RepoMode, bool)>,
     parse_threads: Option<usize>,
@@ -198,12 +204,74 @@ type ClaudeInputs = (
     Vec<ReadFailure>,
 );
 
+type AppManifest = (Vec<PathBuf>, Vec<(String, io::Error)>);
+
 struct Inputs {
     claude: ClaudeScan,
     codex: Discovery,
     hooks: crate::hook::Records,
     waiting: HashSet<String>,
     invocations: Vec<multi_link_claude::Invocation>,
+}
+
+// io::Error is not Clone; preserve OS codes as well as custom diagnostics.
+fn copy_error(error: &io::Error) -> io::Error {
+    error.raw_os_error().map_or_else(
+        || io::Error::new(error.kind(), error.to_string()),
+        io::Error::from_raw_os_error,
+    )
+}
+
+fn copy_claude(scan: &ClaudeScan) -> ClaudeScan {
+    ClaudeScan {
+        transcripts: scan.transcripts.clone(),
+        records: scan.records.clone(),
+        bad_records: scan.bad_records.clone(),
+        app_records: scan.app_records.clone(),
+        skipped: scan.skipped.clone(),
+    }
+}
+
+impl Inputs {
+    fn copy(&self) -> Self {
+        Self {
+            claude: copy_claude(&self.claude),
+            codex: Discovery {
+                rollouts: self.codex.rollouts.clone(),
+                skipped: self.codex.skipped.clone(),
+                unreadable: self
+                    .codex
+                    .unreadable
+                    .iter()
+                    .map(|r| ReadFailure {
+                        file: r.file.clone(),
+                        error: copy_error(&r.error),
+                    })
+                    .collect(),
+            },
+            hooks: self.hooks.clone(),
+            waiting: self.waiting.clone(),
+            invocations: self.invocations.clone(),
+        }
+    }
+}
+
+struct Pass {
+    root: PathBuf,
+    state_dir: PathBuf,
+    now: Timestamp,
+    mode: RepoMode,
+    inputs: Inputs,
+    probe: BatchProcessProbe,
+}
+
+impl Pass {
+    fn matches(&self, root: &Path, options: &Options<'_>) -> bool {
+        self.root == root
+            && self.now == options.now
+            && self.mode == options.repo_mode
+            && self.state_dir == options.state_dir
+    }
 }
 
 enum ParseJob {
@@ -251,20 +319,106 @@ impl Scanner {
         self.progress = Some(progress);
     }
 
+    /// Share one discovery and liveness sample with every assembly in a UI tick.
+    /// Windows may differ inside the closure; a subsequent call starts fresh.
+    pub fn in_pass<T>(
+        &mut self,
+        root: &Path,
+        options: &Options<'_>,
+        run: impl FnOnce(&mut Self) -> io::Result<T>,
+    ) -> io::Result<T> {
+        let inputs = self.read(root, options)?;
+        let probe = self.batch_probe(options, &inputs);
+        let previous = self.pass.replace(Pass {
+            root: root.to_owned(),
+            state_dir: options.state_dir.clone(),
+            now: options.now,
+            mode: options.repo_mode,
+            inputs,
+            probe,
+        });
+        let result = run(self);
+        self.pass = previous;
+        result
+    }
+
+    fn batch_probe(&self, options: &Options<'_>, inputs: &Inputs) -> BatchProcessProbe {
+        if let Some(pass) = &self.pass
+            && self
+                .root
+                .as_deref()
+                .is_some_and(|root| pass.matches(root, options))
+        {
+            return pass.probe.clone();
+        }
+        let requests: Vec<_> = inputs
+            .claude
+            .records
+            .iter()
+            .map(|r| (r.pid, r.proc_start.as_str()))
+            .collect();
+        BatchProcessProbe {
+            results: requests
+                .iter()
+                .zip(options.probe.batch(&requests))
+                .map(|((pid, start), live)| ((*pid, (*start).to_owned()), live))
+                .collect(),
+        }
+    }
+
+    // A generation keeps successful listings and failures alike. Readers retain
+    // their own error policies without enumerating a directory a second time.
+    fn children(&mut self, path: &Path) -> io::Result<Vec<PathBuf>> {
+        self.directories
+            .entry(path.to_owned())
+            .or_insert_with(|| children(path))
+            .as_ref()
+            .map(Clone::clone)
+            .map_err(copy_error)
+    }
+
+    fn rollout_paths(&mut self, root: &Path) -> io::Result<Vec<PathBuf>> {
+        if self.rollout_manifest.is_none() {
+            self.rollout_manifest = Some(rollout_paths(&root.join(".codex/sessions")));
+        }
+        match self.rollout_manifest.as_ref().unwrap() {
+            Ok(paths) => Ok(paths.clone()),
+            Err(error) => Err(copy_error(error)),
+        }
+    }
+
+    fn app_paths(&mut self, root: &Path) -> AppManifest {
+        let (paths, failures) = self
+            .app_manifest
+            .get_or_insert_with(|| app_record_paths(root));
+        (
+            paths.clone(),
+            failures
+                .iter()
+                .map(|(p, e)| (p.clone(), copy_error(e)))
+                .collect(),
+        )
+    }
+
     fn parse_jobs(&mut self, root: &Path) -> Vec<ParseJob> {
         let mut jobs = Vec::new();
-        for project in children(&root.join(".claude/projects")).unwrap_or_default() {
+        for project in self
+            .children(&root.join(".claude/projects"))
+            .unwrap_or_default()
+        {
             if !project.is_dir() {
                 continue;
             }
-            for path in children(&project).unwrap_or_default() {
+            for path in self.children(&project).unwrap_or_default() {
                 if !path.is_file() || !extension(&path, "jsonl") {
                     continue;
                 }
                 let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
                     continue;
                 };
-                let subs = children(&project.join(id).join("subagents")).unwrap_or_default();
+                let subs = self
+                    .children(&project.join(id).join("subagents"))
+                    .unwrap_or_default();
                 for (path, subagent) in std::iter::once((path, false)).chain(
                     subs.into_iter()
                         .filter(|p| {
@@ -292,9 +446,7 @@ impl Scanner {
                 }
             }
         }
-        for path in
-            multi_link_codex::rollout_paths(&root.join(".codex/sessions")).unwrap_or_default()
-        {
+        for path in self.rollout_paths(root).unwrap_or_default() {
             if let Ok(stamp) = Stamp::read(&path) {
                 if self
                     .codex
@@ -309,7 +461,7 @@ impl Scanner {
             }
         }
         // Listing failures are deliberately left to the existing serial reader.
-        let (app_paths, _) = multi_link_claude::app_record_paths(root);
+        let (app_paths, _) = self.app_paths(root);
         for path in app_paths {
             if let Ok(stamp) = Stamp::read(&path) {
                 if self
@@ -327,8 +479,8 @@ impl Scanner {
         jobs
     }
 
-    // Discovery here is speculative: serial discovery below remains the only
-    // authority for errors, ordering, and files that change during a parse.
+    // Parsing is speculative: serial assembly uses the same manifest and remains
+    // authoritative for errors, ordering, and files that change during a parse.
     fn prefill(&mut self, root: &Path) {
         let jobs = self.parse_jobs(root);
         let progress = self
@@ -404,6 +556,11 @@ impl Scanner {
     }
 
     fn read(&mut self, root: &Path, options: &Options<'_>) -> io::Result<Inputs> {
+        if let Some(pass) = &self.pass
+            && pass.matches(root, options)
+        {
+            return Ok(pass.inputs.copy());
+        }
         if self.root.as_deref() != Some(root) {
             *self = Self {
                 root: Some(root.to_owned()),
@@ -416,6 +573,10 @@ impl Scanner {
                 ..Default::default()
             };
         }
+        self.directories.clear();
+        self.rollout_manifest = None;
+        self.app_manifest = None;
+        self.resolver_scan = None;
         self.stats = ParseStats::default();
         self.diagnostics.clear();
         self.claude.prune();
@@ -430,6 +591,7 @@ impl Scanner {
             hook(root);
         }
         let (claude, invocations, latest, app_unreadable) = self.read_claude(root)?;
+        self.resolver_scan = Some(copy_claude(&claude));
         let mut codex = self.read_codex(root)?;
         codex.unreadable.extend(app_unreadable);
         let hooks = self.read_hooks(root, options, &mut codex);
@@ -468,11 +630,11 @@ impl Scanner {
         let mut claude = ClaudeScan::default();
         let mut invocations = Vec::new();
         let mut latest: HashMap<String, Option<Timestamp>> = HashMap::new();
-        for project in children(&root.join(".claude/projects"))? {
+        for project in self.children(&root.join(".claude/projects"))? {
             if !project.is_dir() {
                 continue;
             }
-            for path in children(&project)? {
+            for path in self.children(&project)? {
                 if !path.is_file() || !extension(&path, "jsonl") {
                     continue;
                 }
@@ -490,7 +652,7 @@ impl Scanner {
                 let mut timestamp = parsed.latest_timestamp;
                 claude.skipped.extend(parsed.skipped);
                 invocations.extend(parsed.invocations);
-                for subpath in children(&project.join(id).join("subagents"))? {
+                for subpath in self.children(&project.join(id).join("subagents"))? {
                     if !subpath.is_file() || !extension(&subpath, "jsonl") {
                         continue;
                     }
@@ -526,7 +688,7 @@ impl Scanner {
                 claude.transcripts.push(transcript);
             }
         }
-        for path in children(&root.join(".claude/sessions"))? {
+        for path in self.children(&root.join(".claude/sessions"))? {
             if !extension(&path, "json") {
                 continue;
             }
@@ -539,7 +701,7 @@ impl Scanner {
         }
         // Desktop-app records (8.4c S1): cached per file like the reads above. An
         // absent directory is silent; a directory that cannot be listed is unreadable.
-        let (app_paths, app_failures) = multi_link_claude::app_record_paths(root);
+        let (app_paths, app_failures) = self.app_paths(root);
         let app_unreadable = app_failures
             .into_iter()
             .map(|(file, error)| ReadFailure { file, error })
@@ -591,7 +753,7 @@ impl Scanner {
     }
 
     fn read_codex(&mut self, root: &Path) -> io::Result<Discovery> {
-        let paths = multi_link_codex::rollout_paths(&root.join(".codex/sessions"))?;
+        let paths = self.rollout_paths(root)?;
         let mut codex = Discovery::default();
         for path in paths {
             // Preserve partial skips even when a rollout read fails.
@@ -629,7 +791,7 @@ impl Scanner {
             RepoMode::Real => options.state_dir.clone(),
         };
         let mut hooks = crate::hook::Records::default();
-        match children(&state.join("hook")) {
+        match self.children(&state.join("hook")) {
             Ok(paths) => {
                 for path in paths {
                     // Like the old reader: regular files only, symlinks skipped.
@@ -671,20 +833,7 @@ impl Scanner {
     }
 
     fn assemble(&mut self, options: &Options<'_>, inputs: Inputs) -> io::Result<SessionsOutput> {
-        let requests: Vec<_> = inputs
-            .claude
-            .records
-            .iter()
-            .map(|r| (r.pid, r.proc_start.as_str()))
-            .collect();
-        let results = options.probe.batch(&requests);
-        let probe = BatchProcessProbe {
-            results: requests
-                .iter()
-                .zip(results)
-                .map(|((pid, start), live)| ((*pid, (*start).to_owned()), live))
-                .collect(),
-        };
+        let probe = self.batch_probe(options, &inputs);
         let batched = Options {
             state_dir: options.state_dir.clone(),
             now: options.now,
@@ -743,7 +892,16 @@ impl Scanner {
         root: &Path,
         probe: &dyn crate::probe::SnapshotProbe,
     ) -> io::Result<crate::open::Resolver> {
-        let (claude, ..) = self.read_claude(root)?;
+        let claude = if self.root.as_deref() == Some(root) {
+            match &self.resolver_scan {
+                Some(scan) => copy_claude(scan),
+                None => self.read_claude(root)?.0,
+            }
+        } else {
+            self.directories.clear();
+            self.app_manifest = None;
+            self.read_claude(root)?.0
+        };
         let mut resolver = crate::open::Resolver::new(claude);
         if self.root.as_deref() == Some(root) && self.open_context.is_some_and(|(_, needed)| needed)
         {
@@ -768,6 +926,15 @@ impl Scanner {
         options: &Options<'_>,
     ) -> io::Result<(SessionsOutput, LinksOutput)> {
         let inputs = self.read(root, options)?;
+        self.refresh_inputs(root, options, inputs)
+    }
+
+    fn refresh_inputs(
+        &mut self,
+        root: &Path,
+        options: &Options<'_>,
+        inputs: Inputs,
+    ) -> io::Result<(SessionsOutput, LinksOutput)> {
         let (links, conflicts) = crate::link::resolve(
             root,
             options.repo_mode,
@@ -783,6 +950,43 @@ impl Scanner {
         let sessions = self.assemble(options, inputs)?;
         let links = crate::links::assemble(&sessions, links, conflicts)?;
         Ok((sessions, links))
+    }
+
+    /// Assemble the dashboard window and all-time history independently.
+    pub fn overview_all(
+        &mut self,
+        root: &Path,
+        options: &Options<'_>,
+        plans: &mut dyn FnMut(&Path) -> RepoSteps,
+    ) -> io::Result<(OverviewOutput, SessionsOutput, LinksOutput)> {
+        let inputs = self.read(root, options)?;
+        let probe = self.batch_probe(options, &inputs);
+        let window = Options {
+            state_dir: options.state_dir.clone(),
+            probe: &probe,
+            ..*options
+        };
+        let all = Options {
+            since: None,
+            state_dir: options.state_dir.clone(),
+            ..window
+        };
+        let (window_sessions, window_links) = self.refresh_inputs(root, &window, inputs.copy())?;
+        let mut report = crate::overview::build(
+            root,
+            options.repo_mode,
+            &window_sessions.report,
+            &window_links.report,
+            plans,
+        );
+        report.hook = self.hook_summary.clone();
+        let overview = OverviewOutput {
+            report,
+            sessions: window_sessions,
+            links: window_links,
+        };
+        let (sessions, links) = self.refresh_inputs(root, &all, inputs)?;
+        Ok((overview, sessions, links))
     }
 
     /// One `refresh` plus the overview built from it. `plans` reads a plan
@@ -821,8 +1025,104 @@ fn relative(root: &Path, path: &Path) -> String {
         .into_owned()
 }
 
+fn read_directory(path: &Path) -> io::Result<fs::ReadDir> {
+    #[cfg(test)]
+    crate::repo::test_counts::with(|c| *c.directories.entry(path.to_owned()).or_default() += 1);
+    fs::read_dir(path)
+}
+
+// Same discovery policies as the harness readers: no Codex symlinks, plain
+// rollouts win before parsing, and desktop listing failures stay diagnostics.
+fn rollout_paths(directory: &Path) -> io::Result<Vec<PathBuf>> {
+    fn collect(directory: &Path, paths: &mut Vec<PathBuf>) -> io::Result<()> {
+        let entries = match read_directory(directory) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        for entry in entries {
+            let entry = entry?;
+            let kind = match entry.file_type() {
+                Ok(kind) => kind,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(e),
+            };
+            if kind.is_dir() {
+                collect(&entry.path(), paths)?;
+            } else if kind.is_file()
+                && entry.file_name().to_str().is_some_and(|name| {
+                    name.starts_with("rollout-")
+                        && (name.ends_with(".jsonl") || name.ends_with(".jsonl.zst"))
+                })
+            {
+                paths.push(entry.path());
+            }
+        }
+        Ok(())
+    }
+    let mut paths = Vec::new();
+    collect(directory, &mut paths)?;
+    let plain: HashSet<_> = paths
+        .iter()
+        .filter(|p| extension(p, "jsonl"))
+        .cloned()
+        .collect();
+    paths.retain(|p| !extension(p, "zst") || !plain.contains(&p.with_extension("")));
+    paths.sort();
+    Ok(paths)
+}
+
+fn app_record_paths(root: &Path) -> AppManifest {
+    fn list(
+        root: &Path,
+        directory: &Path,
+        failures: &mut Vec<(String, io::Error)>,
+    ) -> Vec<PathBuf> {
+        let entries = match read_directory(directory) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Vec::new(),
+            Err(e) => {
+                failures.push((relative(root, directory), e));
+                return Vec::new();
+            }
+        };
+        let mut paths: Vec<_> = entries.filter_map(Result::ok).map(|e| e.path()).collect();
+        paths.sort();
+        paths
+    }
+    let mut paths = Vec::new();
+    let mut failures = Vec::new();
+    for first in list(
+        root,
+        &root.join("Library/Application Support/Claude/claude-code-sessions"),
+        &mut failures,
+    ) {
+        if !first.is_dir() {
+            continue;
+        }
+        for second in list(root, &first, &mut failures) {
+            if !second.is_dir() {
+                continue;
+            }
+            for path in list(root, &second, &mut failures) {
+                if extension(&path, "json")
+                    && path
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .is_some_and(|s| s.starts_with("local_"))
+                    && path.is_file()
+                {
+                    paths.push(path);
+                }
+            }
+        }
+    }
+    paths.sort();
+    (paths, failures)
+}
+
 fn children(path: &Path) -> io::Result<Vec<PathBuf>> {
-    let entries = match fs::read_dir(path) {
+    let entries = match read_directory(path) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error),
@@ -871,6 +1171,312 @@ mod tests {
                 "{\"type\":\"user\",\"cwd\":\"/synthetic\",\"timestamp\":\"2026-10-29T23:15:00Z\"}\n").unwrap();
         }
         project
+    }
+
+    // Differential oracle: the pre-29.6 multi-pass call sequence stays available.
+    #[test]
+    fn manifest_discovery_matches_harness_readers() {
+        use std::os::unix::fs::symlink;
+        let root = tempfile::tempdir().unwrap();
+        let codex = root.path().join(".codex/sessions/2026/10");
+        fs::create_dir_all(&codex).unwrap();
+        for name in [
+            "rollout-a.jsonl",
+            "rollout-a.jsonl.zst",
+            "rollout-b.jsonl.zst",
+            "ignored.jsonl",
+        ] {
+            fs::write(codex.join(name), "").unwrap();
+        }
+        symlink(&codex, root.path().join(".codex/sessions/link")).unwrap();
+        symlink(
+            codex.join("rollout-a.jsonl"),
+            codex.join("rollout-link.jsonl"),
+        )
+        .unwrap();
+        assert_eq!(
+            rollout_paths(&root.path().join(".codex/sessions")).unwrap(),
+            multi_link_codex::rollout_paths(&root.path().join(".codex/sessions")).unwrap()
+        );
+        let app = root
+            .path()
+            .join("Library/Application Support/Claude/claude-code-sessions/a/b");
+        fs::create_dir_all(&app).unwrap();
+        for name in [
+            "local_a.json",
+            "local_b.json",
+            "ignored.json",
+            "local_c.jsonl",
+        ] {
+            fs::write(app.join(name), "{}").unwrap();
+        }
+        symlink(app.join("local_a.json"), app.join("local_link.json")).unwrap();
+        let (actual, failures) = app_record_paths(root.path());
+        let (expected, expected_failures) = multi_link_claude::app_record_paths(root.path());
+        assert_eq!(actual, expected);
+        assert!(failures.is_empty());
+        assert!(expected_failures.is_empty());
+    }
+
+    #[test]
+    fn shared_pass_matches_independent_window_all_links_and_resolver() {
+        let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        for (fixture, now) in [
+            ("sessions-phase8", "2026-11-06T18:00:00Z"),
+            ("sessions-phase14", "2026-11-10T22:20:00Z"),
+            ("sessions-phase29", "2026-12-12T20:10:00Z"),
+        ] {
+            let root = fixtures.join(fixture);
+            let mut opts = options(&FixtureProcessProbe);
+            opts.now = Timestamp::parse(now).unwrap();
+            for minutes in [1, 30, 120] {
+                opts.since = Some(Duration::from_secs(minutes * 60));
+                let plans = |_: &Path| RepoSteps {
+                    repo: String::new(),
+                    convention: multi_link_model::Convention::Missing,
+                    latest_logged_step: None,
+                    steps: Vec::new(),
+                };
+                let mut old = Scanner::default();
+                let expected = old.overview(&root, &opts, &mut { plans }).unwrap();
+                let all = Options {
+                    since: None,
+                    state_dir: PathBuf::new(),
+                    ..opts
+                };
+                let (sessions, links) = old.refresh(&root, &all).unwrap();
+                let resolver = old.open_resolver(&root).unwrap();
+                let mut new = Scanner::default();
+                let (actual, actual_sessions, actual_links) =
+                    new.overview_all(&root, &opts, &mut { plans }).unwrap();
+                let actual_resolver = new.open_resolver(&root).unwrap();
+                assert_eq!(
+                    serde_json::to_value(&actual.report).unwrap(),
+                    serde_json::to_value(&expected.report).unwrap()
+                );
+                assert_eq!(
+                    serde_json::to_value(&actual.sessions.report).unwrap(),
+                    serde_json::to_value(&expected.sessions.report).unwrap()
+                );
+                assert_eq!(
+                    serde_json::to_value(&actual.links.report).unwrap(),
+                    serde_json::to_value(&expected.links.report).unwrap()
+                );
+                assert_eq!(
+                    serde_json::to_value(&actual_sessions.report).unwrap(),
+                    serde_json::to_value(&sessions.report).unwrap()
+                );
+                assert_eq!(
+                    serde_json::to_value(&actual_links.report).unwrap(),
+                    serde_json::to_value(&links.report).unwrap()
+                );
+                for session in &sessions.report.sessions {
+                    for fork in [false, true] {
+                        assert_eq!(
+                            actual_resolver.action(session, fork),
+                            resolver.action(session, fork)
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shared_window_clips_crossing_burst_and_drops_only_window_parent_link() {
+        let root = tempfile::tempdir().unwrap();
+        let project = root.path().join(".claude/projects/test");
+        fs::create_dir_all(&project).unwrap();
+        for (id, times) in [
+            ("parent", vec!["2026-10-29T20:00:00Z"]),
+            (
+                "child",
+                vec![
+                    "2026-10-29T23:04:59Z",
+                    "2026-10-29T23:05:01Z",
+                    "2026-10-29T23:06:00Z",
+                ],
+            ),
+        ] {
+            let text = times
+                .into_iter()
+                .map(|at| {
+                    format!("{{\"type\":\"user\",\"cwd\":\"/synthetic\",\"timestamp\":\"{at}\"}}\n")
+                })
+                .collect::<String>();
+            fs::write(project.join(format!("{id}.jsonl")), text).unwrap();
+        }
+        let app = root
+            .path()
+            .join("Library/Application Support/Claude/claude-code-sessions/a/b");
+        fs::create_dir_all(&app).unwrap();
+        fs::write(
+            app.join("local_parent.json"),
+            r#"{"cliSessionId":"parent","sessionId":"local_parent"}"#,
+        )
+        .unwrap();
+        fs::write(app.join("local_child.json"), r#"{"cliSessionId":"child","sessionId":"local_child","spawnedFrom":{"sessionId":"local_parent"}}"#).unwrap();
+        let opts = Options {
+            since: Some(Duration::from_secs(600)),
+            ..options(&FixtureProcessProbe)
+        };
+        let mut scanner = Scanner::default();
+        let (window, all, _) = scanner
+            .overview_all(root.path(), &opts, &mut |_| RepoSteps {
+                repo: String::new(),
+                convention: multi_link_model::Convention::Missing,
+                latest_logged_step: None,
+                steps: Vec::new(),
+            })
+            .unwrap();
+        assert_eq!(window.sessions.report.sessions.len(), 1);
+        let child = &window.sessions.report.sessions[0];
+        assert_eq!(child.id, "child");
+        assert_eq!(child.started_by, None);
+        assert_eq!(
+            child.activity,
+            [multi_link_model::Activity {
+                from: Timestamp::parse("2026-10-29T23:05:00Z").unwrap(),
+                to: Timestamp::parse("2026-10-29T23:06:00Z").unwrap(),
+            }]
+        );
+        assert_eq!(all.report.sessions.len(), 2);
+        let child = all
+            .report
+            .sessions
+            .iter()
+            .find(|s| s.id == "child")
+            .unwrap();
+        assert_eq!(child.started_by.as_deref(), Some("parent"));
+        assert_eq!(
+            child.activity[0].from,
+            Timestamp::parse("2026-10-29T23:04:59Z").unwrap()
+        );
+        let mut legacy = Scanner::default();
+        assert_eq!(
+            window.sessions.report,
+            legacy.sessions(root.path(), &opts).unwrap().report
+        );
+        assert_eq!(
+            all.report,
+            legacy
+                .sessions(
+                    root.path(),
+                    &Options {
+                        since: None,
+                        state_dir: PathBuf::new(),
+                        ..opts
+                    }
+                )
+                .unwrap()
+                .report
+        );
+    }
+
+    #[test]
+    fn graph_and_live_assemblies_share_the_tick_manifest_and_liveness() {
+        let root = tempfile::tempdir().unwrap();
+        synthetic(root.path());
+        struct Count(std::cell::Cell<usize>);
+        impl ProcessProbe for Count {
+            fn probe(&self, _: u32, _: &str) -> Liveness {
+                panic!("batch only")
+            }
+            fn batch(&self, requests: &[(u32, &str)]) -> Vec<Liveness> {
+                self.0.set(self.0.get() + 1);
+                vec![Liveness::Unavailable; requests.len()]
+            }
+        }
+        let probe = Count(std::cell::Cell::new(0));
+        let opts = options(&probe);
+        let mut scanner = Scanner::default();
+        crate::repo::test_counts::reset();
+        scanner
+            .in_pass(root.path(), &opts, |scanner| {
+                scanner.refresh(root.path(), &opts)?;
+                scanner.live(root.path(), &opts)?;
+                scanner.graph(root.path(), &opts, "/synthetic", "1.1", &mut |_| {
+                    RepoSteps {
+                        repo: String::new(),
+                        convention: multi_link_model::Convention::Missing,
+                        latest_logged_step: None,
+                        steps: Vec::new(),
+                    }
+                })?;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(probe.0.get(), 1);
+        crate::repo::test_counts::with(|c| assert!(c.directories.values().all(|n| *n == 1)));
+        // The next tick must rediscover new files, even without a root change.
+        fs::write(root.path().join(".claude/projects/test/new.jsonl"), "{}").unwrap();
+        scanner
+            .in_pass(root.path(), &opts, |scanner| {
+                scanner.sessions(root.path(), &opts).map(|_| ())
+            })
+            .unwrap();
+        assert_eq!(probe.0.get(), 2);
+        assert!(scanner.claude.0.keys().any(|p| p.ends_with("new.jsonl")));
+    }
+
+    #[test]
+    fn warm_shared_pass_counts_directory_enumerations_and_real_children() {
+        let root = tempfile::tempdir().unwrap();
+        let project = synthetic(root.path());
+        let codex = root.path().join(".codex/sessions/2026/10");
+        fs::create_dir_all(&codex).unwrap();
+        fs::write(codex.join("rollout-empty.jsonl"), "").unwrap();
+        let app = root
+            .path()
+            .join("Library/Application Support/Claude/claude-code-sessions/a/b");
+        fs::create_dir_all(&app).unwrap();
+        fs::write(app.join("local_a.json"), r#"{"cliSessionId":"a"}"#).unwrap();
+        let records = root.path().join(".claude/sessions");
+        fs::create_dir_all(&records).unwrap();
+        fs::write(records.join("42.json"), r#"{"pid":42,"sessionId":"a","cwd":"/synthetic","startedAt":1793315700000,"procStart":"Thu Oct 29 23:15:00 2026","status":"busy","updatedAt":1793315700000,"statusUpdatedAt":1793315700000}"#).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        let binary = root.path().join("ps");
+        fs::write(&binary, "#!/bin/sh\ncase \"$*\" in\n  *pid=,lstart=*) echo '42 Thu Oct 29 23:15:00 2026';;\n  *) echo 'PID PPID STARTED TT COMM';;\nesac\n").unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+        let probe = crate::RealProcessProbe::new(binary);
+        let opts = Options {
+            repo_mode: RepoMode::Real,
+            ..options(&probe)
+        };
+        let mut scanner = Scanner::default();
+        let mut plans = |_: &Path| RepoSteps {
+            repo: String::new(),
+            convention: multi_link_model::Convention::Missing,
+            latest_logged_step: None,
+            steps: Vec::new(),
+        };
+        scanner
+            .overview_all(root.path(), &opts, &mut plans)
+            .unwrap();
+        scanner
+            .open_resolver_with_snapshot(root.path(), &probe)
+            .unwrap();
+        crate::repo::test_counts::reset();
+        scanner
+            .overview_all(root.path(), &opts, &mut plans)
+            .unwrap();
+        scanner
+            .open_resolver_with_snapshot(root.path(), &probe)
+            .unwrap();
+        crate::repo::test_counts::with(|counts| {
+            assert_eq!(counts.directories[&root.path().join(".claude/projects")], 1);
+            assert_eq!(counts.directories[&project], 1);
+            assert!(
+                counts.directories.values().all(|count| *count == 1),
+                "{:?}",
+                counts.directories
+            );
+            assert_eq!(counts.directories[&codex], 1);
+            assert_eq!(counts.directories[&app], 1);
+            assert_eq!(counts.git, 0);
+            assert_eq!(counts.liveness, 1);
+            assert_eq!(counts.snapshot, 1);
+        });
     }
 
     #[test]

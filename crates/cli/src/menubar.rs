@@ -293,14 +293,8 @@ impl MenubarSource {
             repo_mode: self.mode,
             probe,
         };
-        let refresh =
-            super::tui::refresh_with_live(&mut self.scanner, &self.root, &options, None, false)?;
-        let all = Options {
-            since: None,
-            state_dir: options.state_dir.clone(),
-            ..options
-        };
-        let (sessions, links) = self.scanner.refresh(&self.root, &all)?;
+        let (refresh, sessions, links) =
+            super::tui::refresh_parts(&mut self.scanner, &self.root, &options, None, false)?;
         let sessions = sessions.report.sessions;
         let resolver = self.scanner.open_resolver(&self.root)?;
         let report = project(
@@ -330,6 +324,70 @@ impl MenubarSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_pass_matches_legacy_report_and_notifications_cold_and_warm() {
+        for (fixture, at) in [
+            ("sessions-phase8", "2026-11-06T18:00:00Z"),
+            ("sessions-phase14", "2026-11-10T22:20:00Z"),
+            ("sessions-phase29", "2026-12-12T20:10:00Z"),
+        ] {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../fixtures")
+                .join(fixture);
+            let mut new = MenubarSource::new(Some(root.clone())).unwrap();
+            let mut old = Scanner::default();
+            let mut cache = TurnCache::default();
+            for seconds in [0, 3, 6] {
+                let now = Timestamp::from_epoch_ms(
+                    Timestamp::parse(at).unwrap().epoch_ms() + seconds * 1000,
+                )
+                .unwrap();
+                let opts = Options {
+                    state_dir: PathBuf::new(),
+                    now,
+                    since: Some(WINDOW),
+                    repo_mode: RepoMode::Fixture,
+                    probe: &FixtureProcessProbe,
+                };
+                let refresh =
+                    super::super::tui::legacy_refresh(&mut old, &root, &opts, None, false).unwrap();
+                let all = Options {
+                    since: None,
+                    state_dir: PathBuf::new(),
+                    ..opts
+                };
+                let (sessions, links) = old.refresh(&root, &all).unwrap();
+                let resolver = old.open_resolver(&root).unwrap();
+                let expected = project(
+                    &refresh,
+                    &sessions.report.sessions,
+                    &root,
+                    RepoMode::Fixture,
+                    &resolver,
+                    &mut cache,
+                )
+                .unwrap();
+                let mut runs = Vec::new();
+                for repo in completion_repos(&sessions.report.sessions, now) {
+                    runs.extend(rows::done_runs(
+                        &root,
+                        repo,
+                        &sessions.report.sessions,
+                        &links.report.links,
+                        &mut cache,
+                    ));
+                }
+                let (actual, actual_runs) = new.pass(now, true).unwrap();
+                assert_eq!(
+                    actual,
+                    serde_json::to_value(expected).unwrap(),
+                    "{fixture}, tick {seconds}"
+                );
+                assert_eq!(actual_runs, runs);
+            }
+        }
+    }
 
     fn candidate_sessions() -> Vec<Session> {
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sessions-phase14");

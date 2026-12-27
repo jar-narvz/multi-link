@@ -118,65 +118,80 @@ pub(crate) fn refresh_with_live(
     graph: Option<&(String, String)>,
     live: bool,
 ) -> io::Result<Box<Refresh>> {
-    let mut plans = |folder: &Path| {
-        multi_link_plan::steps_report(Path::new(""), &[folder.to_string_lossy().into_owned()])
-            .repos
-            .remove(0)
-    };
-    let output = scanner.overview(root, options, &mut plans)?;
-    // Read before the graph's own refreshes replace the scanner's diagnostics.
-    let diagnostics = [
-        ("bad records", output.sessions.bad_records.len()),
-        ("incomplete", output.sessions.incomplete.len()),
-        ("unreadable", output.sessions.unreadable.len()),
-        ("hook diagnostics", scanner.diagnostics.len()),
-        ("hook conflicts", output.links.hook_conflicts),
-    ]
-    .into_iter()
-    .filter(|(_, count)| *count > 0)
-    .map(|(name, count)| format!("{name}: {count}"))
-    .collect::<Vec<_>>()
-    .join(" · ");
-    // One all-time pass per refresh, whatever the TUI's window: started children that went
-    // quiet long ago still count for `s` (G9 amendment), Codex incoming steps use all-time
-    // same-repo parents (R6), and G2 step lists are all-time.
-    let all = Options {
-        state_dir: options.state_dir.clone(),
-        since: None,
-        ..*options
-    };
-    let (sessions, links) = scanner.refresh(root, &all)?;
-    let sessions = &sessions.report.sessions;
-    let links = &links.report.links;
-    let started_steps = started_steps(sessions, links);
-    let codex_steps = codex_steps(sessions, links);
-    let (graph, graph_steps, graph_live) = match graph {
-        None => (None, Vec::new(), Vec::new()),
-        Some((repo, step)) => {
-            let plan = multi_link_core::overview::plan_folder(root, options.repo_mode, repo)
-                .map(|folder| plans(&folder));
-            let steps = graph_steps(sessions, links, repo, plan.as_ref());
-            let report = scanner.graph(root, options, repo, step, &mut plans)?;
-            let live = multi_link_core::graph::live_parts(&report, sessions);
-            (Some(report), steps, live)
-        }
-    };
-    let live = if live {
-        Some(scanner.live(root, options)?)
-    } else {
-        None
-    };
-    Ok(Box::new(Refresh {
-        live,
-        overview: output.report,
-        links: output.links.report,
-        diagnostics,
-        graph,
-        graph_steps,
-        graph_live,
-        codex_steps,
-        started_steps,
-    }))
+    refresh_parts(scanner, root, options, graph, live).map(|(refresh, _, _)| refresh)
+}
+
+/// Share this generation's all-time history with dashboard row consumers.
+pub(crate) fn refresh_parts(
+    scanner: &mut Scanner,
+    root: &Path,
+    options: &Options<'_>,
+    graph: Option<&(String, String)>,
+    live: bool,
+) -> io::Result<(
+    Box<Refresh>,
+    multi_link_core::SessionsOutput,
+    multi_link_core::LinksOutput,
+)> {
+    scanner.in_pass(root, options, |scanner| {
+        let mut plans = |folder: &Path| {
+            multi_link_plan::steps_report(Path::new(""), &[folder.to_string_lossy().into_owned()])
+                .repos
+                .remove(0)
+        };
+        let (output, all_sessions, all_links) = scanner.overview_all(root, options, &mut plans)?;
+        // Read before the graph's own refreshes replace the scanner's diagnostics.
+        let diagnostics = [
+            ("bad records", output.sessions.bad_records.len()),
+            ("incomplete", output.sessions.incomplete.len()),
+            ("unreadable", output.sessions.unreadable.len()),
+            ("hook diagnostics", scanner.diagnostics.len()),
+            ("hook conflicts", output.links.hook_conflicts),
+        ]
+        .into_iter()
+        .filter(|(_, count)| *count > 0)
+        .map(|(name, count)| format!("{name}: {count}"))
+        .collect::<Vec<_>>()
+        .join(" · ");
+        // One all-time pass per refresh, whatever the TUI's window: started children that went
+        // quiet long ago still count for `s` (G9 amendment), Codex incoming steps use all-time
+        // same-repo parents (R6), and G2 step lists are all-time.
+        let sessions = &all_sessions.report.sessions;
+        let links = &all_links.report.links;
+        let started_steps = started_steps(sessions, links);
+        let codex_steps = codex_steps(sessions, links);
+        let (graph, graph_steps, graph_live) = match graph {
+            None => (None, Vec::new(), Vec::new()),
+            Some((repo, step)) => {
+                let plan = multi_link_core::overview::plan_folder(root, options.repo_mode, repo)
+                    .map(|folder| plans(&folder));
+                let steps = graph_steps(sessions, links, repo, plan.as_ref());
+                let report = scanner.graph(root, options, repo, step, &mut plans)?;
+                let live = multi_link_core::graph::live_parts(&report, sessions);
+                (Some(report), steps, live)
+            }
+        };
+        let live = if live {
+            Some(scanner.live(root, options)?)
+        } else {
+            None
+        };
+        Ok((
+            Box::new(Refresh {
+                live,
+                overview: output.report,
+                links: output.links.report,
+                diagnostics,
+                graph,
+                graph_steps,
+                graph_live,
+                codex_steps,
+                started_steps,
+            }),
+            all_sessions,
+            all_links,
+        ))
+    })
 }
 
 #[cfg(test)]
@@ -1456,4 +1471,74 @@ mod live_tests {
                 .is_none()
         );
     }
+}
+
+// Differential oracle for the pre-29.6 multi-pass dashboard path.
+#[cfg(test)]
+pub(crate) fn legacy_refresh(
+    scanner: &mut Scanner,
+    root: &Path,
+    options: &Options<'_>,
+    graph: Option<&(String, String)>,
+    live: bool,
+) -> io::Result<Box<Refresh>> {
+    let mut plans = |folder: &Path| {
+        multi_link_plan::steps_report(Path::new(""), &[folder.to_string_lossy().into_owned()])
+            .repos
+            .remove(0)
+    };
+    let output = scanner.overview(root, options, &mut plans)?;
+    // Read before the graph's own refreshes replace the scanner's diagnostics.
+    let diagnostics = [
+        ("bad records", output.sessions.bad_records.len()),
+        ("incomplete", output.sessions.incomplete.len()),
+        ("unreadable", output.sessions.unreadable.len()),
+        ("hook diagnostics", scanner.diagnostics.len()),
+        ("hook conflicts", output.links.hook_conflicts),
+    ]
+    .into_iter()
+    .filter(|(_, count)| *count > 0)
+    .map(|(name, count)| format!("{name}: {count}"))
+    .collect::<Vec<_>>()
+    .join(" · ");
+    // One all-time pass per refresh, whatever the TUI's window: started children that went
+    // quiet long ago still count for `s` (G9 amendment), Codex incoming steps use all-time
+    // same-repo parents (R6), and G2 step lists are all-time.
+    let all = Options {
+        state_dir: options.state_dir.clone(),
+        since: None,
+        ..*options
+    };
+    let (sessions, links) = scanner.refresh(root, &all)?;
+    let sessions = &sessions.report.sessions;
+    let links = &links.report.links;
+    let started_steps = started_steps(sessions, links);
+    let codex_steps = codex_steps(sessions, links);
+    let (graph, graph_steps, graph_live) = match graph {
+        None => (None, Vec::new(), Vec::new()),
+        Some((repo, step)) => {
+            let plan = multi_link_core::overview::plan_folder(root, options.repo_mode, repo)
+                .map(|folder| plans(&folder));
+            let steps = graph_steps(sessions, links, repo, plan.as_ref());
+            let report = scanner.graph(root, options, repo, step, &mut plans)?;
+            let live = multi_link_core::graph::live_parts(&report, sessions);
+            (Some(report), steps, live)
+        }
+    };
+    let live = if live {
+        Some(scanner.live(root, options)?)
+    } else {
+        None
+    };
+    Ok(Box::new(Refresh {
+        live,
+        overview: output.report,
+        links: output.links.report,
+        diagnostics,
+        graph,
+        graph_steps,
+        graph_live,
+        codex_steps,
+        started_steps,
+    }))
 }

@@ -30,6 +30,8 @@ impl RepoMode {
                 command.env_remove(name);
             }
         }
+        #[cfg(test)]
+        test_counts::with(|c| c.git += 1);
         let Ok(output) = command
             .arg("-C")
             .arg(cwd)
@@ -140,6 +142,8 @@ pub(crate) fn place(mode: RepoMode, session: &multi_link_model::Session) -> Opti
                     command.env_remove(name);
                 }
             }
+            #[cfg(test)]
+            test_counts::with(|c| c.git += 1);
             let output = command
                 .arg("-C")
                 .arg(&session.checkout)
@@ -249,5 +253,26 @@ mod place_tests {
             place(RepoMode::Real, &session).as_deref(),
             Some("worktree step-8.4")
         );
+    }
+}
+
+// Thread-local instrumentation sits at the actual I/O boundaries; parallel tests
+// cannot contribute another scanner's work to a pass.
+#[cfg(test)]
+pub(crate) mod test_counts {
+    use std::{cell::RefCell, collections::HashMap, path::PathBuf};
+    #[derive(Default)]
+    pub struct Counts {
+        pub directories: HashMap<PathBuf, usize>,
+        pub git: usize,
+        pub liveness: usize,
+        pub snapshot: usize,
+    }
+    thread_local! { static COUNTS: RefCell<Counts> = RefCell::default(); }
+    pub fn with<T>(f: impl FnOnce(&mut Counts) -> T) -> T {
+        COUNTS.with(|c| f(&mut c.borrow_mut()))
+    }
+    pub fn reset() {
+        with(|c| *c = Counts::default());
     }
 }

@@ -90,6 +90,8 @@ impl ProcessProbe for RealProcessProbe {
             .map(u32::to_string)
             .collect::<Vec<_>>()
             .join(",");
+        #[cfg(test)]
+        crate::repo::test_counts::with(|c| c.liveness += 1);
         let output = self
             .ps_command(&["-o", "pid=,lstart=", "-p", &list])
             .output();
@@ -109,6 +111,8 @@ impl ProcessProbe for RealProcessProbe {
         if pid == 0 {
             return Liveness::Unavailable;
         }
+        #[cfg(test)]
+        crate::repo::test_counts::with(|c| c.liveness += 1);
         let Ok(output) = self
             .ps_command(&["-p", &pid.to_string(), "-o", "lstart="])
             .output()
@@ -243,6 +247,8 @@ pub trait SnapshotProbe {
 
 impl SnapshotProbe for RealProcessProbe {
     fn snapshot(&self) -> ProcessSnapshot {
+        #[cfg(test)]
+        crate::repo::test_counts::with(|c| c.snapshot += 1);
         match self
             .ps_command(&["-axo", "pid,ppid,lstart,tty,comm"])
             .output()

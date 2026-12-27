@@ -181,7 +181,18 @@ fn newest_first(a: &&SessionRow, b: &&SessionRow) -> std::cmp::Ordering {
 }
 
 fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
-    let repo = mode.map(repo).repo.to_string_lossy().into_owned();
+    // Overview paths were already canonicalised by the scanner. Dashboard callers
+    // pass those exact paths; only an external checkout needs a fresh mapping.
+    let repo = if refresh
+        .overview
+        .repos
+        .iter()
+        .any(|group| Path::new(&group.repo) == repo)
+    {
+        repo.to_string_lossy().into_owned()
+    } else {
+        mode.map(repo).repo.to_string_lossy().into_owned()
+    };
     let now = refresh.overview.now;
     let offset = view::local_offset(now);
     let mut rows = Rows {
@@ -302,6 +313,16 @@ pub(crate) fn rows(
     resolver: &Resolver,
     cache: &mut TurnCache,
 ) -> Result<serde_json::Value, WatchError> {
+    // All-time sessions carry the scanner's repo map even when the windowed
+    // overview has no group for an old session.
+    let mode = if sessions
+        .iter()
+        .any(|session| Path::new(&session.repo) == repo)
+    {
+        RepoMode::Fixture
+    } else {
+        mode
+    };
     let mut rows = project(refresh, repo, mode);
     enrich(&mut rows, root, sessions, resolver, cache);
     Ok(serde_json::to_value(rows)?)
@@ -334,7 +355,7 @@ fn enrich(
 pub(crate) type WatchError = Box<dyn std::error::Error>;
 const TICK: Duration = Duration::from_secs(3);
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub(crate) struct DoneRun {
     run: String,
     id: String,

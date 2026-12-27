@@ -1,7 +1,11 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29 round 4 (2026-12-27): Release 1.22 is out; the owner's check asked for changes. Next: Step 29.6.**
+**Phase 29 round 4 (2026-12-27): Step 29.6 is done. Next: Step 29.7.**
+- Step 29.6: one per-tick discovery manifest and shared raw inputs/liveness; windowed overview and all-time
+  sessions/links are assembled independently. Resolver metadata and row repo paths reuse that generation.
+  TUI graph/live assemblies share the tick too. Test-first counting and differential coverage; workspace
+  799 passed, 0 failed, 1 ignored; all eight answer-key scripts unchanged, clippy and fmt pass.
 - 1.22 published 2026-12-27; tap updated (cask run passed on its second attempt); the owner upgraded to 1.22.0.
 - Owner: Terminal colours fixed. Not accepted: menu bar layout, old sessions colouring everything, power use. Plan:
   PLAN.md "Phase 29, round 4", Q1-Q6, Steps 29.6-29.12 (Release 1.23); board `docs/boards/board29-quiet.html`.
@@ -1206,6 +1210,73 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-27 — Step 29.6: One scan per tick — Codex
+- Did: Read AGENTS.md, Step 29.6, Q6, the round 4 critique and Current state. Wrote the differential and
+  counting tests first. The old multi-pass implementation passed the differential oracle but failed the
+  real directory-enumeration assertion (5 versus 1). Added a per-generation discovery manifest shared by
+  prefill and readers, and retained Claude inputs for the resolver. Shared raw inputs and one liveness
+  sample across independent windowed/all-time assemblies; scoped the generation across TUI graph/live
+  refreshes as well. Menu bar consumes the existing all-time results, and rows reuse mapped repo paths.
+  No answer keys, PLAN.md, dependencies, persistent cache or tick timing changed.
+- Changed: `crates/core/src/{scanner,probe,repo}.rs`, `crates/cli/src/{menubar,rows,tui}.rs`, `PROGRESS.md`.
+- Verify: all cargo commands used the AGENTS.md Rust PATH and fixture checks used UTC.
+  Initial `TZ=UTC cargo test -p multi-link-core shared_pass --locked` (before optimization):
+  ```text
+  test scanner::tests::warm_shared_pass_counts_directory_enumerations_and_real_children ... FAILED
+  test scanner::tests::shared_pass_matches_independent_window_all_links_and_resolver ... ok
+  assertion `left == right` failed
+    left: 5
+   right: 1
+  test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 63 filtered out; finished in 0.18s
+  ```
+  Final `TZ=UTC cargo test --workspace --locked` exited 0. Full output was captured outside the repo;
+  summing its actual `test result` lines printed:
+  ```text
+  Workspace test totals: 799 passed; 0 failed; 1 ignored
+  ```
+  Coverage: cold/warm menu-bar reports and notifications against the retained legacy call sequence;
+  independent windowed/all-time sessions, overview, links and resolver actions; explicit crossing-burst
+  clipping and old-parent/new-child endpoint rules; discovery parity with both harness readers (including
+  symlinks and plain/compressed precedence); graph/live generation reuse and next-tick discovery.
+  The warm I/O test instruments real `read_dir` and child-launch boundaries: every enumerated directory
+  once (Claude, nested Codex and desktop records), 0 git launches, 1 liveness child and 1 snapshot child.
+  Final answer-key driver output (each script's output captured separately outside the repo):
+  ```text
+bash fixtures/expected/menubar/check.sh -> exit 0
+bash fixtures/expected/open-jump/check.sh -> exit 0
+bash fixtures/expected/phase12/check.sh -> exit 0
+bash fixtures/expected/phase13/check.sh -> exit 0
+bash fixtures/expected/phase14/check.sh -> exit 0
+bash fixtures/expected/phase29/check.sh -> exit 0
+bash fixtures/expected/phase9/check.sh 6 -> exit 0
+bash fixtures/expected/web/check.sh -> exit 0
+  ```
+  `cargo clippy --workspace --all-targets --locked -- -D warnings` exited 0:
+  ```text
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.45s
+  ```
+  Formatting:
+  ```text
+  cargo fmt --all --check -> exit 0
+  ```
+- Review: Claude, 2026-12-27: no findings. Re-ran: workspace 799 passed, 0 failed, 1 ignored; clippy 0, fmt 0; every
+  answer key exit 0 (phase9 1-6). Real `~`, release build, two runs each, 45 s of `--watch` after its first report
+  (the watcher's own CPU, children not included):
+
+  | | 1.22 | 29.6 |
+  | --- | --- | --- |
+  | Watch CPU, share of one core | 9.0 %, 9.0 % | 4.5 %, 4.3 % |
+  | BSD syscalls per 3 s | 45,270, 45,285 | 17,738, 17,712 |
+  | Cold `menubar --json` CPU | 17.5 s, 17.0 s | 16.4 s, 16.5 s |
+
+  `menubar --json` with a fixed `--now` on real `~` had the same checksum from both builds. Q6's 60 % targets are not
+  met yet: cold start and slower quiet ticks are Step 29.7.
+- Gotchas: The Phase 9 checker requires `6`; an initial invocation without it stopped at usage, not a key
+  mismatch. An earlier concurrent workspace run hit the existing 500 ms jump test's missing PID-file
+  failure (isolated rerun passed). Another concurrent run could not spawn the CLI while answer-key
+  `cargo run` calls rebuilt it. Final workspace verification ran after the key driver finished and passed.
+  Nothing staged or committed.
 
 ### 2026-12-26 — Step 29.5: Real check, docs, Release 1.22 (Claude side) — Claude (Codex review)
 - Did: Compared every surface on real sessions, ran approval / question / your-turn sandbox sessions, wrote the status
