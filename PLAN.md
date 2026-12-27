@@ -4311,8 +4311,22 @@ TUI theme; new surfaces.
   crosses the limit without any file change. `TZ=UTC cargo test --workspace` (0 failed), clippy, fmt as in 29.1; every
   answer key exits 0 **unchanged** (if one needs a change, stop and say which). Claude: real data → `needs_you` 0.
 
+### Step 29.4d — Terminal home cards take the most urgent status, like the board (Codex)
+- Bug (29.5 real check, 2026-12-26): one repo with 1 working and 2 `your_turn` sessions had a green outline in the menu
+  bar and a blue card in the terminal. Board (`repoState`, `RANK`), menu bar (`Presentation.swift`) and web
+  (`cardStatus`) use the most urgent top-level status: needs_you, stuck, your_turn, working, unknown, ended. The TUI
+  home (`draw_group`) uses the first attention row, which is ordered by `state` (V5), so `working` hides `your_turn`.
+- Fix: the home card's border, tint and header glyph follow the most urgent `status` of the group's attention rows, in
+  the board's order. Row order, card order, counts and which rows show do not change (V5).
+- Files: `crates/tui/src/home.rs`, `crates/tui/src/view.rs` (only if the rank helper belongs there), tests in
+  `crates/tui/tests/home.rs`, home goldens under `fixtures/expected/tui/` whose card colour or header glyph changes for
+  this reason only (list each), `PROGRESS.md`
+- Verify: test first (red, then green): working + your_turn → your_turn; working + stuck + your_turn → stuck; any
+  needs_you → needs_you; working only → working. `TZ=UTC cargo test --workspace --locked` (0 failed), clippy, fmt; the
+  menubar and phase29 keys exit 0 unchanged. Claude: the real home and menu bar agree per repo.
+
 ### Step 29.5 — Real check, docs, Release 1.22, owner check (Claude)
-- Depends on: 29.2–29.4c. All three surfaces against real `~` at one moment: the same sessions read the same status
+- Depends on: 29.2–29.4d. All three surfaces against real `~` at one moment: the same sessions read the same status
   everywhere; a real approval and "your turn" show as pinned, and a real question shows as `question` if 29.0
   pinned detection, else as plain "needs you". README "Using it" and `docs/reference.md`
   states table use the new words; Limitations keep "Codex waiting unsupported" and add the question fallback if
