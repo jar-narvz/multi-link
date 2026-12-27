@@ -1,6 +1,7 @@
 //! Shared output contract and read-only transcript utilities.
 
 pub mod jsonl;
+pub mod rules;
 pub mod time;
 
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,7 @@ string_enum!(State {
 pub enum Status {
     NeedsYou,
     YourTurn,
+    Idle,
     Working,
     Stuck,
     Ended,

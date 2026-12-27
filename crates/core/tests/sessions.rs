@@ -813,3 +813,43 @@ fn phase29_question_clears_on_answer_cancel_interrupt_and_resume() {
         assert_eq!((s.status, s.needs, s.detail), (Status::Working, None, None));
     }
 }
+
+#[test]
+fn cached_record_only_done_crosses_seven_minutes_without_history_loss() {
+    use multi_link_core::Scanner;
+    use multi_link_model::Status;
+    let temp = tempfile::tempdir().unwrap();
+    write_record(temp.path(), 42, 1793315700000, "idle");
+    let mut scanner = Scanner::default();
+    let mut opts = options(None);
+    opts.now = stamp("2026-10-29T23:22:00Z");
+    let before = scanner.sessions(temp.path(), &opts).unwrap().report;
+    assert_eq!(before.sessions.len(), 1);
+    assert_eq!(before.sessions[0].status, Status::YourTurn);
+    assert!(before.sessions[0].activity.is_empty());
+    opts.now = stamp("2026-10-29T23:22:01Z");
+    let after = scanner.sessions(temp.path(), &opts).unwrap().report;
+    assert_eq!(after.sessions[0].status, Status::Idle);
+    let mut expected = before;
+    expected.now = opts.now;
+    expected.sessions[0].status = Status::Idle;
+    assert_eq!(after, expected);
+}
+
+#[test]
+fn idle_codex_keeps_completion_evidence_for_repo_history() {
+    use multi_link_model::Status;
+    let mut opts = options(None);
+    opts.now = stamp("2026-12-12T20:10:00Z");
+    let report = sessions_report(&fixtures().join("sessions-phase29"), &opts)
+        .unwrap()
+        .report;
+    let child = report
+        .sessions
+        .iter()
+        .find(|s| s.id == "2910000a-0000-4000-8000-00000000000a")
+        .unwrap();
+    assert_eq!(child.status, Status::Idle);
+    assert_eq!(child.state_evidence, StateEvidence::TurnsComplete);
+    assert_eq!(child.status_since, Some(stamp("2026-12-12T19:55:00Z")));
+}

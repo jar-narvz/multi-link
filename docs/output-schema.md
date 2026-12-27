@@ -58,6 +58,33 @@ An explicit resume id after options (`codex exec resume -c k=v <id>`) is recogni
 key change: `fixtures/expected/phase12/links.json` case (h)'s option-first resume → `exact` / `resume_arg`. New
 isolated fixture root `fixtures/sessions-phase13/` with key `fixtures/expected/phase13/links.json`.
 
+**Phase 29 round 4 (Step 29.8, Q1–Q4):** `status` also accepts `idle`. A `your_turn`
+session becomes `idle` strictly more than seven minutes after `status_since` (falling back to
+`last_activity` when null), recomputed from `now` on every scan. Exactly seven minutes stays
+`your_turn`. `state`, `state_evidence`, completion evidence, history membership and history
+windows are unchanged. In Rust phrases, `your_turn` reads `done` (✓), and `idle` reads `idle` (◌).
+Done, idle, working and needs-you phrases use elapsed minutes, then whole hours from 60 minutes
+(e.g. `approve · 2 min`, `question · 3 h`); null `status_since` still omits the phrase's time.
+
+Home, menu-bar/web rows and the live grid apply one dashboard visibility predicate: needs-you
+and working always remain; other statuses remain through exactly 60 quiet minutes. Quiet is
+measured from the later of `last_activity` and non-null `status_since`, with future times
+counting as now. No activity burst is required. A visible child retains its ancestors already
+present in the windowed report; absent ancestors are not fetched. Empty dashboard repos disappear.
+This does not filter `sessions`, `overview --json`, repo history or change `--since`.
+
+Each menu-bar/web repo gains `status` and `statuses`. `status` is the most recently active
+top-level visible row's status: only `needs_you`, `stuck`, `working` and `your_turn` compete
+when any are present. Working counts as active at `now`, otherwise use `last_activity`;
+`idle`, `ended` and `unknown` compete only when no active status is present, by `last_activity`.
+Ties within either group use urgency (`needs_you`, `stuck`, `your_turn`, `working`, `idle`,
+`unknown`, `ended`).
+Per-repo and top-level `statuses` count top-level rows as
+`{needs_you, your_turn, working, stuck, idle}`. Row statuses and counts keep their own meaning
+when the repo owner has a different status. The future client icon uses `statuses.needs_you`;
+legacy `waiting` still includes stuck Claude rows. Swift and web accept the additive fields
+and `idle` without source changes; their ranking/appearance migration is deferred to 29.10–29.11.
+
 **Phase 29 changes (Step 29.1; all additive, design "Phase 29 decisions"
 V1–V5):** Session, SessionRow and the live Card gain `status` (`needs_you | your_turn | working | stuck | ended |
 unknown`), `needs` (`question | approve | null`), `detail` (string | null) and `status_since` (Timestamp | null),

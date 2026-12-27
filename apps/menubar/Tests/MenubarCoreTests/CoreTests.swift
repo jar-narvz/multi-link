@@ -475,3 +475,15 @@ private func eventually(_ condition: () async -> Bool) async throws {
     }
     Issue.record("Timed out waiting for watcher")
 }
+
+@Test @MainActor func idleAndAdditiveRepoFieldsRemainCompatible() throws {
+    let line = #"{"v":1,"now":"2026-12-12T20:10:00.000Z","waiting":0,"running":false,"statuses":{"needs_you":0,"your_turn":0,"working":0,"stuck":0,"idle":1},"repos":[{"repo":"/synthetic","name":"synthetic","tier":"recent","last_activity":"2026-12-12T19:48:00.000Z","status":"idle","statuses":{"needs_you":0,"your_turn":0,"working":0,"stuck":0,"idle":1},"step":null,"rows":[{"id":"idle-compatibility","section":"recent","harness":"claude","label":"Synthetic idle","state":"idle","status":"idle","phrase":"idle · 22 min","asked":null,"said":null,"openable":false,"opens":null,"children":[],"handoffs":[]}]}]}"#
+    guard case .report(let report) = try WireMessage.decode(Data(line.utf8)) else {
+        Issue.record("Expected idle report"); return
+    }
+    #expect(report.repos[0].rows[0].status == "idle")
+    let model = MenubarModel()
+    model.receive(.line(.report(report)))
+    #expect(model.blocks.count == 1)
+    #expect(model.blocks[0].id == "/synthetic")
+}

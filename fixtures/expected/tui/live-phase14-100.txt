@@ -1,4 +1,4 @@
- multi-link › live                ◆ 1 needs you · ◇ 3 your turn · ● 11 working · ! 1 stuck   2:20pm
+ multi-link › live                     ◆ 1 needs you · ✓ 0 done · ● 11 working · ! 1 stuck   2:20pm
  ──────────────────────────────────────────────────────────────────────────────────────────────────
  HAND-OFFS newest first · all repos
  2:10pm  repo-m        claude resumed codex for step 2.3   confirmed link    codex running
@@ -28,12 +28,12 @@
      ┃ └ from claude 14110000 · confirmed link                                                    ┃
      ┗━ main · 14210000 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
  ↓ 10 more
- ◇ 3 your turn · 7 idle sessions (repo-m · repo-n · repo-r · repo-s) · home shows them
+ ✓ 0 done · 6 idle sessions (repo-m · repo-n · repo-r) · home shows them
  ──────────────────────────────────────────────────────────────────────────────────────────────────
   selected  codex · 14210000 · repo-m · started 1:40pm · active about 17 min in 2 stretches
             asked  “Step 2.3 fix round 1: drop the running word for old hand-offs”
 
- ● working   ◆ needs you   ◇ your turn   ! stuck   │ confirmed link   ╎ matched by time   ✓ exit 0
+ ● working   ◆ needs you   ✓ done   ! stuck   │ confirmed link   ╎ matched by time   ✓ exit 0
 
  ──────────────────────────────────────────────────────────────────────────────────────────────────
  ↑↓←→ move   enter repo view   s step graph   o open   f fork   esc back   q quit       times UTC-8

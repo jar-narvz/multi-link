@@ -1,0 +1,112 @@
+use multi_link_model::{
+    Status, Timestamp,
+    rules::{aged_status, box_status, visible},
+};
+
+fn at(seconds: i64) -> Timestamp {
+    Timestamp::from_epoch_ms(seconds * 1000).unwrap()
+}
+
+#[test]
+fn done_ages_only_after_seven_minutes_using_status_clock_or_activity() {
+    for (now, since, last, expected) in [
+        (420, Some(0), 0, Status::YourTurn),
+        (421, Some(0), 420, Status::Idle),
+        (421, None, 0, Status::Idle),
+        (421, Some(420), 0, Status::YourTurn),
+        (0, Some(421), 0, Status::YourTurn),
+    ] {
+        assert_eq!(
+            aged_status(Status::YourTurn, since.map(at), at(last), at(now)),
+            expected
+        );
+    }
+    for status in [
+        Status::NeedsYou,
+        Status::Working,
+        Status::Stuck,
+        Status::Ended,
+        Status::Unknown,
+    ] {
+        assert_eq!(aged_status(status, Some(at(0)), at(0), at(10800)), status);
+    }
+}
+
+#[test]
+fn dashboard_quiet_boundary_uses_later_clock_and_keeps_active_statuses() {
+    for (status, last, since, now, expected) in [
+        (Status::Idle, 0, Some(0), 3600, true),
+        (Status::Idle, 0, Some(0), 3601, false),
+        (Status::NeedsYou, 0, Some(0), 10800, true),
+        (Status::Working, 0, None, 10800, true),
+        (Status::Stuck, 0, None, 3601, false),
+        (Status::Ended, 3600, Some(0), 3601, true),
+        (Status::Unknown, 0, Some(3600), 3601, true),
+        (Status::Idle, 0, Some(5000), 3601, true),
+    ] {
+        assert_eq!(visible(status, at(last), since.map(at), at(now)), expected);
+    }
+}
+
+#[test]
+fn box_uses_latest_activity_working_now_and_urgency_only_for_ties() {
+    assert_eq!(
+        box_status(
+            [(Status::YourTurn, at(1)), (Status::Working, at(0))],
+            at(100)
+        ),
+        Status::Working
+    );
+    assert_eq!(
+        box_status([(Status::NeedsYou, at(1)), (Status::Idle, at(2))], at(100)),
+        Status::NeedsYou
+    );
+    assert_eq!(
+        box_status(
+            [(Status::Working, at(0)), (Status::NeedsYou, at(100))],
+            at(100)
+        ),
+        Status::NeedsYou
+    );
+    assert_eq!(
+        box_status([(Status::Idle, at(1)), (Status::YourTurn, at(1))], at(100)),
+        Status::YourTurn
+    );
+    assert_eq!(box_status([], at(100)), Status::Unknown);
+}
+
+#[test]
+fn box_active_statuses_outrank_more_recent_inactive_rows() {
+    for (active, last, inactive) in [
+        (Status::NeedsYou, 0, Status::Ended),
+        (Status::YourTurn, 300, Status::Unknown),
+        (Status::Stuck, 0, Status::Idle),
+    ] {
+        let rows = [(active, at(last)), (inactive, at(540))];
+        assert_eq!(box_status(rows, at(600)), active);
+        assert_eq!(box_status(rows.into_iter().rev(), at(600)), active);
+    }
+}
+
+#[test]
+fn box_inactive_rows_use_recency_then_urgency() {
+    for (idle_last, ended_last, expected) in [
+        (0, 60, Status::Ended),
+        (60, 0, Status::Idle),
+        (60, 60, Status::Idle),
+    ] {
+        let rows = [
+            (Status::Idle, at(idle_last)),
+            (Status::Ended, at(ended_last)),
+        ];
+        assert_eq!(box_status(rows, at(600)), expected);
+        assert_eq!(box_status(rows.into_iter().rev(), at(600)), expected);
+    }
+    assert_eq!(
+        box_status(
+            [(Status::Ended, at(60)), (Status::Unknown, at(60))],
+            at(600)
+        ),
+        Status::Unknown
+    );
+}

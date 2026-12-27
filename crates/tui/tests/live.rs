@@ -322,7 +322,7 @@ fn palette_g_cards_and_idle_line_follow_presentation_fields() {
     use multi_link_model::{Needs, State, Status};
     for (status, needs, glyph, phrase) in [
         (Status::Working, None, "●", "working"),
-        (Status::YourTurn, None, "◇", "done · your turn"),
+        (Status::YourTurn, None, "✓", "done"),
         (Status::NeedsYou, Some(Needs::Question), "◆", "question"),
         (Status::NeedsYou, Some(Needs::Approve), "◆", "approve"),
         (Status::NeedsYou, None, "◆", "needs you"),
@@ -349,7 +349,7 @@ fn palette_g_cards_and_idle_line_follow_presentation_fields() {
             "{status:?}"
         );
         assert!(text(&buf).contains(phrase));
-        assert!(text(&buf).contains("◇ 3 your turn"));
+        assert!(text(&buf).contains("✓ 3 done"));
         let mut plain = o;
         plain.theme = Theme::from_env(Some("truecolor"), Some(std::ffi::OsStr::new("1")));
         let plain = render(&r, &plain, 160, 40);
@@ -373,13 +373,13 @@ fn legend_places_green_your_turn_after_needs_you_and_keeps_it_without_color() {
     let line: String = (0..160).map(|x| colored[(x, y)].symbol()).collect();
     assert!(
         line.trim_start()
-            .starts_with("● working   ◆ needs you   ◇ your turn   ! stuck"),
+            .starts_with("● working   ◆ needs you   ✓ done   ! stuck"),
         "{line}"
     );
     let x = (0..160)
-        .find(|&x| colored[(x, y)].symbol() == "◇")
+        .find(|&x| colored[(x, y)].symbol() == "✓")
         .expect("your-turn legend glyph");
-    for (offset, symbol) in "◇ your turn".chars().enumerate() {
+    for (offset, symbol) in "✓ done".chars().enumerate() {
         let cell = &colored[(x + offset as u16, y)];
         assert_eq!(cell.symbol(), symbol.to_string());
         if symbol != ' ' {

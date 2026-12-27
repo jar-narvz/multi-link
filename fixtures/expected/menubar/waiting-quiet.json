@@ -1,16 +1,25 @@
 {
   "v": 1,
   "now": "2026-11-09T07:30:00.000Z",
-  "waiting": 3,
+  "waiting": 2,
   "statuses": {
     "needs_you": 2,
-    "your_turn": 3,
+    "your_turn": 1,
     "working": 0,
-    "stuck": 1
+    "stuck": 0,
+    "idle": 1
   },
   "running": false,
   "repos": [
     {
+      "status": "needs_you",
+      "statuses": {
+        "needs_you": 1,
+        "your_turn": 1,
+        "working": 0,
+        "stuck": 0,
+        "idle": 1
+      },
       "repo": "/home/dev/repo-p9e",
       "name": "repo-p9e",
       "tier": "waiting",
@@ -28,7 +37,7 @@
           "label": "“Synthetic session end case 7.”",
           "step": null,
           "state": "waiting",
-          "phrase": "approve · since 8:12am",
+          "phrase": "approve · 1 min",
           "asked": "Synthetic session end case 7.",
           "said": null,
           "openable": false,
@@ -47,7 +56,7 @@
           "label": "“Synthetic session end case 6.”",
           "step": null,
           "state": "idle",
-          "phrase": "done · your turn · 1 min",
+          "phrase": "done · 1 min",
           "asked": "Synthetic session end case 6.",
           "said": null,
           "openable": false,
@@ -57,7 +66,26 @@
         },
         {
           "section": "recent",
-          "status": "your_turn",
+          "status": "unknown",
+          "needs": null,
+          "detail": null,
+          "status_since": null,
+          "id": "94000004-0000-4000-8000-000094000004",
+          "harness": "claude",
+          "label": "“Synthetic resumed prompt.”",
+          "step": null,
+          "state": "unknown",
+          "phrase": "state unknown",
+          "asked": "Synthetic session end case 4.",
+          "said": null,
+          "openable": false,
+          "opens": null,
+          "children": [],
+          "handoffs": []
+        },
+        {
+          "section": "recent",
+          "status": "idle",
           "needs": null,
           "detail": null,
           "status_since": "2026-11-09T07:21:30.000Z",
@@ -66,7 +94,7 @@
           "label": "“Synthetic prompt after clear.”",
           "step": null,
           "state": "idle",
-          "phrase": "done · your turn · 8 min",
+          "phrase": "idle · 8 min",
           "asked": "Synthetic prompt after clear.",
           "said": null,
           "openable": false,
@@ -115,10 +143,18 @@
       ]
     },
     {
+      "status": "needs_you",
+      "statuses": {
+        "needs_you": 1,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-p9c",
       "name": "repo-p9c",
       "tier": "waiting",
-      "last_activity": "2026-11-09T06:23:00.000Z",
+      "last_activity": "2026-11-09T06:00:30.000Z",
       "step": null,
       "rows": [
         {
@@ -132,103 +168,8 @@
           "label": "“Synthetic exit case 12.”",
           "step": null,
           "state": "waiting",
-          "phrase": "approve · since 6:02am",
+          "phrase": "approve · 1 h",
           "asked": "Synthetic exit case 12.",
-          "said": null,
-          "openable": false,
-          "opens": null,
-          "children": [],
-          "handoffs": []
-        },
-        {
-          "section": "waiting",
-          "status": "stuck",
-          "needs": null,
-          "detail": null,
-          "status_since": "2026-11-09T05:30:30.000Z",
-          "id": "92000009-0000-4000-8000-000092000009",
-          "harness": "claude",
-          "label": "“Synthetic exit case 9.”",
-          "step": null,
-          "state": "stale",
-          "phrase": "stuck · quiet since 5:30am",
-          "asked": "Synthetic exit case 9.",
-          "said": null,
-          "openable": false,
-          "opens": null,
-          "children": [],
-          "handoffs": []
-        },
-        {
-          "section": "recent",
-          "status": "unknown",
-          "needs": null,
-          "detail": null,
-          "status_since": null,
-          "id": "92000014-0000-4000-8000-00009200000e",
-          "harness": "claude",
-          "label": "“Synthetic exit case 14.”",
-          "step": null,
-          "state": "unknown",
-          "phrase": "state unknown",
-          "asked": "Synthetic exit case 14.",
-          "said": null,
-          "openable": false,
-          "opens": null,
-          "children": [],
-          "handoffs": []
-        },
-        {
-          "section": "recent",
-          "status": "unknown",
-          "needs": null,
-          "detail": null,
-          "status_since": null,
-          "id": "92000013-0000-4000-8000-00009200000d",
-          "harness": "claude",
-          "label": "“Synthetic resumed prompt, no reply yet.”",
-          "step": null,
-          "state": "unknown",
-          "phrase": "state unknown",
-          "asked": "Synthetic exit case 13.",
-          "said": null,
-          "openable": false,
-          "opens": null,
-          "children": [],
-          "handoffs": []
-        },
-        {
-          "section": "recent",
-          "status": "ended",
-          "needs": null,
-          "detail": null,
-          "status_since": null,
-          "id": "92000011-0000-4000-8000-00009200000b",
-          "harness": "claude",
-          "label": "“Synthetic exit case 11.”",
-          "step": null,
-          "state": "finished",
-          "phrase": "ended",
-          "asked": "Synthetic exit case 11.",
-          "said": null,
-          "openable": false,
-          "opens": null,
-          "children": [],
-          "handoffs": []
-        },
-        {
-          "section": "recent",
-          "status": "your_turn",
-          "needs": null,
-          "detail": null,
-          "status_since": "2026-11-09T05:40:30.000Z",
-          "id": "92000010-0000-4000-8000-00009200000a",
-          "harness": "claude",
-          "label": "“Synthetic exit case 10.”",
-          "step": null,
-          "state": "idle",
-          "phrase": "done · your turn · 109 min",
-          "asked": "Synthetic exit case 10.",
           "said": null,
           "openable": false,
           "opens": null,
@@ -238,12 +179,55 @@
       ]
     },
     {
+      "status": "unknown",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-p9l",
       "name": "repo-p9l",
       "tier": "other",
       "last_activity": "2026-11-09T11:30:00.000Z",
       "step": null,
       "rows": [
+        {
+          "section": "recent",
+          "status": "unknown",
+          "needs": null,
+          "detail": null,
+          "status_since": null,
+          "id": "95000004-0000-4000-8000-000095000004",
+          "harness": "claude",
+          "label": "“Synthetic lane parent 4.”",
+          "step": null,
+          "state": "unknown",
+          "phrase": "state unknown",
+          "asked": "Synthetic lane parent 4.",
+          "said": null,
+          "openable": false,
+          "opens": null,
+          "children": [
+            {
+              "status": "ended",
+              "needs": null,
+              "detail": null,
+              "status_since": "2026-11-09T11:01:00.000Z",
+              "id": "95c00004-0000-4000-8000-000095c00004",
+              "harness": "codex",
+              "state": "unknown",
+              "phrase": "done 11:01am",
+              "asked": "Tidy the synthetic README wording.",
+              "said": "<text>",
+              "openable": false,
+              "opens": null,
+              "match": "exact"
+            }
+          ],
+          "handoffs": []
+        },
         {
           "section": "recent",
           "status": "unknown",
@@ -317,6 +301,138 @@
       ]
     },
     {
+      "status": "unknown",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 0
+      },
+      "repo": "/home/dev/repo-p9m",
+      "name": "repo-p9m",
+      "tier": "other",
+      "last_activity": "2026-11-09T10:32:30.000Z",
+      "step": null,
+      "rows": [
+        {
+          "section": "recent",
+          "status": "unknown",
+          "needs": null,
+          "detail": null,
+          "status_since": null,
+          "id": "95000003-0000-4000-8000-000095000003",
+          "harness": "claude",
+          "label": "step 7.1",
+          "step": "7.1",
+          "state": "unknown",
+          "phrase": "state unknown",
+          "asked": "Synthetic lane parent 3.",
+          "said": null,
+          "openable": false,
+          "opens": null,
+          "children": [],
+          "handoffs": []
+        }
+      ]
+    },
+    {
+      "status": "ended",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 0
+      },
+      "repo": "/home/dev/repo-p9b",
+      "name": "repo-p9b",
+      "tier": "other",
+      "last_activity": "2026-11-09T09:55:00.000Z",
+      "step": null,
+      "rows": [
+        {
+          "section": "recent",
+          "status": "ended",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-09T09:55:00.000Z",
+          "id": "91c00002-0000-4000-8000-000091c00002",
+          "harness": "codex",
+          "label": "“Synthetic duplicate rollout, second turn.”",
+          "step": null,
+          "state": "unknown",
+          "phrase": "done 9:55am",
+          "asked": "Synthetic duplicate rollout, first turn.",
+          "said": "<text>",
+          "openable": false,
+          "opens": null,
+          "children": [],
+          "handoffs": []
+        }
+      ]
+    },
+    {
+      "status": "unknown",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 0
+      },
+      "repo": "/home/dev/repo-p9a",
+      "name": "repo-p9a",
+      "tier": "other",
+      "last_activity": "2026-11-09T09:13:00.000Z",
+      "step": null,
+      "rows": [
+        {
+          "section": "recent",
+          "status": "unknown",
+          "needs": null,
+          "detail": null,
+          "status_since": null,
+          "id": "91000001-0000-4000-8000-000091000001",
+          "harness": "claude",
+          "label": "step 1.1",
+          "step": "1.1",
+          "state": "unknown",
+          "phrase": "state unknown",
+          "asked": "Coordinate the synthetic parser step.",
+          "said": null,
+          "openable": false,
+          "opens": null,
+          "children": [
+            {
+              "status": "ended",
+              "needs": null,
+              "detail": null,
+              "status_since": "2026-11-09T09:11:50.000Z",
+              "id": "91c00001-0000-4000-8000-000091c00001",
+              "harness": "codex",
+              "state": "unknown",
+              "phrase": "done 9:11am",
+              "asked": "Read AGENTS.md, then do Step 1.1 in PLAN.md. Fix the synthetic parser.",
+              "said": "<text>",
+              "openable": false,
+              "opens": null,
+              "match": "exact"
+            }
+          ],
+          "handoffs": []
+        }
+      ]
+    },
+    {
+      "status": "unknown",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-r14",
       "name": "repo-r14",
       "tier": "other",
@@ -345,6 +461,14 @@
       ]
     },
     {
+      "status": "unknown",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-r13",
       "name": "repo-r13",
       "tier": "other",
@@ -373,6 +497,14 @@
       ]
     },
     {
+      "status": "unknown",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-r12",
       "name": "repo-r12",
       "tier": "other",
@@ -417,6 +549,14 @@
       ]
     },
     {
+      "status": "unknown",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-r11",
       "name": "repo-r11",
       "tier": "other",
@@ -445,6 +585,14 @@
       ]
     },
     {
+      "status": "unknown",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-r10",
       "name": "repo-r10",
       "tier": "other",
@@ -473,6 +621,14 @@
       ]
     },
     {
+      "status": "unknown",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-r9",
       "name": "repo-r9",
       "tier": "other",
@@ -496,230 +652,6 @@
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": []
-        }
-      ]
-    },
-    {
-      "repo": "/home/dev/repo-r8",
-      "name": "repo-r8",
-      "tier": "other",
-      "last_activity": "2026-11-09T06:22:20.000Z",
-      "step": null,
-      "rows": [
-        {
-          "section": "recent",
-          "status": "unknown",
-          "needs": null,
-          "detail": null,
-          "status_since": null,
-          "id": "93000008-0000-4000-8000-000093000008",
-          "harness": "claude",
-          "label": "step 1.1",
-          "step": "1.1",
-          "state": "unknown",
-          "phrase": "state unknown",
-          "asked": "Synthetic redirect case 8.",
-          "said": null,
-          "openable": false,
-          "opens": null,
-          "children": [
-            {
-              "status": "ended",
-              "needs": null,
-              "detail": null,
-              "status_since": "2026-11-09T06:21:40.000Z",
-              "id": "93c00008-0000-4000-8000-000093c00008",
-              "harness": "codex",
-              "state": "unknown",
-              "phrase": "done 6:21am",
-              "asked": "Read AGENTS.md, then do Step 1.1 in PLAN.md. Synthetic redirect case 8.",
-              "said": "<text>",
-              "openable": false,
-              "opens": null,
-              "match": "exact"
-            }
-          ],
-          "handoffs": []
-        }
-      ]
-    },
-    {
-      "repo": "/home/dev/repo-r7",
-      "name": "repo-r7",
-      "tier": "other",
-      "last_activity": "2026-11-09T06:12:20.000Z",
-      "step": null,
-      "rows": [
-        {
-          "section": "recent",
-          "status": "unknown",
-          "needs": null,
-          "detail": null,
-          "status_since": null,
-          "id": "93000007-0000-4000-8000-000093000007",
-          "harness": "claude",
-          "label": "step 1.1",
-          "step": "1.1",
-          "state": "unknown",
-          "phrase": "state unknown",
-          "asked": "Synthetic redirect case 7.",
-          "said": null,
-          "openable": false,
-          "opens": null,
-          "children": [],
-          "handoffs": [
-            {
-              "step": "1.1",
-              "outcome": "no codex run found",
-              "candidates": []
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "repo": "/home/dev/repo-r6",
-      "name": "repo-r6",
-      "tier": "other",
-      "last_activity": "2026-11-09T06:02:20.000Z",
-      "step": null,
-      "rows": [
-        {
-          "section": "recent",
-          "status": "unknown",
-          "needs": null,
-          "detail": null,
-          "status_since": null,
-          "id": "93000006-0000-4000-8000-000093000006",
-          "harness": "claude",
-          "label": "step 1.1",
-          "step": "1.1",
-          "state": "unknown",
-          "phrase": "state unknown",
-          "asked": "Synthetic redirect case 6.",
-          "said": null,
-          "openable": false,
-          "opens": null,
-          "children": [],
-          "handoffs": [
-            {
-              "step": "1.1",
-              "outcome": "no codex run found",
-              "candidates": []
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "repo": "/home/dev/repo-r5",
-      "name": "repo-r5",
-      "tier": "other",
-      "last_activity": "2026-11-09T05:52:20.000Z",
-      "step": null,
-      "rows": [
-        {
-          "section": "recent",
-          "status": "unknown",
-          "needs": null,
-          "detail": null,
-          "status_since": null,
-          "id": "93000005-0000-4000-8000-000093000005",
-          "harness": "claude",
-          "label": "step 1.1",
-          "step": "1.1",
-          "state": "unknown",
-          "phrase": "state unknown",
-          "asked": "Synthetic redirect case 5.",
-          "said": null,
-          "openable": false,
-          "opens": null,
-          "children": [],
-          "handoffs": [
-            {
-              "step": "1.1",
-              "outcome": "no codex run found",
-              "candidates": []
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "repo": "/home/dev/repo-r4",
-      "name": "repo-r4",
-      "tier": "other",
-      "last_activity": "2026-11-09T05:42:20.000Z",
-      "step": null,
-      "rows": [
-        {
-          "section": "recent",
-          "status": "unknown",
-          "needs": null,
-          "detail": null,
-          "status_since": null,
-          "id": "93000004-0000-4000-8000-000093000004",
-          "harness": "claude",
-          "label": "step 1.1",
-          "step": "1.1",
-          "state": "unknown",
-          "phrase": "state unknown",
-          "asked": "Synthetic redirect case 4.",
-          "said": null,
-          "openable": false,
-          "opens": null,
-          "children": [],
-          "handoffs": [
-            {
-              "step": "1.1",
-              "outcome": "no codex run found",
-              "candidates": []
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "repo": "/home/dev/repo-r3",
-      "name": "repo-r3",
-      "tier": "other",
-      "last_activity": "2026-11-09T05:32:20.000Z",
-      "step": null,
-      "rows": [
-        {
-          "section": "recent",
-          "status": "unknown",
-          "needs": null,
-          "detail": null,
-          "status_since": null,
-          "id": "93000003-0000-4000-8000-000093000003",
-          "harness": "claude",
-          "label": "step 1.1",
-          "step": "1.1",
-          "state": "unknown",
-          "phrase": "state unknown",
-          "asked": "Synthetic redirect case 3.",
-          "said": null,
-          "openable": false,
-          "opens": null,
-          "children": [
-            {
-              "status": "ended",
-              "needs": null,
-              "detail": null,
-              "status_since": "2026-11-09T05:31:40.000Z",
-              "id": "93c00003-0000-4000-8000-000093c00003",
-              "harness": "codex",
-              "state": "unknown",
-              "phrase": "done 5:31am",
-              "asked": "Read AGENTS.md, then do Step 1.1 in PLAN.md. Synthetic redirect case 3.",
-              "said": "<text>",
-              "openable": false,
-              "opens": null,
-              "match": "likely"
-            }
-          ],
           "handoffs": []
         }
       ]

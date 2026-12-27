@@ -65,7 +65,7 @@ pub fn home_targets<'a>(
 ) -> Vec<(&'a str, Target<'a>)> {
     let mut out = Vec::new();
     for group in ordered_groups(report) {
-        let rows = view::attention(group);
+        let rows = view::attention(group, report.now);
         if rows.is_empty() {
             out.push((group.repo.as_str(), Target::Repo(group)));
         } else {
@@ -73,7 +73,11 @@ pub fn home_targets<'a>(
                 rows.into_iter()
                     .map(|r| (group.repo.as_str(), Target::Session(r))),
             );
-            if view::sessions(group).any(|r| !r.imported && view::rank(r.state) >= 3) {
+            if view::sessions(group).any(|r| {
+                !r.imported
+                    && multi_link_model::rules::row_visible(r, report.now)
+                    && view::rank(r.state) >= 3
+            }) {
                 out.push((group.repo.as_str(), Target::Hidden(group)));
             }
         }
@@ -86,10 +90,12 @@ pub fn selectable_home<'a>(
 ) -> Vec<(&'a str, Target<'a>)> {
     home_targets(report, &HomeOptions::default())
 }
-fn category(g: &RepoGroup) -> u8 {
-    if !view::attention(g).is_empty() {
+fn category(g: &RepoGroup, now: multi_link_model::Timestamp) -> u8 {
+    if !view::attention(g, now).is_empty() {
         0
-    } else if view::sessions(g).any(|r| !r.imported && !r.activity.is_empty()) {
+    } else if view::sessions(g)
+        .any(|r| multi_link_model::rules::row_visible(r, now) && !r.activity.is_empty())
+    {
         1
     } else {
         2
@@ -97,7 +103,12 @@ fn category(g: &RepoGroup) -> u8 {
 }
 fn ordered_groups(report: &OverviewReport) -> Vec<&RepoGroup> {
     (0..3)
-        .flat_map(|kind| report.repos.iter().filter(move |g| category(g) == kind))
+        .flat_map(|kind| {
+            report.repos.iter().filter(move |g| {
+                view::sessions(g).any(|r| multi_link_model::rules::row_visible(r, report.now))
+                    && category(g, report.now) == kind
+            })
+        })
         .collect()
 }
 /// Word-boundary truncation, measuring terminal cells rather than bytes.
@@ -236,11 +247,18 @@ pub fn render_home_with_options(
     };
     if w >= 10 {
         let groups = ordered_groups(report);
-        for g in groups.iter().copied().filter(|g| category(g) < 2) {
+        for g in groups
+            .iter()
+            .copied()
+            .filter(|g| category(g, report.now) < 2)
+        {
             y = draw_group(&mut body, y, g, report, o, &mut cursor);
         }
 
-        let quiet: Vec<_> = groups.into_iter().filter(|g| category(g) == 2).collect();
+        let quiet: Vec<_> = groups
+            .into_iter()
+            .filter(|g| category(g, report.now) == 2)
+            .collect();
         if !quiet.is_empty() {
             write(&mut body, 3, y, "quiet", 5, t.secondary, t.screen);
             let mut x = 9;
@@ -344,24 +362,19 @@ fn draw_group(
     cursor: &mut SelectionCursor,
 ) -> u16 {
     let (w, t) = (body.area.width, o.theme);
-    let rows = view::attention(g);
+    let rows = view::attention(g, report.now);
     let card = !rows.is_empty();
-    // Card urgency is presentation-only; attention rows retain their V5 state order.
-    let status = rows
-        .iter()
-        .map(|r| r.status)
-        .min_by_key(|status| {
-            use multi_link_model::Status::*;
-            match status {
-                NeedsYou => 0,
-                Stuck => 1,
-                YourTurn => 2,
-                Working => 3,
-                Unknown => 4,
-                Ended => 5,
-            }
-        })
-        .unwrap_or(multi_link_model::Status::Ended);
+    let status = multi_link_model::rules::box_status(
+        g.rows
+            .iter()
+            .flat_map(|row| match row {
+                multi_link_model::Row::Session(row) => std::slice::from_ref(row),
+                multi_link_model::Row::Merged(rows) => rows.rows.as_slice(),
+            })
+            .filter(|row| multi_link_model::rules::row_visible(row, report.now))
+            .map(|row| (row.status, row.last_activity)),
+        report.now,
+    );
     let bg = t.status_background(status);
     let border = if card {
         t.status_color(status)
@@ -420,7 +433,11 @@ fn draw_group(
             y += 1;
         }
         let rest: Vec<_> = view::sessions(g)
-            .filter(|r| !r.imported && view::rank(r.state) >= 3)
+            .filter(|r| {
+                !r.imported
+                    && multi_link_model::rules::row_visible(r, report.now)
+                    && view::rank(r.state) >= 3
+            })
             .collect();
         if !rest.is_empty() {
             cursor.mark(y);
@@ -444,7 +461,7 @@ fn draw_group(
     } else {
         cursor.mark(y);
         let last = view::sessions(g)
-            .filter(|r| !r.imported)
+            .filter(|r| !r.imported && multi_link_model::rules::row_visible(r, report.now))
             .flat_map(|r| &r.activity)
             .map(|b| b.to)
             .max()
@@ -490,7 +507,8 @@ fn draw_counts_and_plan(
     let mut counts = Vec::new();
     for (status, words) in [
         (multi_link_model::Status::NeedsYou, "needs you"),
-        (multi_link_model::Status::YourTurn, "your turn"),
+        (multi_link_model::Status::YourTurn, "done"),
+        (multi_link_model::Status::Idle, "idle"),
         (multi_link_model::Status::Working, "working"),
         (multi_link_model::Status::Stuck, "stuck"),
     ] {
@@ -725,7 +743,7 @@ fn draw_header(screen: &mut Buffer, report: &OverviewReport, o: &HomeOptions<'_>
         .repos
         .iter()
         .flat_map(view::sessions)
-        .filter(|r| !r.imported)
+        .filter(|r| !r.imported && multi_link_model::rules::row_visible(r, report.now))
         .collect();
     use multi_link_model::Status;
     let n = |s| all.iter().filter(|r| r.status == s).count();
@@ -771,12 +789,15 @@ fn draw_header(screen: &mut Buffer, report: &OverviewReport, o: &HomeOptions<'_>
         );
     }
     add(
-        format!("◇ {} your turn", n(Status::YourTurn)),
+        format!("✓ {} done", n(Status::YourTurn)),
         t.done,
         false,
         4,
         3,
     );
+    if n(Status::Idle) > 0 {
+        add(format!("◌ {} idle", n(Status::Idle)), t.ended, false, 4, 2);
+    }
     add(
         format!("{} done or unknown", n(Status::Ended) + n(Status::Unknown)),
         t.secondary,
@@ -785,7 +806,7 @@ fn draw_header(screen: &mut Buffer, report: &OverviewReport, o: &HomeOptions<'_>
         2,
     );
     add(
-        format!("{} repos", report.repos.len()),
+        format!("{} repos", ordered_groups(report).len()),
         t.secondary,
         false,
         5,

@@ -97,7 +97,7 @@ private actor NotificationSink {
         .appendingPathComponent("../../../../fixtures/expected/menubar")
     let model = MenubarModel()
     model.receive(.line(try WireMessage.decode(Data(contentsOf: root.appendingPathComponent("multi-repo.json")))))
-    #expect(model.blocks.map(\.header) == ["repo-n · step 4.1", "repo-m · step 2.4 +2", "repo-q · step 3.2", "repo-p · step 3.2", "repo-r", "repo-s"])
+    #expect(model.blocks.map(\.header) == ["repo-n · step 4.1", "repo-m · step 2.4 +2", "repo-q · step 3.2", "repo-p · step 3.2", "repo-r"])
     #expect(model.blocks[0].rows[0].label == "claude · step 4.1")
     #expect(model.blocks[0].rows[0].symbol == "◆")
     let children = model.blocks.flatMap(\.rows).filter(\.isChild)

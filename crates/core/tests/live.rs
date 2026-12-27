@@ -65,7 +65,7 @@ fn outcomes_no_rollout_resumed_and_feed_ties() {
 }
 
 #[test]
-fn codex_from_parent_without_card_and_parent_precedence() {
+fn codex_keeps_idle_parent_and_latest_parent_precedence() {
     let (mut s, l) = input();
     let r = report(&s, &l);
     assert!(
@@ -76,7 +76,10 @@ fn codex_from_parent_without_card_and_parent_precedence() {
         .unwrap()
         .state = State::Idle;
     let r = report(&s, &l);
-    assert!(r.groups.iter().any(|g| g.head.id.starts_with("1421")));
+    assert!(
+        r.groups.iter().any(|g| g.head.id.starts_with("1411")
+            && g.children.iter().any(|c| c.id.starts_with("1421")))
+    );
     assert!(
         matches!(&card(&r,"1421").link, Some(CardLink::From {parent,..}) if parent.starts_with("1411"))
     );
@@ -117,6 +120,13 @@ fn states_imports_and_sort_fallbacks() {
         let mut s = template.clone();
         s.id = i.to_string();
         s.state = state;
+        s.status = match state {
+            State::Waiting => multi_link_model::Status::NeedsYou,
+            State::Busy => multi_link_model::Status::Working,
+            State::Stale => multi_link_model::Status::Stuck,
+            _ => multi_link_model::Status::Unknown,
+        };
+        s.last_activity = t("2026-11-10T22:19:00Z");
         sessions.push(s);
     }
     let mut imported = template.clone();
@@ -132,7 +142,7 @@ fn states_imports_and_sort_fallbacks() {
             .collect::<Vec<_>>(),
         ["5", "4", "3"]
     );
-    assert_eq!(r.idle.count, 0);
+    assert_eq!(r.idle.count, 3);
     assert_eq!(
         r.counts,
         LiveCounts {
@@ -142,12 +152,13 @@ fn states_imports_and_sort_fallbacks() {
         }
     );
     assert_eq!(card(&r, "4").since, None);
-    assert_eq!(card(&r, "3").since, Some(template.last_activity));
+    assert_eq!(card(&r, "3").since, Some(t("2026-11-10T22:19:00Z")));
     // Codex lone heads use last_activity when no busy burst; ids break time ties.
     let mut a = template.clone();
     a.id = "a".into();
     a.harness = Harness::Codex;
     a.state = State::Busy;
+    a.status = multi_link_model::Status::Working;
     let mut b = a.clone();
     b.id = "b".into();
     let mut c = a.clone();
@@ -427,15 +438,10 @@ fn window_hides_old_stale_and_imports_from_cards_and_idle() {
             "1429", "1424"
         ]
     );
-    assert_eq!(r.idle.count, 7);
+    assert_eq!(r.idle.count, 6);
     assert_eq!(
         r.idle.repos,
-        [
-            "/home/dev/repo-m",
-            "/home/dev/repo-n",
-            "/home/dev/repo-r",
-            "/home/dev/repo-s"
-        ]
+        ["/home/dev/repo-m", "/home/dev/repo-n", "/home/dev/repo-r",]
     );
     assert_eq!(card(&r, "1425").since, r.window_from);
     assert_eq!(card(&r, "1413").since, Some(t("2026-11-10T22:12:00Z")));
@@ -565,6 +571,12 @@ fn head_sort_uses_state_since_burst_and_full_id() {
         s.id = id.into();
         s.state = state;
         s.state_since = Some(t(since));
+        s.status = match state {
+            State::Waiting => multi_link_model::Status::NeedsYou,
+            State::Busy => multi_link_model::Status::Working,
+            _ => multi_link_model::Status::Stuck,
+        };
+        s.last_activity = t("2026-11-10T22:19:00Z");
         s
     };
     let mut busy_a = make("busy-a", State::Busy, "2026-11-10T22:19:00Z");
@@ -641,4 +653,87 @@ fn empty_report_window_boundaries_and_missing_parent_repo() {
     );
     assert_eq!(r.feed[0].repo, links[2].checkout);
     assert_eq!(r.last_handoff, Some(t("2026-11-10T22:20:01Z")));
+}
+
+#[test]
+fn dashboard_live_hides_old_stuck_but_keeps_old_working_and_needs_you() {
+    use multi_link_model::Status;
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sessions-phase29");
+    let now = Timestamp::parse("2026-12-12T20:10:00Z").unwrap();
+    let options = multi_link_core::Options {
+        state_dir: std::path::PathBuf::new(),
+        now,
+        since: None,
+        repo_mode: multi_link_core::RepoMode::Fixture,
+        probe: &multi_link_core::FixtureProcessProbe,
+    };
+    let template = multi_link_core::sessions_report(&root, &options)
+        .unwrap()
+        .report
+        .sessions
+        .remove(0);
+    for (status, state, age, expected) in [
+        (Status::Stuck, State::Stale, 3600, 1),
+        (Status::Stuck, State::Stale, 3601, 0),
+        (Status::Working, State::Busy, 10800, 1),
+        (Status::NeedsYou, State::Waiting, 10800, 1),
+    ] {
+        let mut session = template.clone();
+        session.status = status;
+        session.state = state;
+        session.last_activity = Timestamp::from_epoch_ms(now.epoch_ms() - age * 1000).unwrap();
+        session.status_since = Some(session.last_activity);
+        session.activity.clear();
+        let report = multi_link_core::live::build(
+            now,
+            None,
+            &[session],
+            &[],
+            &Default::default(),
+            &Default::default(),
+        );
+        assert_eq!(report.groups.len(), expected, "{status:?} {age}");
+    }
+}
+
+#[test]
+fn live_visible_child_keeps_old_parent_and_present_ancestors() {
+    use multi_link_model::Status;
+    let (sessions, links) = input();
+    let link = links
+        .iter()
+        .find(|l| l.child.is_some() && l.r#match == multi_link_model::Match::Exact)
+        .unwrap()
+        .clone();
+    let mut parent = sessions
+        .iter()
+        .find(|s| s.id == link.parent)
+        .unwrap()
+        .clone();
+    let mut child = sessions
+        .iter()
+        .find(|s| Some(&s.id) == link.child.as_ref())
+        .unwrap()
+        .clone();
+    parent.status = Status::Idle;
+    parent.state = State::Idle;
+    parent.last_activity = t("2026-11-10T18:00:00Z");
+    parent.status_since = Some(parent.last_activity);
+    let mut ancestor = parent.clone();
+    ancestor.id = "outer-ancestor".into();
+    ancestor.started_by = None;
+    parent.started_by = Some(ancestor.id.clone());
+    child.status = Status::Working;
+    child.state = State::Busy;
+    let report = report(&[ancestor, parent, child], &[link]);
+    let mut ids: Vec<_> = report
+        .groups
+        .iter()
+        .flat_map(|g| std::iter::once(&g.head).chain(&g.children))
+        .map(|c| c.id.as_str())
+        .collect();
+    ids.sort();
+    assert_eq!(ids.len(), 3);
+    assert!(ids.contains(&"outer-ancestor"));
 }

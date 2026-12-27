@@ -80,7 +80,7 @@
       "started_by": null,
       "imported": false,
       "state_since": null,
-      "status": "your_turn",
+      "status": "idle",
       "needs": null,
       "detail": null,
       "status_since": "2026-12-12T19:23:00.000Z"
@@ -204,7 +204,7 @@
       "started_by": null,
       "imported": false,
       "state_since": "2026-12-12T19:55:00.000Z",
-      "status": "your_turn",
+      "status": "idle",
       "needs": null,
       "detail": null,
       "status_since": "2026-12-12T19:55:00.000Z"
@@ -244,7 +244,7 @@
       "started_by": null,
       "imported": false,
       "state_since": null,
-      "status": "your_turn",
+      "status": "idle",
       "needs": null,
       "detail": null,
       "status_since": "2026-12-12T20:01:00.000Z"

@@ -96,7 +96,7 @@ impl Theme {
             YourTurn => self.done,
             NeedsYou => self.needs_you,
             Stuck => self.warning,
-            Ended | Unknown => self.ended,
+            Ended | Unknown | Idle => self.ended,
         }
     }
 
@@ -107,7 +107,7 @@ impl Theme {
             YourTurn => self.your_turn_card,
             NeedsYou => self.waiting_card,
             Stuck => self.stuck_card,
-            Ended | Unknown => self.screen,
+            Ended | Unknown | Idle => self.screen,
         }
     }
 

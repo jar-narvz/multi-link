@@ -358,10 +358,8 @@ fn connector(lane: &Lane<'_>) -> Option<(i64, &'static str)> {
 }
 fn done(r: &SessionRow) -> bool {
     r.harness == Harness::Codex
-        && matches!(
-            r.status,
-            multi_link_model::Status::Ended | multi_link_model::Status::YourTurn
-        )
+        && (r.state_evidence == multi_link_model::StateEvidence::TurnsComplete
+            || r.status == multi_link_model::Status::Ended)
 }
 
 pub fn render_timeline(
@@ -961,15 +959,7 @@ impl RepoScene<'_> {
         else {
             return;
         };
-        let label = format!(
-            " {} {}",
-            view::status_glyph(r.status),
-            if r.status == multi_link_model::Status::YourTurn {
-                "your turn"
-            } else {
-                "done"
-            }
-        );
+        let label = format!(" {} {}", view::status_glyph(r.status), "done");
         let width = Span::raw(&label).width() as u16;
         let space = x + 1..=x + width;
         let blocked = x + width >= axis.cells

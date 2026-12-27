@@ -707,7 +707,7 @@
               "children": [
                 {
                   "kind": "session",
-                  "status": "your_turn",
+                  "status": "idle",
                   "needs": null,
                   "detail": null,
                   "status_since": "2026-10-29T22:59:25.940Z",
@@ -858,7 +858,7 @@
       "rows": [
         {
           "kind": "session",
-          "status": "your_turn",
+          "status": "idle",
           "needs": null,
           "detail": null,
           "status_since": "2026-10-29T21:35:50.326Z",
@@ -897,7 +897,7 @@
       "rows": [
         {
           "kind": "session",
-          "status": "your_turn",
+          "status": "idle",
           "needs": null,
           "detail": null,
           "status_since": "2026-10-29T21:33:59.364Z",
@@ -922,7 +922,7 @@
         },
         {
           "kind": "session",
-          "status": "your_turn",
+          "status": "idle",
           "needs": null,
           "detail": null,
           "status_since": "2026-10-29T20:44:16.946Z",
@@ -1011,7 +1011,7 @@
         },
         {
           "kind": "session",
-          "status": "your_turn",
+          "status": "idle",
           "needs": null,
           "detail": null,
           "status_since": "2026-10-29T00:00:02.000Z",

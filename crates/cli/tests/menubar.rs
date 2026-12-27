@@ -158,7 +158,7 @@ sys.stdin.readline()
             .collect();
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0]["v"], 1);
-        assert_eq!(lines[0]["repos"].as_array().unwrap().len(), 6);
+        assert_eq!(lines[0]["repos"].as_array().unwrap().len(), 5);
         parent.stdin.take().unwrap().write_all(b"exit\n").unwrap();
     }
     assert!(parent.wait().unwrap().success());
@@ -341,7 +341,7 @@ fn notify_flag_uses_full_refresh_and_writes_permanent_invocation_marker() {
     let receive = || -> Value {
         serde_json::from_str(&receiver.recv_timeout(Duration::from_secs(5)).unwrap()).unwrap()
     };
-    assert_eq!(receive()["repos"].as_array().unwrap().len(), 6);
+    assert_eq!(receive()["repos"].as_array().unwrap().len(), 5);
     assert!(
         !markers.join("notified").exists(),
         "baseline must not claim"
@@ -404,7 +404,7 @@ fn menubar_opens_distinguishes_terminal_app_and_unavailable() {
         ),
         (
             "sessions-phase9",
-            "2026-11-09T06:00:00Z",
+            "2026-11-09T05:00:00Z",
             vec![("92000002", json!("app")), ("92000001", Value::Null)],
         ),
     ] {

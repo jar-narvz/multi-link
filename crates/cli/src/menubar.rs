@@ -6,7 +6,7 @@ use clap::Args;
 use multi_link_core::{
     FixtureProcessProbe, Options, ProcessProbe, RealProcessProbe, RepoMode, Scanner,
 };
-use multi_link_model::{Session, State, Timestamp};
+use multi_link_model::{Session, Timestamp};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -40,6 +40,7 @@ struct Statuses {
     your_turn: usize,
     working: usize,
     stuck: usize,
+    idle: usize,
 }
 #[derive(Serialize)]
 struct Report {
@@ -52,6 +53,8 @@ struct Report {
 }
 #[derive(Serialize)]
 struct Repo {
+    status: multi_link_model::Status,
+    statuses: Statuses,
     repo: String,
     name: String,
     tier: &'static str,
@@ -74,7 +77,17 @@ fn project(
     resolver: &multi_link_core::open::Resolver,
     cache: &mut TurnCache,
 ) -> Result<Report, WatchError> {
-    project_with_rows(refresh.overview.now, sessions, |repo| {
+    let repos = refresh
+        .overview
+        .repos
+        .iter()
+        .filter(|group| {
+            multi_link_tui::view::sessions(group)
+                .any(|row| multi_link_model::rules::row_visible(row, refresh.overview.now))
+        })
+        .map(|group| group.repo.as_str())
+        .collect();
+    project_with_repos(refresh.overview.now, sessions, repos, |repo| {
         rows::rows(
             refresh,
             Path::new(repo),
@@ -87,9 +100,27 @@ fn project(
     })
 }
 
+#[cfg(test)]
 fn project_with_rows(
     now: Timestamp,
     sessions: &[Session],
+    rows_for: impl FnMut(&str) -> Result<Value, WatchError>,
+) -> Result<Report, WatchError> {
+    let repos = sessions
+        .iter()
+        .filter(|s| {
+            !s.imported
+                && multi_link_model::rules::visible(s.status, s.last_activity, s.status_since, now)
+        })
+        .map(|s| s.repo.as_str())
+        .collect();
+    project_with_repos(now, sessions, repos, rows_for)
+}
+
+fn project_with_repos(
+    now: Timestamp,
+    sessions: &[Session],
+    repos: BTreeSet<&str>,
     mut rows_for: impl FnMut(&str) -> Result<Value, WatchError>,
 ) -> Result<Report, WatchError> {
     let mut report = Report {
@@ -100,21 +131,10 @@ fn project_with_rows(
         running: false,
         repos: Vec::new(),
     };
-    // Avoid mapping repos and enriching rows that the row projection cannot show. Quiet
-    // waiting/stale sessions remain candidates even outside the activity window.
-    let repos: BTreeSet<_> = sessions
-        .iter()
-        .filter(|s| {
-            !s.imported
-                && (in_window(s, now)
-                    || matches!(s.state, State::Waiting | State::Stale)
-                    || s.status == multi_link_model::Status::YourTurn)
-        })
-        .map(|s| s.repo.as_str())
-        .collect();
     for repo in repos {
         let projected = rows_for(repo)?;
         let mut rows = Vec::new();
+        let mut statuses = Statuses::default();
         let mut steps = Vec::new();
         let mut shown = HashSet::new();
         let mut waiting = false;
@@ -142,12 +162,15 @@ fn project_with_rows(
                         report.waiting += 1;
                     }
                 }
-                match row["status"].as_str() {
-                    Some("needs_you") => report.statuses.needs_you += 1,
-                    Some("your_turn") => report.statuses.your_turn += 1,
-                    Some("working") => report.statuses.working += 1,
-                    Some("stuck") => report.statuses.stuck += 1,
-                    _ => {}
+                for counts in [&mut report.statuses, &mut statuses] {
+                    match row["status"].as_str() {
+                        Some("needs_you") => counts.needs_you += 1,
+                        Some("your_turn") => counts.your_turn += 1,
+                        Some("working") => counts.working += 1,
+                        Some("stuck") => counts.stuck += 1,
+                        Some("idle") => counts.idle += 1,
+                        _ => {}
+                    }
                 }
                 rows.push(flattened);
             }
@@ -173,7 +196,19 @@ fn project_with_rows(
                 more: steps.len() - 1,
             }
         });
+        let status = multi_link_model::rules::box_status(
+            rows.iter()
+                .filter_map(|row| {
+                    sessions
+                        .iter()
+                        .find(|s| row["id"].as_str() == Some(s.id.as_str()))
+                })
+                .map(|s| (s.status, s.last_activity)),
+            now,
+        );
         report.repos.push(Repo {
+            status,
+            statuses,
             repo: repo.into(),
             name: Path::new(repo)
                 .file_name()
@@ -324,6 +359,67 @@ impl MenubarSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use multi_link_model::State;
+
+    #[test]
+    fn menu_web_repo_projection_shares_visibility_boundaries_without_activity() {
+        use multi_link_model::Status;
+        let now = Timestamp::parse("2026-11-10T22:20:00Z").unwrap();
+        for (status, age, since_age, expected) in [
+            (Status::Idle, 3600, Some(3600), 1),
+            (Status::Idle, 3601, Some(3601), 0),
+            (Status::NeedsYou, 10800, Some(10800), 1),
+            (Status::Working, 10800, None, 1),
+            (Status::Idle, 10800, Some(60), 1),
+            (Status::Idle, 60, Some(10800), 1),
+        ] {
+            let mut session = candidate_sessions().remove(0);
+            session.repo = "/synthetic".into();
+            session.status = status;
+            let ago =
+                |seconds: i64| Timestamp::from_epoch_ms(now.epoch_ms() - seconds * 1000).unwrap();
+            session.last_activity = Timestamp::from_epoch_ms(now.epoch_ms() - age * 1000).unwrap();
+            session.status_since = since_age.map(ago);
+            session.activity.clear();
+            let row_status = serde_json::to_value(status).unwrap();
+            let id = session.id.clone();
+            let report = project_with_rows(now, &[session], |_| {
+                Ok(json!({"sections":[{"name":"recent","rows":[
+                    {"id":id,"harness":"claude","state":"idle","status":row_status,"children":[]}
+                ]}]}))
+            })
+            .unwrap();
+            assert_eq!(report.repos.len(), expected, "{status:?}, {age}");
+        }
+    }
+
+    #[test]
+    fn repo_wire_owner_uses_top_rows_and_exposes_counts() {
+        let now = Timestamp::parse("2026-11-10T22:20:00Z").unwrap();
+        let mut sessions = candidate_sessions();
+        sessions.truncate(2);
+        for (i, s) in sessions.iter_mut().enumerate() {
+            s.repo = "/repo".into();
+            s.id = format!("row-{i}");
+            s.last_activity = Timestamp::from_epoch_ms(now.epoch_ms() - 60_000).unwrap();
+            s.status = if i == 0 {
+                multi_link_model::Status::NeedsYou
+            } else {
+                multi_link_model::Status::Working
+            };
+        }
+        let report = project_with_rows(now, &sessions, |_| Ok(json!({"sections":[{"name":"working","rows":[
+            {"id":"row-0","harness":"claude","state":"waiting","status":"needs_you","children":[]},
+            {"id":"row-1","harness":"claude","state":"busy","status":"working","children":[]}
+        ]}]}))).unwrap();
+        let wire = serde_json::to_value(report).unwrap();
+        assert_eq!(wire["repos"][0]["status"], "working");
+        assert_eq!(
+            wire["repos"][0]["statuses"],
+            json!({"needs_you":1,"your_turn":0,"working":1,"stuck":0,"idle":0})
+        );
+        assert_eq!(wire["statuses"]["needs_you"], 1);
+    }
 
     #[test]
     fn shared_pass_matches_legacy_report_and_notifications_cold_and_warm() {
@@ -425,6 +521,13 @@ mod tests {
             session.repo = repo.into();
             session.last_activity = Timestamp::parse(at).unwrap();
             session.state = state;
+            session.status = match state {
+                State::Busy => multi_link_model::Status::Working,
+                State::Waiting => multi_link_model::Status::NeedsYou,
+                State::Stale => multi_link_model::Status::Stuck,
+                _ => multi_link_model::Status::Ended,
+            };
+            session.status_since = Some(session.last_activity);
             session.imported = imported;
             session
         })
@@ -444,7 +547,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(calls, ["/boundary", "/recent", "/stale", "/waiting"]);
+        assert_eq!(calls, ["/old-busy", "/recent", "/waiting"]);
         assert!(report.repos.is_empty());
     }
 

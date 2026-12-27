@@ -4359,13 +4359,15 @@ Decisions (they replace V2-V5 where they differ):
   `status_since` falls back to `last_activity`. Completion evidence (Codex `turns_complete`) is kept apart from `idle`.
 - **Q3 Hidden after 60 minutes.** Home, menu bar, web and live grid hide a session whose status is not `needs_you` or
   `working` and that has been quiet > 60 min; a repo with no rows left is not shown. A visible child keeps every
-  ancestor, found before any window drops it. Quiet is counted from the later of `last_activity` and `status_since`
-  (null ignored; a future time counts as now). One shared predicate in core, used by every dashboard; it filters
+  ancestor that today's report holds; a parent already outside the `--since` window stays out and its child shows at
+  top level, as today (a parent waiting on its child is itself active, so this is rare). Quiet is counted from the later of `last_activity` and `status_since`
+  (null ignored; a future time counts as now). One shared predicate in `crates/model`, used by every Rust dashboard; it filters
   dashboard rows only, never the report the repo view and JSON history read.
   `needs_you` never hides (a blocked session is what the tool exists to show); H8's 24 h hook limit still applies.
   `sessions`, `overview --json`, `--since` and the repo view's history are not cut.
 - **Q4 Box colour = the most recently active session** (owner), not the most urgent. `working` counts as active now;
-  otherwise the latest `last_activity`; ties go to the more urgent status. So a needs-you session can sit in an orange
+  otherwise the latest `last_activity`; ties go to the more urgent status. Only needs you, stuck, working and done
+  compete; `idle`, `ended` and `unknown` colour a box only when it holds nothing else (they are not active). So a needs-you session can sit in an orange
   box; its own row, the box's counts and the top totals stay yellow. Decided once in Rust over top-level visible rows,
   sent as the repo's `status` with per-repo `statuses` counts; TUI, Swift and web drop their own ranking and use it (old
   JSON without it keeps today's look). The icon's number is `statuses.needs_you`, not the legacy `waiting` (it includes stuck).
@@ -4400,8 +4402,11 @@ Decisions (they replace V2-V5 where they differ):
   unchanged; stream keys may change only in timing (list them). Workspace tests, clippy, fmt. Claude: cold CPU vs 1.22.
 
 ### Step 29.8 — Idle, hidden, box status in core and JSON (Codex)
-- Files: `crates/model/src/lib.rs`, `crates/core/src/{state,sessions,overview,live}.rs`, `crates/cli/src/{menubar,rows}.rs`,
-  `crates/tui/src/{view,home,live,theme,timeline}.rs` (timeline: words and completion only), tests, answer keys whose `status` / words / rows change for Q1-Q4 (list
+- The status age rule, `visible` and `box_status` are pure functions in `crates/model` (new `src/rules.rs`): core, cli and
+  tui already depend on it, so no `Cargo.toml` or `Cargo.lock` changes. Swift and web keep their own ranking in this step
+  and switch to the repo's `status` / `statuses` in 29.10 and 29.11, before anything is released.
+- Files: `crates/model/src/{lib,rules}.rs`, `crates/core/src/{state,sessions,overview,live}.rs`, `crates/cli/src/{menubar,rows}.rs`,
+  `crates/tui/src/{view,home,live,theme,timeline,app}.rs` (theme: a grey `idle` role only; timeline: words and completion only), `crates/cli/src/tui.rs`, tests, answer keys whose `status` / words / rows change for Q1-Q4 (list
   each), `docs/output-schema.md`, `PROGRESS.md`
 - Verify: test first at 7:00 / 7:01 and 60:00 / 60:01; needs-you at 3 h still shown; old your-turn + working → working;
   all-old repo gone; child keeps parent; `last_activity` and `status_since` far apart; a record-only session with no
@@ -4413,6 +4418,7 @@ Decisions (they replace V2-V5 where they differ):
 - Verify: workspace tests; Claude compares styled home and timeline renders with the board, 256 colours and NO_COLOR.
 
 ### Step 29.10 — Menu bar layout (Codex)
+- Uses the wire's repo `status` / `statuses`, not its own ranking (Q4).
 - Files: `apps/menubar/Sources/MenubarCore/{Model,Presentation}.swift`, `apps/menubar/Sources/MenubarApp/App.swift`,
   `apps/menubar/Tests/MenubarCoreTests/*`, `PROGRESS.md`
 - Totals line; bold repo name with counts at right; status under the title, then `detail`; board spacing; icon `ml ◆N`;
@@ -4422,6 +4428,7 @@ Decisions (they replace V2-V5 where they differ):
 - Verify: `(cd apps/menubar && swift test --disable-sandbox)` all pass; Claude: short and long lists; render over fixtures and the real popover beside the board.
 
 ### Step 29.11 — Web page look (Codex)
+- Uses the wire's repo `status` / `statuses`, not its own ranking (Q4).
 - Files: `crates/cli/web/{app.mjs,app.css}`, `crates/cli/web/tests/*`, `docs/boards/board27-mockup-t.html`, `PROGRESS.md`
 - Verify: node tests 0 failures; `sh fixtures/expected/web/check.sh` exit 0; Claude: light and dark beside the board.
 
@@ -4435,6 +4442,11 @@ Decisions (they replace V2-V5 where they differ):
 `hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost, terminal style in 27.2b), phone through Tailscale in Phase 28 (owner choice 2026-12-12, replacing "phone on LAN"; on hold), state colours in Phase 29 (board-states, palette G), timeline / step graph and browser notifications as Phases 30–31 · notarized download (if the owner enrolls).
 
 ## Review log
+
+### 2026-12-27 — Step 29.8 scope stop (Codex)
+Codex stopped before coding: the step named no way to share the rules with the TUI, and Q4 asked for Swift / web changes
+that belong to 29.10 / 29.11. Accepted. The rules move to `crates/model`; the client switch is stated in those steps; Q3's
+"ancestors before any window" is dropped, because it would change the windowed report for a rare case.
 
 ### 2026-12-27 — Phase 29 round 4 critique (Codex, read-only, Codex loop)
 | # | Finding | Decision |

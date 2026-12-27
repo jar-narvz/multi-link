@@ -676,13 +676,11 @@
     }
   ],
   "idle": {
-    "your_turn": 3,
-    "count": 7,
+    "count": 6,
     "repos": [
       "/home/dev/repo-m",
       "/home/dev/repo-n",
-      "/home/dev/repo-r",
-      "/home/dev/repo-s"
+      "/home/dev/repo-r"
     ]
   },
   "last_handoff": "2026-11-10T22:10:00.000Z",

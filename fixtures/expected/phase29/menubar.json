@@ -2,9 +2,24 @@
   "v": 1,
   "now": "2026-12-12T20:10:00.000Z",
   "waiting": 4,
+  "statuses": {
+    "needs_you": 4,
+    "your_turn": 0,
+    "working": 1,
+    "stuck": 1,
+    "idle": 3
+  },
   "running": true,
   "repos": [
     {
+      "status": "working",
+      "statuses": {
+        "needs_you": 1,
+        "your_turn": 0,
+        "working": 1,
+        "stuck": 0,
+        "idle": 2
+      },
       "repo": "/home/dev/repo-u",
       "name": "repo-u",
       "tier": "waiting",
@@ -13,6 +28,10 @@
       "rows": [
         {
           "section": "working",
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-12-12T20:09:00.000Z",
           "id": "29000005-0000-4000-8000-000000000005",
           "harness": "claude",
           "label": "“implement step 2.4”",
@@ -24,72 +43,76 @@
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "working",
-          "needs": null,
-          "detail": null,
-          "status_since": "2026-12-12T20:09:00.000Z"
+          "handoffs": []
         },
         {
           "section": "waiting",
+          "status": "needs_you",
+          "needs": "question",
+          "detail": "Plan: add hello.txt",
+          "status_since": "2026-12-12T20:07:00.000Z",
           "id": "29000003-0000-4000-8000-000000000003",
           "harness": "claude",
           "label": "“plan adding hello.txt”",
           "step": null,
           "state": "waiting",
-          "phrase": "question · since 8:07pm",
+          "phrase": "question · 3 min",
           "asked": "plan adding hello.txt",
           "said": null,
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "needs_you",
-          "needs": "question",
-          "detail": "Plan: add hello.txt",
-          "status_since": "2026-12-12T20:07:00.000Z"
+          "handoffs": []
         },
         {
           "section": "recent",
+          "status": "idle",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-12-12T20:01:00.000Z",
           "id": "29000006-0000-4000-8000-000000000006",
           "harness": "claude",
           "label": "“ask me which colour”",
           "step": null,
           "state": "idle",
-          "phrase": "done · your turn · 9 min",
+          "phrase": "idle · 9 min",
           "asked": "ask me which colour",
           "said": null,
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "your_turn",
-          "needs": null,
-          "detail": null,
-          "status_since": "2026-12-12T20:01:00.000Z"
+          "handoffs": []
         },
         {
           "section": "recent",
+          "status": "idle",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-12-12T19:55:00.000Z",
           "id": "2910000a-0000-4000-8000-00000000000a",
           "harness": "codex",
           "label": "“tidy the notes”",
           "step": null,
           "state": "unknown",
-          "phrase": "done · your turn · 15 min",
+          "phrase": "idle · 15 min",
           "asked": "tidy the notes",
           "said": "<said>",
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "your_turn",
-          "needs": null,
-          "detail": null,
-          "status_since": "2026-12-12T19:55:00.000Z"
+          "handoffs": []
         }
       ]
     },
     {
+      "status": "needs_you",
+      "statuses": {
+        "needs_you": 1,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 1,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-v",
       "name": "repo-v",
       "tier": "waiting",
@@ -98,25 +121,29 @@
       "rows": [
         {
           "section": "waiting",
+          "status": "needs_you",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-12-12T20:08:00.000Z",
           "id": "29000007-0000-4000-8000-000000000007",
           "harness": "claude",
           "label": "“run the tests”",
           "step": null,
           "state": "waiting",
-          "phrase": "needs you · since 8:08pm",
+          "phrase": "needs you · 2 min",
           "asked": "run the tests",
           "said": null,
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "needs_you",
-          "needs": null,
-          "detail": null,
-          "status_since": "2026-12-12T20:08:00.000Z"
+          "handoffs": []
         },
         {
           "section": "waiting",
+          "status": "stuck",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-12-12T19:10:00.000Z",
           "id": "2910000b-0000-4000-8000-00000000000b",
           "harness": "codex",
           "label": "“run the roads checks by hand”",
@@ -128,14 +155,14 @@
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "stuck",
-          "needs": null,
-          "detail": null,
-          "status_since": "2026-12-12T19:10:00.000Z"
+          "handoffs": []
         },
         {
           "section": "recent",
+          "status": "unknown",
+          "needs": null,
+          "detail": null,
+          "status_since": null,
           "id": "29000008-0000-4000-8000-000000000008",
           "harness": "claude",
           "label": "“summarise the log”",
@@ -147,15 +174,19 @@
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "unknown",
-          "needs": null,
-          "detail": null,
-          "status_since": null
+          "handoffs": []
         }
       ]
     },
     {
+      "status": "needs_you",
+      "statuses": {
+        "needs_you": 2,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 1
+      },
       "repo": "/home/dev/repo-t",
       "name": "repo-t",
       "tier": "waiting",
@@ -164,44 +195,48 @@
       "rows": [
         {
           "section": "waiting",
+          "status": "needs_you",
+          "needs": "question",
+          "detail": "Tailscale, plain HTTP, or self-signed?",
+          "status_since": "2026-12-12T20:06:00.000Z",
           "id": "29000002-0000-4000-8000-000000000002",
           "harness": "claude",
           "label": "“plan step 6.3 and ask me what you need”",
           "step": null,
           "state": "waiting",
-          "phrase": "question · since 8:06pm",
+          "phrase": "question · 4 min",
           "asked": "plan step 6.3 and ask me what you need",
           "said": null,
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "needs_you",
-          "needs": "question",
-          "detail": "Tailscale, plain HTTP, or self-signed?",
-          "status_since": "2026-12-12T20:06:00.000Z"
+          "handoffs": []
         },
         {
           "section": "waiting",
+          "status": "needs_you",
+          "needs": "approve",
+          "detail": "Bash: rm -rf build/ && make all CONFIG=release VERBOSE=1 JO…",
+          "status_since": "2026-12-12T20:05:00.000Z",
           "id": "29000001-0000-4000-8000-000000000001",
           "harness": "claude",
           "label": "“clean the build folder and rebuild for step 6.2”",
           "step": null,
           "state": "waiting",
-          "phrase": "approve · since 8:05pm",
+          "phrase": "approve · 5 min",
           "asked": "clean the build folder and rebuild for step 6.2",
           "said": null,
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "needs_you",
-          "needs": "approve",
-          "detail": "Bash: rm -rf build/ && make all CONFIG=release VERBOSE=1 JO…",
-          "status_since": "2026-12-12T20:05:00.000Z"
+          "handoffs": []
         },
         {
           "section": "recent",
+          "status": "ended",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-12-12T19:40:00.000Z",
           "id": "29100009-0000-4000-8000-000000000009",
           "harness": "codex",
           "label": "“check the bridge script”",
@@ -213,38 +248,28 @@
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "ended",
-          "needs": null,
-          "detail": null,
-          "status_since": "2026-12-12T19:40:00.000Z"
+          "handoffs": []
         },
         {
           "section": "recent",
+          "status": "idle",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-12-12T19:23:00.000Z",
           "id": "29000004-0000-4000-8000-000000000004",
           "harness": "claude",
           "label": "“review step 6.1”",
           "step": null,
           "state": "idle",
-          "phrase": "done · your turn · 47 min",
+          "phrase": "idle · 47 min",
           "asked": "review step 6.1",
           "said": null,
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "your_turn",
-          "needs": null,
-          "detail": null,
-          "status_since": "2026-12-12T19:23:00.000Z"
+          "handoffs": []
         }
       ]
     }
-  ],
-  "statuses": {
-    "needs_you": 4,
-    "your_turn": 3,
-    "working": 1,
-    "stuck": 1
-  }
+  ]
 }

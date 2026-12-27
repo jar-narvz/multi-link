@@ -14,7 +14,7 @@ fn home_looks_follow_status_even_when_state_disagrees() {
     .unwrap();
     for (status, glyph, rgb, tint) in [
         (Status::Working, "●", 0x4f9bff, 0x0f1522),
-        (Status::YourTurn, "◇", 0x5fd38a, 0x0f1712),
+        (Status::YourTurn, "✓", 0x5fd38a, 0x0f1712),
         (Status::NeedsYou, "◆", 0xe8c468, 0x17150e),
         (Status::Stuck, "!", 0xe86f6f, 0x1a1111),
         (Status::Ended, "○", 0x8a919c, 0x0e1014),

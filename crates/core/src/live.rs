@@ -232,15 +232,51 @@ pub fn build(
             link,
         }
     };
+    let mut shown: BTreeSet<&str> = sessions
+        .iter()
+        .filter(|s| {
+            !s.imported
+                && multi_link_model::rules::visible(s.status, s.last_activity, s.status_since, now)
+        })
+        .map(|s| s.id.as_str())
+        .collect();
+    let mut ancestors = BTreeSet::new();
+    // Walk only ancestors present in this window's report. The set also bounds cycles.
+    loop {
+        let mut changed = false;
+        for session in sessions
+            .iter()
+            .filter(|s| shown.contains(s.id.as_str()))
+            .collect::<Vec<_>>()
+        {
+            let parent = if session.harness == Harness::Codex {
+                parents
+                    .get(session.id.as_str())
+                    .map(|&i| links[i].parent.as_str())
+            } else {
+                session.started_by.as_deref()
+            };
+            if let Some(parent) =
+                parent.and_then(|id| sessions.iter().find(|s| s.id == id && !s.imported))
+            {
+                ancestors.insert(parent.id.as_str());
+                changed |= shown.insert(parent.id.as_str());
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let has_card = |s: &Session| is_card(s) || ancestors.contains(s.id.as_str());
     let cards: Vec<_> = sessions
         .iter()
-        .filter(|s| is_card(s))
+        .filter(|s| shown.contains(s.id.as_str()) && has_card(s))
         .map(make_card)
         .collect();
     let groups = group_cards(&cards, sessions, links, &parents);
     let idle: Vec<_> = sessions
         .iter()
-        .filter(|s| !s.imported && !is_card(s) && !s.activity.is_empty())
+        .filter(|s| shown.contains(s.id.as_str()) && !has_card(s))
         .collect();
     let mut feed: Vec<_> = links
         .iter()
@@ -285,7 +321,9 @@ pub fn build(
             your_turn: sessions
                 .iter()
                 .filter(|s| {
-                    !s.imported && !is_card(s) && s.status == multi_link_model::Status::YourTurn
+                    shown.contains(s.id.as_str())
+                        && !has_card(s)
+                        && s.status == multi_link_model::Status::YourTurn
                 })
                 .count(),
             count: idle.len(),

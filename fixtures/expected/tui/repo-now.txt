@@ -5,13 +5,13 @@
  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────▼─
                                                    │                  │            ≈ ≈ ≈               │             ┃
 ▌ claude “Let's pick back up. Where do…”           │              █████████████████≈ ≈ ≈██████████████████████████████
-▌   main · done · your turn · 1 min                │                  │            ≈ ≈ ≈               │             ┃
+▌   main · done · 1 min                            │                  │            ≈ ≈ ≈               │             ┃
                                                    │                  │            ≈ ≈ ≈               │             ┃
    └▸ codex “Run the unit tests and fix…”          │                  │            ≈ ≈ ≈               │             █
       matched by time · 12 s after the call        │                  │            ≈ ≈ ≈               │             ┃
                                                    │                  │            ≈ ≈ ≈               │             ┃
   claude “Can we recheck the export at 9?”  ███████████████████       │            ≈ ≈ ≈               │             ┃
-    main · done · your turn · 56 min               │                  │            ≈ ≈ ≈               │             ┃
+    main · idle · 56 min                           │                  │            ≈ ≈ ≈               │             ┃
                                                    │                  │            ≈ ≈ ≈               │             ┃
   ▸ 1 Codex Desktop import at 10:13pm hidden (copies of Claude chats, not runs)
 

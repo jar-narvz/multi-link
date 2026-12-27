@@ -249,6 +249,12 @@ pub(crate) fn assemble(
             multi_link_model::Status::Unknown => None,
             _ => session.status_since,
         };
+        session.status = multi_link_model::rules::aged_status(
+            session.status,
+            session.status_since,
+            session.last_activity,
+            options.now,
+        );
     }
     // S1: only transcript-backed Claude sessions can be either end of a started-by link,
     // judged before the window so a cycle with a member outside it still counts.

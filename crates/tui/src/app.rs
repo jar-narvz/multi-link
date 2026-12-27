@@ -1361,7 +1361,7 @@ mod phase6_tests {
     }
     #[test]
     fn enter_opens_cards_summaries_and_quiet_repos_and_escape_restores_identity() {
-        for suffix in ["repo-p", "repo-r", "repo-s", "repo-t"] {
+        for suffix in ["repo-p", "repo-r"] {
             let mut app = app();
             select_repo(&mut app, suffix);
             let selected = app.selected().unwrap();

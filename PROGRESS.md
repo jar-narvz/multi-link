@@ -1,7 +1,12 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29 round 4 (2026-12-27): Step 29.7 is done. Next: Step 29.8.**
+**Phase 29 round 4 (2026-12-27): Step 29.8 is done. Next: Step 29.9.**
+- Step 29.8 round 1: box owners prioritize needs_you/stuck/working/your_turn over grey statuses;
+  recency and urgency ties apply within each group. Regression tests failed before the fix and pass
+  after it. Workspace 823 passed, 0 failed, 1 ignored; clippy/fmt and all eight answer-key scripts
+  (Phase 9 checks 1–6 included) pass. Web 38/38; Swift 53/53. Only two key leaves changed this
+  round, listed in the newest log entry. Shared idle/visibility rules and completion remain as implemented.
 - Step 29.7: private atomic per-file parsed cache in the selected state folder; fixture mode opts out;
   protected agent directories, aliases and relocated targets refused. Load once per scanner; no save on
   ticks that parse nothing; changed shards only, at most once per minute. Menu-bar watch and web use
@@ -1216,6 +1221,895 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-27 — Step 29.8: Box owner fix round 1 — Codex
+- Did: Verified Claude's finding against clarified Q4. Tests first: the original code returned
+  Idle instead of NeedsYou and Ended instead of NeedsYou (3 passed, 2 failed). Added the exact
+  10-minute needs-you / 1-minute ended and 5-minute your-turn / 1-minute unknown cases, plus
+  stuck / idle, reversed input order, grey-only recency in both directions and urgency ties.
+  Active statuses (needs_you, stuck, working, your_turn) now outrank the inactive group before
+  comparing recency. Working still counts as now; urgency still breaks equal-time ties.
+  Updated the schema's existing box-owner rule.
+- Changed: `crates/model/src/rules.rs`, `crates/model/tests/rules.rs`, `docs/output-schema.md`,
+  `fixtures/expected/phase29/menubar.json`, `fixtures/expected/menubar/phase9-early.json`, `PROGRESS.md`.
+- Answer keys changed in this round (only these two JSON leaves; all other fields compared equal):
+  - `fixtures/expected/phase29/menubar.json`: `/repos/1/status`, unknown → needs_you (`repo-v`).
+    Needs-you activity 20:08 beats the inactive unknown at 20:09; stuck is older at 19:10.
+  - `fixtures/expected/menubar/phase9-early.json`: `/repos/1/status`, unknown → needs_you (`repo-p9c`).
+    Needs-you and stuck compete; the newer unknown/ended/idle rows cannot own the box.
+- Verify: Tests first (`TZ=UTC cargo test -p multi-link-model --test rules`), actual result:
+  ```text
+  test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  ```
+  After the fix, the same command exited 0:
+  ```text
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  ```
+  `TZ=UTC cargo test --workspace --locked` (serial rerun, exit 0), actual result lines:
+  ```text
+  test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+  test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.63s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+  test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.82s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.13s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.25s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.13s
+  test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+  test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.13s
+  test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+  test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.67s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 75 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.90s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+  test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+  test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+  test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+  test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+  test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+  test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+  test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+  test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+  test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  ```
+  Summed observed results: 823 passed, 0 failed, 1 ignored (75 groups).
+  Clippy, fmt and answer-key commands (actual complete captured output):
+  ```text
+  $ cargo clippy --workspace --all-targets --locked -- -D warnings
+      Checking multi-link-model v1.22.0 (/Users/jarednarvaez/multi-link/.claude/worktrees/project-status-roadmap-3a41c9/crates/model)
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.91s
+  exit 0
+  $ cargo fmt --all --check
+  exit 0
+  $ bash fixtures/expected/open-jump/check.sh
+  ok   open open 18000001
+  ok   open open 18000002
+  ok   open open 18000003
+  ok   open open 18000004
+  ok   open open 18000005
+  ok   open open 18000006
+  ok   open open 18000007
+  ok   open open 18000008
+  ok   open open 18000009
+  ok   open open 18000010
+  ok   open open 18000011
+  ok   open fork 18000001
+  ok   open fork 18000002
+  ok   open fork 18000003
+  ok   open fork 18000004
+  ok   open fork 18000005
+  ok   open fork 18000006
+  ok   open fork 18000007
+  ok   open fork 18000008
+  ok   open fork 18000009
+  ok   open fork 18000010
+  ok   open fork 18000011
+  exit 0
+  $ bash fixtures/expected/phase12/check.sh
+  ok   links.json
+  ok   overview.json
+  ok   graph-1.1.json
+  exit 0
+  $ bash fixtures/expected/phase13/check.sh
+  ok   links.json
+  exit 0
+  $ bash fixtures/expected/phase14/check.sh
+  ok   live.json
+  exit 0
+  $ bash fixtures/expected/phase29/check.sh
+  ok   sessions
+  ok   overview
+  ok   menubar
+  exit 0
+  $ bash fixtures/expected/menubar/check.sh
+  ok   multi-repo
+  ok   waiting-quiet
+  ok   open-actions
+  ok   phase9-early
+  ok   phase9-noon
+  exit 0
+  $ bash fixtures/expected/web/check.sh
+  ok   GET / status
+  ok   GET / type
+  ok   GET /api/menubar status
+  ok   /api/menubar = multi-repo key
+  ok   GET /nope
+  ok   POST /
+  ok   Host evil.test
+  ok   Host suffix trick
+  ok   Host localhost
+  ok   Origin foreign
+  ok   Origin own
+  ok   header cache-control: no-store
+  ok   header x-content-type-options: nosniff
+  ok   header referrer-policy: no-referrer
+  ok   header content-security-policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'
+  ok   no CORS headers
+  ok   SSE snapshot = multi-repo key
+  exit 0
+  $ bash fixtures/expected/phase9/check.sh 1
+  ok   sessions.json (^9[1-1])
+  ok   links.json (^9[1-1])
+  ok   graph-1.1.json (^9[1-1])
+  ok   stderr unreadable: 1
+  exit 0
+  $ bash fixtures/expected/phase9/check.sh 2
+  ok   sessions.json (^9[1-2])
+  ok   links.json (^9[1-2])
+  ok   graph-1.1.json (^9[1-2])
+  ok   stderr unreadable: 1
+  ok   open open 92000001
+  ok   open open 92000002
+  ok   open open 92000003
+  ok   open open 92000004
+  ok   open open 92000005
+  ok   open open 92000006
+  ok   open open 92000007
+  ok   open open 92000008
+  ok   open open 92000009
+  ok   open open 92000010
+  ok   open open 92000011
+  ok   open open 92000012
+  ok   open open 92000013
+  ok   open open 92000014
+  ok   open fork 92000001
+  ok   open fork 92000002
+  ok   open fork 92000003
+  ok   open fork 92000004
+  ok   open fork 92000005
+  ok   open fork 92000006
+  ok   open fork 92000007
+  ok   open fork 92000008
+  ok   open fork 92000009
+  ok   open fork 92000010
+  ok   open fork 92000011
+  ok   open fork 92000012
+  ok   open fork 92000013
+  ok   open fork 92000014
+  exit 0
+  $ bash fixtures/expected/phase9/check.sh 3
+  ok   sessions.json (^9[1-3])
+  ok   links.json (^9[1-3])
+  ok   graph-1.1.json (^9[1-3])
+  ok   stderr unreadable: 1
+  ok   open open 92000001
+  ok   open open 92000002
+  ok   open open 92000003
+  ok   open open 92000004
+  ok   open open 92000005
+  ok   open open 92000006
+  ok   open open 92000007
+  ok   open open 92000008
+  ok   open open 92000009
+  ok   open open 92000010
+  ok   open open 92000011
+  ok   open open 92000012
+  ok   open open 92000013
+  ok   open open 92000014
+  ok   open fork 92000001
+  ok   open fork 92000002
+  ok   open fork 92000003
+  ok   open fork 92000004
+  ok   open fork 92000005
+  ok   open fork 92000006
+  ok   open fork 92000007
+  ok   open fork 92000008
+  ok   open fork 92000009
+  ok   open fork 92000010
+  ok   open fork 92000011
+  ok   open fork 92000012
+  ok   open fork 92000013
+  ok   open fork 92000014
+  exit 0
+  $ bash fixtures/expected/phase9/check.sh 4
+  ok   sessions.json (^9[1-4])
+  ok   links.json (^9[1-4])
+  ok   graph-1.1.json (^9[1-4])
+  ok   sessions.json (^9[1-4])
+  ok   links.json (^9[1-4])
+  ok   stderr unreadable: 1
+  ok   open open 92000001
+  ok   open open 92000002
+  ok   open open 92000003
+  ok   open open 92000004
+  ok   open open 92000005
+  ok   open open 92000006
+  ok   open open 92000007
+  ok   open open 92000008
+  ok   open open 92000009
+  ok   open open 92000010
+  ok   open open 92000011
+  ok   open open 92000012
+  ok   open open 92000013
+  ok   open open 92000014
+  ok   open open 94000001
+  ok   open open 94000002
+  ok   open open 94000003
+  ok   open open 94000004
+  ok   open open 94000006
+  ok   open open 94000007
+  ok   open fork 92000001
+  ok   open fork 92000002
+  ok   open fork 92000003
+  ok   open fork 92000004
+  ok   open fork 92000005
+  ok   open fork 92000006
+  ok   open fork 92000007
+  ok   open fork 92000008
+  ok   open fork 92000009
+  ok   open fork 92000010
+  ok   open fork 92000011
+  ok   open fork 92000012
+  ok   open fork 92000013
+  ok   open fork 92000014
+  ok   open fork 94000001
+  ok   open fork 94000002
+  ok   open fork 94000003
+  ok   open fork 94000004
+  ok   open fork 94000006
+  ok   open fork 94000007
+  exit 0
+  $ bash fixtures/expected/phase9/check.sh 5
+  ok   sessions.json (^9[1-5])
+  ok   links.json (^9[1-5])
+  ok   graph-1.1.json (^9[1-5])
+  ok   sessions.json (^9[1-5])
+  ok   links.json (^9[1-5])
+  ok   stderr unreadable: 1
+  ok   open open 92000001
+  ok   open open 92000002
+  ok   open open 92000003
+  ok   open open 92000004
+  ok   open open 92000005
+  ok   open open 92000006
+  ok   open open 92000007
+  ok   open open 92000008
+  ok   open open 92000009
+  ok   open open 92000010
+  ok   open open 92000011
+  ok   open open 92000012
+  ok   open open 92000013
+  ok   open open 92000014
+  ok   open open 94000001
+  ok   open open 94000002
+  ok   open open 94000003
+  ok   open open 94000004
+  ok   open open 94000006
+  ok   open open 94000007
+  ok   open fork 92000001
+  ok   open fork 92000002
+  ok   open fork 92000003
+  ok   open fork 92000004
+  ok   open fork 92000005
+  ok   open fork 92000006
+  ok   open fork 92000007
+  ok   open fork 92000008
+  ok   open fork 92000009
+  ok   open fork 92000010
+  ok   open fork 92000011
+  ok   open fork 92000012
+  ok   open fork 92000013
+  ok   open fork 92000014
+  ok   open fork 94000001
+  ok   open fork 94000002
+  ok   open fork 94000003
+  ok   open fork 94000004
+  ok   open fork 94000006
+  ok   open fork 94000007
+  note lanes.json is checked by the 9.5 worker-to-App test, not here
+  exit 0
+  $ bash fixtures/expected/phase9/check.sh 6
+  ok   sessions.json (^9[1-6])
+  ok   links.json (^9[1-6])
+  ok   graph-1.1.json (^9[1-6])
+  ok   graph-2.1.json (^9[1-6])
+  ok   sessions.json (^9[1-6])
+  ok   links.json (^9[1-6])
+  ok   stderr unreadable: 1
+  ok   open open 92000001
+  ok   open open 92000002
+  ok   open open 92000003
+  ok   open open 92000004
+  ok   open open 92000005
+  ok   open open 92000006
+  ok   open open 92000007
+  ok   open open 92000008
+  ok   open open 92000009
+  ok   open open 92000010
+  ok   open open 92000011
+  ok   open open 92000012
+  ok   open open 92000013
+  ok   open open 92000014
+  ok   open open 94000001
+  ok   open open 94000002
+  ok   open open 94000003
+  ok   open open 94000004
+  ok   open open 94000006
+  ok   open open 94000007
+  ok   open fork 92000001
+  ok   open fork 92000002
+  ok   open fork 92000003
+  ok   open fork 92000004
+  ok   open fork 92000005
+  ok   open fork 92000006
+  ok   open fork 92000007
+  ok   open fork 92000008
+  ok   open fork 92000009
+  ok   open fork 92000010
+  ok   open fork 92000011
+  ok   open fork 92000012
+  ok   open fork 92000013
+  ok   open fork 92000014
+  ok   open fork 94000001
+  ok   open fork 94000002
+  ok   open fork 94000003
+  ok   open fork 94000004
+  ok   open fork 94000006
+  ok   open fork 94000007
+  note lanes.json is checked by the 9.5 worker-to-App test, not here
+  exit 0
+  ```
+  `node --test crates/cli/web/tests/*.mjs` exited 0, actual summary:
+  ```text
+  1..38
+  # tests 38
+  # suites 0
+  # pass 38
+  # fail 0
+  # cancelled 0
+  # skipped 0
+  # todo 0
+  # duration_ms 85.939125
+  ```
+  `(cd apps/menubar && swift test --disable-sandbox)` exited 0, actual final output:
+  ```text
+  ✔ Test run with 53 tests in 0 suites passed after 10.962 seconds.
+  ```
+  `git diff --check` exited 0, no output.
+- Review: Claude, 2026-12-27. Round 1: 1 finding (a newer ended or unknown session could own the box and turn a waiting
+  repo grey), fixed; Q4 clarified in PLAN.md. Re-ran: workspace 823 passed, 0 failed, 1 ignored; clippy 0, fmt 0; every
+  answer key exit 0 (phase9 1-6); web 38 pass, Swift 53. A separate script recomputed all 44 repo boxes in the menu-bar
+  keys: status and counts all follow Q4. Real `~`: 1.22 showed 3 repos with sessions up to 1,743 min old; this build
+  shows 1 repo (working). Watch CPU 4.4 % of a core, as in 29.7. In `phase9-early` sessions later than its `now` appear,
+  because a future time counts as now (Q3); real data has none.
+- Gotchas: Initial workspace checks caught the stale phase9-early key. A further workspace run
+  overlapped cargo-run answer-key checks and failed `old_open_keys_match_bytes_and_exit_codes`
+  (child launch NotFound) and `jump_failures_never_resume` (exit None versus Some(3)). Rerunning
+  workspace verification after the answer-key commands finished passed both tests and the entire suite;
+  no open/jump code changed.
+  Nothing staged or committed; PLAN.md left as supplied by Claude.
+
+### 2026-12-27 — Step 29.8: Idle, hidden, box status in core and JSON — Codex
+- Did: Re-read the amended step, Q1–Q5 and the scope-stop decision. Tests first for the model contract,
+  repo wire fields, live hiding and live ancestor retention: observed assertion failures before the fixes.
+  `aged_status`, `visible` and `box_status` each have one implementation in `crates/model/src/rules.rs`.
+  Cached scans recompute idle after 7:00 (7:01 is idle); null status clock falls back to activity for aging.
+  Dashboard projection keeps exactly 60:00, hides at 60:01, always keeps working/needs-you, and uses
+  the later clock. Record-only/no-burst rows obey the same predicate. Visible children retain every
+  non-imported ancestor already in the report; no ancestor is fetched across `--since`.
+  Home, menu-bar/web projection and live use these rules. Repo status uses latest activity, working
+  counts as now, urgency breaks ties; per-repo and top-level counts include idle. Rust words use ✓ done,
+  ◌ idle and elapsed prompt age. Existing palette roles and layouts remain; only Idle's existing grey
+  role, words, row membership, derived counts and owner selection change.
+  Codex completion is kept as `TurnsComplete`; timeline completion and hand-off words survive aging.
+  Session/overview history is not dashboard-filtered. Swift/web production code is untouched; explicit
+  tests show the additive fields and idle decode/render safely (web currently falls back to unknown styling).
+- Changed (complete list; additional Swift/web files contain only tests of these rules/compatibility):
+  - `PROGRESS.md`
+  - `apps/menubar/Tests/MenubarCoreTests/CoreTests.swift`
+  - `apps/menubar/Tests/MenubarCoreTests/PresentationTests.swift`
+  - `crates/cli/src/menubar.rs`
+  - `crates/cli/src/rows.rs`
+  - `crates/cli/tests/menubar.rs`
+  - `crates/cli/web/tests/render.test.mjs`
+  - `crates/core/src/live.rs`
+  - `crates/core/src/sessions.rs`
+  - `crates/core/tests/live.rs`
+  - `crates/core/tests/sessions.rs`
+  - `crates/model/src/lib.rs`
+  - `crates/model/src/rules.rs`
+  - `crates/model/tests/rules.rs`
+  - `crates/tui/src/app.rs`
+  - `crates/tui/src/home.rs`
+  - `crates/tui/src/live.rs`
+  - `crates/tui/src/theme.rs`
+  - `crates/tui/src/timeline.rs`
+  - `crates/tui/src/view.rs`
+  - `crates/tui/tests/home.rs`
+  - `crates/tui/tests/live.rs`
+  - `crates/tui/tests/palette_g.rs`
+  - `crates/tui/tests/timeline.rs`
+  - `crates/tui/tests/view.rs`
+  - `docs/output-schema.md`
+  - `fixtures/expected/hook/overview.json`
+  - `fixtures/expected/hook/sessions-2h.json`
+  - `fixtures/expected/hook/sessions.json`
+  - `fixtures/expected/menubar/multi-repo.json`
+  - `fixtures/expected/menubar/open-actions.json`
+  - `fixtures/expected/menubar/phase9-early.json`
+  - `fixtures/expected/menubar/phase9-noon.json`
+  - `fixtures/expected/menubar/waiting-quiet.json`
+  - `fixtures/expected/overview.json`
+  - `fixtures/expected/phase14/live.json`
+  - `fixtures/expected/phase29/menubar.json`
+  - `fixtures/expected/phase29/overview.json`
+  - `fixtures/expected/phase29/sessions.json`
+  - `fixtures/expected/phase4/overview.json`
+  - `fixtures/expected/phase5/overview.json`
+  - `fixtures/expected/phase6/overview.json`
+  - `fixtures/expected/phase6/sessions.json`
+  - `fixtures/expected/phase9/sessions.json`
+  - `fixtures/expected/sessions.json`
+  - `fixtures/expected/tui/home-full.styles.txt`
+  - `fixtures/expected/tui/home-full.txt`
+  - `fixtures/expected/tui/home-hook-full.styles.txt`
+  - `fixtures/expected/tui/home-hook-full.txt`
+  - `fixtures/expected/tui/home-hook.styles.txt`
+  - `fixtures/expected/tui/home-hook.txt`
+  - `fixtures/expected/tui/home-phase4.styles.txt`
+  - `fixtures/expected/tui/home-phase4.txt`
+  - `fixtures/expected/tui/home-phase6.styles.txt`
+  - `fixtures/expected/tui/home-phase6.txt`
+  - `fixtures/expected/tui/home.styles.txt`
+  - `fixtures/expected/tui/home.txt`
+  - `fixtures/expected/tui/live-phase14-100.styles.txt`
+  - `fixtures/expected/tui/live-phase14-100.txt`
+  - `fixtures/expected/tui/live-phase14-children.styles.txt`
+  - `fixtures/expected/tui/live-phase14-children.txt`
+  - `fixtures/expected/tui/live-phase14-short.styles.txt`
+  - `fixtures/expected/tui/live-phase14-short.txt`
+  - `fixtures/expected/tui/live-phase14-stale.styles.txt`
+  - `fixtures/expected/tui/live-phase14-stale.txt`
+  - `fixtures/expected/tui/live-phase14-tiny.styles.txt`
+  - `fixtures/expected/tui/live-phase14-tiny.txt`
+  - `fixtures/expected/tui/live-phase14.styles.txt`
+  - `fixtures/expected/tui/live-phase14.txt`
+  - `fixtures/expected/tui/repo-now.styles.txt`
+  - `fixtures/expected/tui/repo-now.txt`
+  - `fixtures/expected/tui/repo-phase6.styles.txt`
+  - `fixtures/expected/tui/repo-phase6.txt`
+- Verify (actual outputs):
+  - RED: `cargo test -p multi-link-model --test rules` after adding the API skeleton:
+    ```text
+    test box_uses_latest_activity_working_now_and_urgency_only_for_ties ... FAILED
+    test dashboard_quiet_boundary_uses_later_clock_and_keeps_active_statuses ... FAILED
+    test done_ages_only_after_seven_minutes_using_status_clock_or_activity ... FAILED
+    test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    ```
+    Failures were YourTurn vs Working, true vs false, and YourTurn vs Idle respectively.
+  - RED: `cargo test -p multi-link repo_wire_owner -- --nocapture`:
+    ```text
+    test menubar::tests::repo_wire_owner_uses_top_rows_and_exposes_counts ... FAILED
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 66 filtered out; finished in 0.01s
+    ```
+    Missing repo status was Null instead of "working".
+  - RED: `cargo test -p multi-link-core dashboard_live_hides -- --nocapture`:
+    ```text
+    test dashboard_live_hides_old_stuck_but_keeps_old_working_and_needs_you ... FAILED
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.01s
+    ```
+    Stuck at 3601 seconds still had 1 group instead of 0.
+  - RED: `cargo test -p multi-link-core --test live live_visible_child -- --nocapture`:
+    ```text
+    test live_visible_child_keeps_old_parent_and_present_ancestors ... FAILED
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.01s
+    ```
+    Only the child was shown (1 vs 3); fixed by retaining present ancestors.
+  - GREEN: `TZ=UTC cargo test --workspace --locked` exited 0, sequentially after snapshot updates.
+    Actual test-result lines from the complete run:
+    ```text
+    test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+    test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.63s
+    test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+    test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.81s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+    test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.13s
+    test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.40s
+    test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+    test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.03s
+    test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+    test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.17s
+    test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+    test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+    test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+    test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+    test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+    test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+    test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.63s
+    test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+    test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+    test result: ok. 75 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.94s
+    test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+    test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+    test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+    test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+    test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+    test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+    test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+    test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.76s
+    test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+    test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+    test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+    test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+    test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+    test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+    test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+    test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+    test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+    test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+    test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+    test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+    test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+    test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+    test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+    test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+    test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    ```
+    Summing those observed results: `Workspace totals: (821, 0, 1) test result groups: 75`
+    (passed, failed, ignored). No failures left unreported.
+  - `cargo clippy --workspace --all-targets --locked -- -D warnings` exited 0:
+    ```text
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.27s
+    ```
+  - `cargo fmt --all --check` and `git diff --check` exited 0, no output.
+  - Answer keys: all eight scripts, with Phase 9 run for each check 1–6; actual loop status output:
+    ```text
+    fixtures/expected/open-jump/check.sh exit 0
+    fixtures/expected/phase12/check.sh exit 0
+    fixtures/expected/phase13/check.sh exit 0
+    fixtures/expected/phase14/check.sh exit 0
+    fixtures/expected/phase29/check.sh exit 0
+    fixtures/expected/menubar/check.sh exit 0
+    fixtures/expected/web/check.sh exit 0
+    fixtures/expected/phase9/check.sh 1 exit 0
+    fixtures/expected/phase9/check.sh 2 exit 0
+    fixtures/expected/phase9/check.sh 3 exit 0
+    fixtures/expected/phase9/check.sh 4 exit 0
+    fixtures/expected/phase9/check.sh 5 exit 0
+    fixtures/expected/phase9/check.sh 6 exit 0
+    ```
+    Phase 29 actual output:
+    ```text
+    ok   sessions
+    ok   overview
+    ok   menubar
+    ```
+  - `node --test crates/cli/web/tests/*.mjs` exited 0:
+    ```text
+    1..38
+    # tests 38
+    # suites 0
+    # pass 38
+    # fail 0
+    # cancelled 0
+    # skipped 0
+    # todo 0
+    # duration_ms 80.113709
+    ```
+  - `(cd apps/menubar && swift test --disable-sandbox)` exited 0:
+    ```text
+    ✔ Test run with 53 tests in 0 suites passed after 11.767 seconds.
+    ```
+  - Independent key audit against HEAD and fixture clocks (separate Python calculations, not model helpers):
+    ```text
+    PASS: 19 JSON keys independently audited; every history diff is an age-qualified status change; every dashboard row, phrase, repo owner and counter checked.
+    PASS: 28 TUI text/style keys checked; changed style lines are valid, buffer heights unchanged, theme has no palette-value edits.
+    ```
+- Answer-key audit (exhaustive; only Q1–Q4 changes): every changed JSON leaf was compared with HEAD;
+  history diffs below are status-only and individually age-checked. For menu-bar keys, independently
+  reconstructed visible rows from overview clocks and ancestors; checked every added/removed row,
+  surviving row field, elapsed phrase, owner and top-level counter. Removed rows have >60 min quiet;
+  new rows need no activity burst or are retained ancestors. Derived tiers/step selection/repo totals
+  change only when their visible rows change. No graph/link/open answer keys changed.
+  - `fixtures/expected/hook/overview.json` — Q2 only; all other history fields identical.
+    - /repos/3/rows/0/rows/4/children/0/status: your_turn → idle; 934.06s > 420s
+    - /repos/5/rows/0/status: your_turn → idle; 5949.67s > 420s
+    - /repos/6/rows/0/status: your_turn → idle; 6060.64s > 420s
+    - /repos/6/rows/1/status: your_turn → idle; 9043.05s > 420s
+    - /repos/7/rows/1/status: your_turn → idle; 83698s > 420s
+  - `fixtures/expected/hook/sessions-2h.json` — Q2 only; all other history fields identical.
+    - /sessions/1/status: your_turn → idle; 9043.05s > 420s
+    - /sessions/2/status: your_turn → idle; 6060.64s > 420s
+    - /sessions/3/status: your_turn → idle; 5949.67s > 420s
+    - /sessions/9/status: your_turn → idle; 934.06s > 420s
+  - `fixtures/expected/hook/sessions.json` — Q2 only; all other history fields identical.
+    - /sessions/4/status: your_turn → idle; 83698s > 420s
+    - /sessions/6/status: your_turn → idle; 9043.05s > 420s
+    - /sessions/7/status: your_turn → idle; 6060.64s > 420s
+    - /sessions/8/status: your_turn → idle; 5949.67s > 420s
+    - /sessions/14/status: your_turn → idle; 934.06s > 420s
+  - `fixtures/expected/overview.json` — Q2 only; all other history fields identical.
+    - /repos/3/rows/0/rows/4/children/0/status: your_turn → idle; 934.06s > 420s
+    - /repos/5/rows/0/status: your_turn → idle; 5949.67s > 420s
+    - /repos/6/rows/0/status: your_turn → idle; 6060.64s > 420s
+    - /repos/6/rows/1/status: your_turn → idle; 9043.05s > 420s
+    - /repos/7/rows/1/status: your_turn → idle; 83698s > 420s
+  - `fixtures/expected/phase29/overview.json` — Q2 only; all other history fields identical.
+    - /repos/0/rows/2/status: your_turn → idle; 540s > 420s
+    - /repos/0/rows/3/status: your_turn → idle; 900s > 420s
+    - /repos/2/rows/2/status: your_turn → idle; 2820s > 420s
+  - `fixtures/expected/phase29/sessions.json` — Q2 only; all other history fields identical.
+    - /sessions/1/status: your_turn → idle; 2820s > 420s
+    - /sessions/4/status: your_turn → idle; 900s > 420s
+    - /sessions/5/status: your_turn → idle; 540s > 420s
+  - `fixtures/expected/phase4/overview.json` — Q2 only; all other history fields identical.
+    - /repos/0/rows/1/status: your_turn → idle; 1440s > 420s
+    - /repos/0/rows/2/status: your_turn → idle; 2040s > 420s
+    - /repos/0/rows/3/status: your_turn → idle; 4440s > 420s
+    - /repos/1/rows/0/status: your_turn → idle; 600s > 420s
+    - /repos/3/rows/0/rows/0/status: your_turn → idle; 840s > 420s
+    - /repos/3/rows/0/rows/1/status: your_turn → idle; 1140s > 420s
+    - /repos/3/rows/0/rows/2/status: your_turn → idle; 1440s > 420s
+    - /repos/3/rows/0/rows/3/status: your_turn → idle; 1740s > 420s
+    - /repos/4/rows/0/rows/0/status: your_turn → idle; 1020s > 420s
+    - /repos/4/rows/0/rows/1/status: your_turn → idle; 1620s > 420s
+    - /repos/4/rows/0/rows/2/status: your_turn → idle; 2220s > 420s
+    - /repos/4/rows/0/rows/3/status: your_turn → idle; 2820s > 420s
+  - `fixtures/expected/phase5/overview.json` — Q2 only; all other history fields identical.
+    - /repos/0/rows/2/rows/0/status: your_turn → idle; 3240s > 420s
+    - /repos/0/rows/2/rows/1/status: your_turn → idle; 3960s > 420s
+    - /repos/0/rows/2/rows/1/children/0/status: your_turn → idle; 3780s > 420s
+    - /repos/0/rows/2/rows/2/status: your_turn → idle; 4260s > 420s
+    - /repos/0/rows/2/rows/2/children/0/status: your_turn → idle; 4500s > 420s
+    - /repos/0/rows/2/rows/3/status: your_turn → idle; 4680s > 420s
+    - /repos/0/rows/2/rows/3/children/0/status: your_turn → idle; 4800s > 420s
+    - /repos/0/rows/2/rows/4/status: your_turn → idle; 4980s > 420s
+    - /repos/0/rows/2/rows/5/status: your_turn → idle; 5340s > 420s
+    - /repos/0/rows/2/rows/5/children/0/status: your_turn → idle; 5430s > 420s
+    - /repos/0/rows/3/status: your_turn → idle; 4380s > 420s
+    - /repos/1/rows/1/status: your_turn → idle; 1320s > 420s
+    - /repos/1/rows/2/status: your_turn → idle; 1980s > 420s
+    - /repos/2/rows/0/status: your_turn → idle; 900s > 420s
+    - /repos/2/rows/1/status: your_turn → idle; 2700s > 420s
+  - `fixtures/expected/phase6/overview.json` — Q2 only; all other history fields identical.
+    - /repos/0/rows/2/status: your_turn → idle; 132000s > 420s
+    - /repos/0/rows/3/status: your_turn → idle; 212700s > 420s
+    - /repos/0/rows/4/status: your_turn → idle; 2460s > 420s
+    - /repos/2/rows/1/status: your_turn → idle; 3420s > 420s
+    - /repos/2/rows/2/status: your_turn → idle; 720s > 420s
+    - /repos/3/rows/0/status: your_turn → idle; 2100s > 420s
+    - /repos/4/rows/0/status: your_turn → idle; 300300s > 420s
+  - `fixtures/expected/phase6/sessions.json` — Q2 only; all other history fields identical.
+    - /sessions/0/status: your_turn → idle; 300300s > 420s
+    - /sessions/1/status: your_turn → idle; 212700s > 420s
+    - /sessions/2/status: your_turn → idle; 132000s > 420s
+    - /sessions/4/status: your_turn → idle; 2460s > 420s
+    - /sessions/7/status: your_turn → idle; 3420s > 420s
+    - /sessions/10/status: your_turn → idle; 2100s > 420s
+    - /sessions/11/status: your_turn → idle; 720s > 420s
+  - `fixtures/expected/phase9/sessions.json` — Q2 only; all other history fields identical.
+    - /sessions/24/status: your_turn → idle; 22770s > 420s
+    - /sessions/48/status: your_turn → idle; 16710s > 420s
+    - /sessions/50/status: your_turn → idle; 14280s > 420s
+  - `fixtures/expected/sessions.json` — Q2 only; all other history fields identical.
+    - /sessions/4/status: your_turn → idle; 83698s > 420s
+    - /sessions/6/status: your_turn → idle; 9043.05s > 420s
+    - /sessions/7/status: your_turn → idle; 6060.64s > 420s
+    - /sessions/8/status: your_turn → idle; 5949.67s > 420s
+    - /sessions/14/status: your_turn → idle; 934.06s > 420s
+  - `fixtures/expected/menubar/multi-repo.json` — Q1 phrases, Q2 idle, Q3 rows/derived repo metadata, Q4 ownership/counts; independent clocks, membership, phrases and unchanged row fields checked.
+    - repo-n: status=needs_you from 14130000-0000-4000-8000-000000001413; counts checked over 1 top-level rows
+    - repo-m: status=working from 14120000-0000-4000-8000-000000001412; counts checked over 5 top-level rows
+    - repo-q: status=working from 14270000-0000-4000-8000-000000001427; counts checked over 1 top-level rows
+    - repo-p: status=working from 14150000-0000-4000-8000-000000001415; counts checked over 2 top-level rows
+    - repo-r: status=idle from 142e0000-0000-4000-8000-00000000142e; counts checked over 3 top-level rows
+    - Removed rows (Q3, >60 min quiet): 142a0000-0000-4000-8000-00000000142a
+    - Added rows (Q3, no burst required / retained ancestors): none.
+  - `fixtures/expected/menubar/waiting-quiet.json` — Q1 phrases, Q2 idle, Q3 rows/derived repo metadata, Q4 ownership/counts; independent clocks, membership, phrases and unchanged row fields checked.
+    - repo-p9e: status=needs_you from 94000007-0000-4000-8000-000094000007; counts checked over 6 top-level rows
+    - repo-p9c: status=needs_you from 92000012-0000-4000-8000-00009200000c; counts checked over 1 top-level rows
+    - repo-p9l: status=unknown from 95000004-0000-4000-8000-000095000004; counts checked over 3 top-level rows
+    - repo-p9m: status=unknown from 95000003-0000-4000-8000-000095000003; counts checked over 1 top-level rows
+    - repo-p9b: status=ended from 91c00002-0000-4000-8000-000091c00002; counts checked over 1 top-level rows
+    - repo-p9a: status=unknown from 91000001-0000-4000-8000-000091000001; counts checked over 1 top-level rows
+    - repo-r14: status=unknown from 9300000e-0000-4000-8000-00009300000e; counts checked over 1 top-level rows
+    - repo-r13: status=unknown from 9300000d-0000-4000-8000-00009300000d; counts checked over 1 top-level rows
+    - repo-r12: status=unknown from 9300000c-0000-4000-8000-00009300000c; counts checked over 1 top-level rows
+    - repo-r11: status=unknown from 9300000b-0000-4000-8000-00009300000b; counts checked over 1 top-level rows
+    - repo-r10: status=unknown from 9300000a-0000-4000-8000-00009300000a; counts checked over 1 top-level rows
+    - repo-r9: status=unknown from 93000009-0000-4000-8000-000093000009; counts checked over 1 top-level rows
+    - Removed rows (Q3, >60 min quiet): 92000009-0000-4000-8000-000092000009, 92000010-0000-4000-8000-00009200000a, 92000011-0000-4000-8000-00009200000b, 92000013-0000-4000-8000-00009200000d, 92000014-0000-4000-8000-00009200000e, 93000003-0000-4000-8000-000093000003, 93000004-0000-4000-8000-000093000004, 93000005-0000-4000-8000-000093000005, 93000006-0000-4000-8000-000093000006, 93000007-0000-4000-8000-000093000007, 93000008-0000-4000-8000-000093000008, 93c00003-0000-4000-8000-000093c00003, 93c00008-0000-4000-8000-000093c00008
+    - Added rows (Q3, no burst required / retained ancestors): 91000001-0000-4000-8000-000091000001, 91c00001-0000-4000-8000-000091c00001, 91c00002-0000-4000-8000-000091c00002, 94000004-0000-4000-8000-000094000004, 95000003-0000-4000-8000-000095000003, 95000004-0000-4000-8000-000095000004, 95c00004-0000-4000-8000-000095c00004
+  - `fixtures/expected/menubar/open-actions.json` — Q1 phrases, Q2 idle, Q3 rows/derived repo metadata, Q4 ownership/counts; independent clocks, membership, phrases and unchanged row fields checked.
+    - repo-p18: status=your_turn from 18000001-0000-4000-8000-000018000001; counts checked over 11 top-level rows
+    - Removed rows (Q3, >60 min quiet): none.
+    - Added rows (Q3, no burst required / retained ancestors): none.
+  - `fixtures/expected/menubar/phase9-early.json` — Q1 phrases, Q2 idle, Q3 rows/derived repo metadata, Q4 ownership/counts; independent clocks, membership, phrases and unchanged row fields checked.
+    - repo-p9e: status=needs_you from 94000007-0000-4000-8000-000094000007; counts checked over 6 top-level rows
+    - repo-p9c: status=unknown from 92000014-0000-4000-8000-00009200000e; counts checked over 9 top-level rows
+    - repo-p9l: status=unknown from 95000004-0000-4000-8000-000095000004; counts checked over 3 top-level rows
+    - repo-p9m: status=unknown from 95000003-0000-4000-8000-000095000003; counts checked over 1 top-level rows
+    - repo-p9b: status=ended from 91c00002-0000-4000-8000-000091c00002; counts checked over 1 top-level rows
+    - repo-p9a: status=unknown from 91000001-0000-4000-8000-000091000001; counts checked over 1 top-level rows
+    - repo-r14: status=unknown from 9300000e-0000-4000-8000-00009300000e; counts checked over 1 top-level rows
+    - repo-r13: status=unknown from 9300000d-0000-4000-8000-00009300000d; counts checked over 1 top-level rows
+    - repo-r12: status=unknown from 9300000c-0000-4000-8000-00009300000c; counts checked over 1 top-level rows
+    - repo-r11: status=unknown from 9300000b-0000-4000-8000-00009300000b; counts checked over 1 top-level rows
+    - repo-r10: status=unknown from 9300000a-0000-4000-8000-00009300000a; counts checked over 1 top-level rows
+    - repo-r9: status=unknown from 93000009-0000-4000-8000-000093000009; counts checked over 1 top-level rows
+    - repo-r8: status=unknown from 93000008-0000-4000-8000-000093000008; counts checked over 1 top-level rows
+    - repo-r7: status=unknown from 93000007-0000-4000-8000-000093000007; counts checked over 1 top-level rows
+    - repo-r6: status=unknown from 93000006-0000-4000-8000-000093000006; counts checked over 1 top-level rows
+    - repo-r5: status=unknown from 93000005-0000-4000-8000-000093000005; counts checked over 1 top-level rows
+    - repo-r4: status=unknown from 93000004-0000-4000-8000-000093000004; counts checked over 1 top-level rows
+    - repo-r3: status=unknown from 93000003-0000-4000-8000-000093000003; counts checked over 1 top-level rows
+    - repo-r2: status=unknown from 93000002-0000-4000-8000-000093000002; counts checked over 1 top-level rows
+    - repo-r1: status=unknown from 93000001-0000-4000-8000-000093000001; counts checked over 1 top-level rows
+    - Removed rows (Q3, >60 min quiet): 92000001-0000-4000-8000-000092000001, 92000002-0000-4000-8000-000092000002, 92000003-0000-4000-8000-000092000003, 92000004-0000-4000-8000-000092000004, 92000005-0000-4000-8000-000092000005
+    - Added rows (Q3, no burst required / retained ancestors): 91000001-0000-4000-8000-000091000001, 91c00001-0000-4000-8000-000091c00001, 91c00002-0000-4000-8000-000091c00002, 92000013-0000-4000-8000-00009200000d, 92000014-0000-4000-8000-00009200000e, 93000007-0000-4000-8000-000093000007, 93000008-0000-4000-8000-000093000008, 93000009-0000-4000-8000-000093000009, 9300000a-0000-4000-8000-00009300000a, 9300000b-0000-4000-8000-00009300000b, 9300000c-0000-4000-8000-00009300000c, 9300000d-0000-4000-8000-00009300000d, 9300000e-0000-4000-8000-00009300000e, 93c00008-0000-4000-8000-000093c00008, 93c0000c-0000-4000-8000-000093c0000c, 94000001-0000-4000-8000-000094000001, 94000002-0000-4000-8000-000094000002, 94000004-0000-4000-8000-000094000004, 95000001-0000-4000-8000-000095000001, 95000003-0000-4000-8000-000095000003, 95000004-0000-4000-8000-000095000004, 95c00001-0000-4000-8000-000095c00001, 95c00002-0000-4000-8000-000095c00002, 95c00004-0000-4000-8000-000095c00004
+  - `fixtures/expected/menubar/phase9-noon.json` — Q1 phrases, Q2 idle, Q3 rows/derived repo metadata, Q4 ownership/counts; independent clocks, membership, phrases and unchanged row fields checked.
+    - repo-p9e: status=needs_you from 94000007-0000-4000-8000-000094000007; counts checked over 1 top-level rows
+    - repo-p9c: status=needs_you from 92000012-0000-4000-8000-00009200000c; counts checked over 1 top-level rows
+    - repo-p9l: status=ended from 95c00001-0000-4000-8000-000095c00001; counts checked over 2 top-level rows
+    - Removed rows (Q3, >60 min quiet): 92000009-0000-4000-8000-000092000009, 92000010-0000-4000-8000-00009200000a, 94000003-0000-4000-8000-000094000003, 94000006-0000-4000-8000-000094000006, 95000003-0000-4000-8000-000095000003, 95c00002-0000-4000-8000-000095c00002
+    - Added rows (Q3, no burst required / retained ancestors): none.
+  - `fixtures/expected/phase29/menubar.json` — Q1 phrases, Q2 idle, Q3 rows/derived repo metadata, Q4 ownership/counts; independent clocks, membership, phrases and unchanged row fields checked.
+    - repo-u: status=working from 29000005-0000-4000-8000-000000000005; counts checked over 4 top-level rows
+    - repo-v: status=unknown from 29000008-0000-4000-8000-000000000008; counts checked over 3 top-level rows
+    - repo-t: status=needs_you from 29000002-0000-4000-8000-000000000002; counts checked over 4 top-level rows
+    - Removed rows (Q3, >60 min quiet): none.
+    - Added rows (Q3, no burst required / retained ancestors): none.
+  - `fixtures/expected/phase14/live.json` — Q2: three your_turn age to idle, zero counter omitted; Q3: quiet repo-s row excluded; cards/feed/history unchanged.
+  TUI text diffs were checked line by line: changed words/glyphs implement Q1/Q2; added ancestor
+  rows, removed old rows and their derived summaries/counts/scroll positions implement Q3; header
+  owner glyphs and existing color-role selection implement Q4. Style hunks follow these same text
+  cells/boxes: existing palette values only, Idle uses ended grey. Render tests cover exact status
+  colors, box recency/ties and NO_COLOR. Every changed golden and its reviewed diff hunk ranges:
+  - `fixtures/expected/tui/home-full.styles.txt` — Q1–Q4: existing palette roles follow paired words/row positions and owner; Idle uses existing ended grey. No palette values or buffer dimensions changed. Hunks: -116,26 +116,22; -196,4 +192,2; -229,10 +223,4; -283 +271; -286,23 +274,17; -311,3 +293,3; -316,31 +298,15; -349,29 +315,15; -380,27 +332,29; -409 +363,27; -411,4 +391,4; -416,17 +396; -435,3 +399,21; -440,29 +422,3; -471,35 +427,25; -508 +454,15; -510 +470,17; -512 +488,15; -515,17 +505,15; -534,3 +522,29; -539,29 +553,27; -570,29 +582; -600,37 +584; -638 +586; -640 +588,13; -642 +602,3; -645,17 +607,15; -664,3 +624,29; -669,29 +655,27; -700,35 +684; -736,3 +686; -740,49 +688,3; -790,47 +692,3.
+  - `fixtures/expected/tui/home-full.txt` — Q1 words/glyphs; Q2 idle; Q3 hidden rows, retained ancestors and resulting totals/positions; Q4 owner glyph. Same buffer dimensions. Hunks: -10 +10; -15 +15; -17 +17; -22 +22; -24,2 +24,3; -30 +31; -32,2 +33,7; -37 +43; -39,3 +45,3; -44,6 +49,0; -51,3 +50,0; -55,3 +52,6.
+  - `fixtures/expected/tui/home-hook-full.styles.txt` — Q1–Q4: existing palette roles follow paired words/row positions and owner; Idle uses existing ended grey. No palette values or buffer dimensions changed. Hunks: -32,3 +32; -99,6 +97,4; -109,27 +105,13; -140,25 +122,13; -168 +138,29; -170 +168,29; -172 +198; -174,17 +200; -192,3 +202; -201,12 +209,10; -217,15 +223; -236,6 +228,8; -243,2 +237,6; -249,27 +247,15; -281,5 +267,5; -287,24 +273,2; -314 +278,25; -316 +304,35; -318 +340; -320,19 +342; -340,3 +344; -349,24 +351,10; -377,33 +365; -413 +369,23; -415 +393,37; -419,25 +433; -445,3 +435; -450,31 +438,21; -483,29 +461,3; -514,27 +466,25; -543 +493,15; -545 +509,17; -547 +527,15; -550,17 +544,15; -569,3 +561,29; -574,29 +592,27; -605,35 +621; -641,4 +623,4; -646 +628,11; -649,17 +641,3; -668,3 +646,15; -673,29 +663,29; -704,29 +694,27; -735,35 +723; -771,3 +725; -775,98 +727,6; -874,47 +734,3.
+  - `fixtures/expected/tui/home-hook-full.txt` — Q1 words/glyphs; Q2 idle; Q3 hidden rows, retained ancestors and resulting totals/positions; Q4 owner glyph. Same buffer dimensions. Hunks: -1 +1; -7 +7,3; -18 +20; -23 +25; -25 +27; -30 +32; -32 +34,5; -38 +44; -40,2 +46,3; -44,7 +50,0; -52,6 +51,0; -59,3 +53,9.
+  - `fixtures/expected/tui/home-hook.styles.txt` — Q1–Q4: existing palette roles follow paired words/row positions and owner; Idle uses existing ended grey. No palette values or buffer dimensions changed. Hunks: -32,3 +32; -99,6 +97,4; -109,27 +105,13; -140,25 +122,13; -168 +138,29; -170 +168,29; -172 +198; -174,17 +200; -192,3 +202; -201,12 +209,10; -217,15 +223; -236,6 +228,8; -243,2 +237,6; -249,27 +247,15; -281,5 +267,5; -287,24 +273,2; -314 +278,25; -316 +304,35; -318 +340; -320,19 +342; -340,3 +344; -349,24 +351,10; -377,33 +365; -413 +369,23; -415 +393,37.
+  - `fixtures/expected/tui/home-hook.txt` — Q1 words/glyphs; Q2 idle; Q3 hidden rows, retained ancestors and resulting totals/positions; Q4 owner glyph. Same buffer dimensions. Hunks: -1 +1; -7 +7,3; -18 +20; -23 +25; -25 +27; -27,2 +28,0.
+  - `fixtures/expected/tui/home-phase4.styles.txt` — Q1–Q4: existing palette roles follow paired words/row positions and owner; Idle uses existing ended grey. No palette values or buffer dimensions changed. Hunks: -27,19 +27,23; -47,6 +51,8; -72 +78; -75,23 +81,21; -100,3 +104,3; -105,23 +109,23; -130,29 +134,23; -161,29 +159,23; -192,29 +184,35; -223,35 +221; -259,4 +223,4; -264 +228,21; -267,23 +251,3; -292,3 +256,23; -297,29 +281,35; -328,35 +318; -364,4 +320,4; -369 +325,15; -373,13 +343; -390 +348,23; -395,23 +375,29; -421,31 +407; -453,4 +409,4; -458 +414,15.
+  - `fixtures/expected/tui/home-phase4.txt` — Q1 words/glyphs; Q2 idle; Q3 hidden rows, retained ancestors and resulting totals/positions; Q4 owner glyph. Same buffer dimensions. Hunks: -1 +1; -5 +5; -8,4 +8,3; -15 +14; -17 +16; -28,0 +28.
+  - `fixtures/expected/tui/home-phase6.styles.txt` — Q1–Q4: existing palette roles follow paired words/row positions and owner; Idle uses existing ended grey. No palette values or buffer dimensions changed. Hunks: -25,15 +25,19; -41,6 +45,8; -60 +66; -63,43 +69,41; -108,3 +112,3; -113,35 +117,33; -150,21 +152,21; -173,29 +175,31; -204,29 +208,29; -235,37 +239,29; -274,29 +270; -304,31 +272; -336 +274; -338 +276,17; -340 +294,3; -347,9 +303,29; -361 +337,29; -365,35 +369; -401,33 +371; -435 +373; -437 +375,31; -439 +407,3; -444 +414; -446,11 +416,9; -459,6 +427,14; -470 +446,33; -475,8 +483,6; -484,3 +490,5; -488,22 +496,14; -514,39 +514,25; -556,29 +542; -586,32 +544,2; -619,98 +547,6.
+  - `fixtures/expected/tui/home-phase6.txt` — Q1 words/glyphs; Q2 idle; Q3 hidden rows, retained ancestors and resulting totals/positions; Q4 owner glyph. Same buffer dimensions. Hunks: -1 +1; -5 +5; -7 +7; -9,4 +9,2; -24 +22; -26,2 +24,2; -32,6 +30,8.
+  - `fixtures/expected/tui/home.styles.txt` — Q1–Q4: existing palette roles follow paired words/row positions and owner; Idle uses existing ended grey. No palette values or buffer dimensions changed. Hunks: -116,26 +116,22; -196,4 +192,2; -229,10 +223,4; -283 +271; -286,23 +274,17; -311,3 +293,3; -316,31 +298,15; -349,29 +315,15; -380,27 +332,29; -409 +363,27; -411 +391,3.
+  - `fixtures/expected/tui/home.txt` — Q1 words/glyphs; Q2 idle; Q3 hidden rows, retained ancestors and resulting totals/positions; Q4 owner glyph. Same buffer dimensions. Hunks: -10 +10; -15 +15; -17 +17; -22 +22; -24,2 +24,3; -28 +28,0.
+  - `fixtures/expected/tui/live-phase14-100.styles.txt` — Q1–Q4: existing palette roles follow paired words/row positions and owner; Idle uses existing ended grey. No palette values or buffer dimensions changed. Hunks: -8,16 +8,14; -496,5 +494,5; -502,26 +500,20; -608,22 +600,22; -631,4 +623,2.
+  - `fixtures/expected/tui/live-phase14-100.txt` — Q1 done glyph/words and elapsed prompt age; Q2 done count ages out; Q3 idle count/repo list. Same cards and buffer dimensions. Hunks: -1 +1; -31 +31; -36 +36.
+  - `fixtures/expected/tui/live-phase14-children.styles.txt` — Q1–Q4: existing palette roles follow paired words/row positions and owner; Idle uses existing ended grey. No palette values or buffer dimensions changed. Hunks: -20,16 +20,14; -270,4 +268,4; -760,5 +758,5; -766,26 +764,20; -864,22 +856,22; -887,5 +879,5; -893,4 +885,2.
+  - `fixtures/expected/tui/live-phase14-children.txt` — Q1 done glyph/words and elapsed prompt age; Q2 done count ages out; Q3 idle count/repo list. Same cards and buffer dimensions. Hunks: -1 +1; -11 +11; -42 +42; -47 +47.
+  - `fixtures/expected/tui/live-phase14-short.styles.txt` — Q1–Q4: existing palette roles follow paired words/row positions and owner; Idle uses existing ended grey. No palette values or buffer dimensions changed. Hunks: -20,16 +20,14; -103,4 +101,4; -222,5 +220,5; -228,26 +226,20; -320,22 +312,22; -343,5 +335,5; -349,4 +341,2.
+  - `fixtures/expected/tui/live-phase14-short.txt` — Q1 done glyph/words and elapsed prompt age; Q2 done count ages out; Q3 idle count/repo list. Same cards and buffer dimensions. Hunks: -1 +1; -6 +6; -21 +21; -26 +26.
+  - `fixtures/expected/tui/live-phase14-stale.styles.txt` — Q1–Q4: existing palette roles follow paired words/row positions and owner; Idle uses existing ended grey. No palette values or buffer dimensions changed. Hunks: -20,16 +20,14; -441,5 +439,5; -447,26 +445,20; -539,22 +531,22; -562,5 +554,5; -568,4 +560,2.
+  - `fixtures/expected/tui/live-phase14-stale.txt` — Q1 done glyph/words and elapsed prompt age; Q2 done count ages out; Q3 idle count/repo list. Same cards and buffer dimensions. Hunks: -1 +1; -31 +31; -36 +36.
+  - `fixtures/expected/tui/live-phase14-tiny.styles.txt` — Q1–Q4: existing palette roles follow paired words/row positions and owner; Idle uses existing ended grey. No palette values or buffer dimensions changed. Hunks: -77,4 +77,4; -138,5 +138,5; -144,14 +144,16; -212,7 +214,5.
+  - `fixtures/expected/tui/live-phase14-tiny.txt` — Q1 done glyph/words and elapsed prompt age; Q2 done count ages out; Q3 idle count/repo list. Same cards and buffer dimensions. Hunks: -1 +1; -6 +6; -11 +11; -16 +16.
+  - `fixtures/expected/tui/live-phase14.styles.txt` — Q1–Q4: existing palette roles follow paired words/row positions and owner; Idle uses existing ended grey. No palette values or buffer dimensions changed. Hunks: -20,16 +20,14; -216,4 +214,4; -637,5 +635,5; -643,26 +641,20; -735,22 +727,22; -758,5 +750,5; -764,4 +756,2.
+  - `fixtures/expected/tui/live-phase14.txt` — Q1 done glyph/words and elapsed prompt age; Q2 done count ages out; Q3 idle count/repo list. Same cards and buffer dimensions. Hunks: -1 +1; -11 +11; -31 +31; -36 +36.
+  - `fixtures/expected/tui/repo-now.styles.txt` — Q1–Q4: existing palette roles follow paired words/row positions and owner; Idle uses existing ended grey. No palette values or buffer dimensions changed. Hunks: -104,10 +104,4; -239 +233; -262,10 +256,4.
+  - `fixtures/expected/tui/repo-now.txt` — Q1 done wording; Q2 idle wording. History lanes and completion marks remain; same buffer dimensions. Hunks: -8 +8; -14 +14.
+  - `fixtures/expected/tui/repo-phase6.styles.txt` — Q1–Q4: existing palette roles follow paired words/row positions and owner; Idle uses existing ended grey. No palette values or buffer dimensions changed. Hunks: -106,10 +106,4; -245 +239; -268,10 +262,4.
+  - `fixtures/expected/tui/repo-phase6.txt` — Q1 done wording; Q2 idle wording. History lanes and completion marks remain; same buffer dimensions. Hunks: -8 +8; -14 +14.
+- Review: Awaiting Claude (the non-author), including the required hand-check of changed keys.
+  No review approval or step completion decision claimed. No staging, commits or pushes.
+- Gotchas: Swift/web still rank boxes locally until 29.10/29.11, as explicitly amended; they safely
+  accept idle now. Legacy waiting still includes stuck; needs_you is available for the later icon switch.
+  A workspace run overlapped golden regeneration and read a temporarily empty step-live key; the final
+  sequential workspace run passed with that graph key unchanged. Swift emitted a read-only manifest-cache
+  warning but completed 53 tests successfully. Existing ignored Rust test remains ignored.
+
+### 2026-12-27 — Step 29.8: Idle, hidden, box status in core and JSON — Codex (scope stop)
+- Did: Read AGENTS.md, Step 29.8, Q1–Q5, the round 4 critique and Current state; inspected the existing
+  status, dashboard projections, history window, and Swift/web compatibility paths before writing tests.
+  Stopped under AGENTS.md's instruction to stop when another file must change.
+- Changed: `PROGRESS.md` only. Changed answer keys: none; no regeneration performed.
+- Verify: Not run: implementation and tests have not started because the required file scope is incomplete.
+  Read-only inspection: `cat crates/tui/Cargo.toml` shows model, ratatui, crossterm and time dependencies,
+  with no core dependency; `cat crates/core/Cargo.toml` confirms core does not depend on TUI.
+- Review: Claude, 2026-12-27: correct stop; PLAN.md amended (see its Review log). To call the single core visibility and box-status helpers
+  directly from TUI, allow `crates/tui/Cargo.toml` and `Cargo.lock`. Q4 says Swift and web must drop their
+  local rankings, requiring `apps/menubar/Sources/MenubarCore/{Model,Presentation}.swift` and
+  `crates/cli/web/app.mjs` for rule/wire consumption only (no new colours or layouts).
+- Gotchas: Swift already decodes row status as `String?` and ignores additional JSON fields; web's
+  `presentationStatus` maps unknown status strings to `unknown`. These are compatible with `idle`, but
+  compatibility alone does not satisfy Q4: web's `cardStatus` and Swift's presentation still choose box
+  status locally. Also, `Scanner::overview_all` builds overview from windowed sessions before assembling
+  all-time history, and `sessions::assemble` drops out-of-window ancestors; the amendment should account
+  for dashboard ancestry before that window without changing `sessions`, `--since`, or JSON history.
+  No product changes, tests, key edits, staging or commits were made.
 
 ### 2026-12-27 — Step 29.7: Cheaper cold start, slower ticks when quiet — Codex
 - Did (fix round 1): Added regression tests before fixes; observed an entry from another package

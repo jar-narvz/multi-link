@@ -112,10 +112,18 @@ pub fn link_words(link: &Link) -> String {
     }
 }
 /// Home attention rows are individual sessions; imports never affect presentation counts.
-pub fn attention(group: &RepoGroup) -> Vec<&SessionRow> {
+pub fn attention(group: &RepoGroup, now: Timestamp) -> Vec<&SessionRow> {
     let mut rows: Vec<_> = sessions(group)
         .filter(|r| {
-            !r.imported && (rank(r.state) < 3 || r.status == multi_link_model::Status::YourTurn)
+            multi_link_model::rules::row_visible(r, now)
+                && (rank(r.state) < 3
+                    || matches!(
+                        r.status,
+                        multi_link_model::Status::YourTurn | multi_link_model::Status::Idle
+                    )
+                    || r.children
+                        .iter()
+                        .any(|c| multi_link_model::rules::row_visible(c, now)))
         })
         .collect();
     rows.sort_by_key(|r| (rank(r.state), r.started_at, &r.id));
@@ -150,7 +158,8 @@ pub fn status_glyph(status: multi_link_model::Status) -> &'static str {
     use multi_link_model::Status::*;
     match status {
         NeedsYou => "◆",
-        YourTurn => "◇",
+        YourTurn => "✓",
+        Idle => "◌",
         Working => "●",
         Stuck => "!",
         Ended => "○",
@@ -176,7 +185,8 @@ pub fn status_phrase(
             },
             0,
         ),
-        Status::YourTurn => ("done · your turn", 1),
+        Status::YourTurn => ("done", 1),
+        Status::Idle => ("idle", 1),
         Status::Working => ("working", 1),
         Status::Stuck => ("stuck", 2),
         Status::Ended => (
@@ -193,8 +203,14 @@ pub fn status_phrase(
         return word.into();
     };
     match time {
-        0 => format!("{word} · since {}", clock(at, now, offset)),
-        1 => format!("{word} · {} min", minutes(now.epoch_ms() - at.epoch_ms())),
+        0 | 1 => {
+            let elapsed = minutes(now.epoch_ms() - at.epoch_ms());
+            if elapsed >= 60 {
+                format!("{word} · {} h", elapsed / 60)
+            } else {
+                format!("{word} · {elapsed} min")
+            }
+        }
         2 => format!("{word} · quiet since {}", clock(at, now, offset)),
         _ => format!("{word} {}", clock(at, now, offset)),
     }
@@ -260,7 +276,7 @@ pub fn outcome(link: &Link, report: &OverviewReport) -> String {
             use multi_link_model::{Needs, Status};
             match child {
                 Some(r) => match r.status {
-                    Status::Ended | Status::YourTurn => "codex done",
+                    Status::Ended | Status::YourTurn | Status::Idle => "codex done",
                     Status::Working => "codex running",
                     Status::Stuck => "codex stuck",
                     Status::NeedsYou => match r.needs {

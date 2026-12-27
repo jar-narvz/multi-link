@@ -167,13 +167,6 @@ fn details(
         .collect()
 }
 
-fn visible(row: &SessionRow) -> bool {
-    !row.imported
-        && (!row.activity.is_empty()
-            || matches!(row.state, State::Waiting | State::Stale)
-            || row.status == multi_link_model::Status::YourTurn)
-}
-
 fn newest_first(a: &&SessionRow, b: &&SessionRow) -> std::cmp::Ordering {
     b.started_at
         .cmp(&a.started_at)
@@ -217,19 +210,21 @@ fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
     };
     let nested = |row: &SessionRow| {
         row.harness == Harness::Codex
-            && parent(row).is_some_and(|p| p.harness == Harness::Claude && visible(p))
+            && parent(row).is_some_and(|p| {
+                p.harness == Harness::Claude && multi_link_model::rules::row_visible(p, now)
+            })
     };
     let mut top_level: Vec<_> = sessions
         .iter()
         .copied()
-        .filter(|r| visible(r) && !nested(r))
+        .filter(|r| multi_link_model::rules::row_visible(r, now) && !nested(r))
         .collect();
     top_level.sort_by(newest_first);
     for row in top_level {
         let mut children: Vec<_> = row
             .children
             .iter()
-            .filter(|c| visible(c) && c.harness == Harness::Codex)
+            .filter(|c| multi_link_model::rules::row_visible(c, now) && c.harness == Harness::Codex)
             .collect();
         children.sort_by(newest_first);
         let children = children
@@ -776,6 +771,75 @@ mod tests {
     }
 
     #[test]
+    fn dashboard_rows_and_home_share_quiet_boundaries_and_keep_ancestors() {
+        use multi_link_model::Status;
+        for (status, age, since_age, expected) in [
+            (Status::Idle, 3600, Some(3600), true),
+            (Status::Idle, 3601, Some(3601), false),
+            (Status::NeedsYou, 10800, Some(10800), true),
+            (Status::Working, 10800, None, true),
+            (Status::Stuck, 3601, Some(3601), false),
+            (Status::Idle, 10800, Some(60), true),
+            (Status::Idle, 60, Some(10800), true),
+        ] {
+            let mut refresh = fixture();
+            let now = refresh.overview.now;
+            let ago =
+                |seconds: i64| Timestamp::from_epoch_ms(now.epoch_ms() - seconds * 1000).unwrap();
+            let mut row = sample(&refresh);
+            row.status = status;
+            row.last_activity = ago(age);
+            row.status_since = since_age.map(ago);
+            row.children.clear();
+            row.activity.clear(); // record-only rows must obey the same rule
+            set_rows(&mut refresh, vec![row]);
+            let wire = projected(&refresh);
+            assert_eq!(
+                wire.sections.iter().flat_map(|s| &s.rows).count(),
+                usize::from(expected),
+                "{status:?}, {age}"
+            );
+            let home = multi_link_tui::selectable_home(&refresh.overview, &Default::default());
+            assert_eq!(
+                home.iter().any(|(repo, _)| *repo == REPO),
+                expected,
+                "home {status:?}, {age}"
+            );
+        }
+        let mut refresh = fixture();
+        let mut parent = sample(&refresh);
+        let mut child = parent.clone();
+        child.id = "visible-child".into();
+        child.harness = Harness::Codex;
+        child.status = Status::Working;
+        child.children.clear();
+        parent.status = Status::Idle;
+        parent.last_activity =
+            Timestamp::from_epoch_ms(refresh.overview.now.epoch_ms() - 10_800_000).unwrap();
+        parent.status_since = Some(parent.last_activity);
+        parent.children = vec![child];
+        set_rows(&mut refresh, vec![parent]);
+        let wire = projected(&refresh);
+        let rows: Vec<_> = wire.sections.iter().flat_map(|s| &s.rows).collect();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, OWNER);
+        assert_eq!(rows[0].children[0].id, "visible-child");
+        // Filtering is a projection; history remains complete.
+        assert_eq!(
+            view::sessions(
+                refresh
+                    .overview
+                    .repos
+                    .iter()
+                    .find(|g| g.repo == REPO)
+                    .unwrap()
+            )
+            .count(),
+            2
+        );
+    }
+
+    #[test]
     fn started_claude_child_is_its_own_row_in_its_state_section() {
         let mut refresh = fixture();
         let mut parent = sample(&refresh);
@@ -870,7 +934,9 @@ mod tests {
         let refresh = fixture();
         for group in &refresh.overview.repos {
             let rows = project(&refresh, Path::new(&group.repo), RepoMode::Fixture);
-            let expected: Vec<_> = view::sessions(group).filter(|r| visible(r)).collect();
+            let expected: Vec<_> = view::sessions(group)
+                .filter(|r| multi_link_model::rules::row_visible(r, refresh.overview.now))
+                .collect();
             let actual_count: usize = rows
                 .sections
                 .iter()

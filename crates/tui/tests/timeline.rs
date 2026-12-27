@@ -856,7 +856,8 @@ fn completion_mark_uses_status_instead_of_history_state() {
     use multi_link_model::{State, Status};
     for (status, label) in [
         (Status::Ended, "○ done"),
-        (Status::YourTurn, "◇ your turn"),
+        (Status::YourTurn, "✓ done"),
+        (Status::Idle, "◌ done"),
         (Status::Working, ""),
     ] {
         let mut r = completion_report(10);
@@ -870,6 +871,11 @@ fn completion_mark_uses_status_instead_of_history_state() {
         };
         row.state = State::Busy;
         row.status = status;
+        row.state_evidence = if status == Status::Working {
+            multi_link_model::StateEvidence::OpenTurn
+        } else {
+            multi_link_model::StateEvidence::TurnsComplete
+        };
         let b = completion_render(&r, options());
         if label.is_empty() {
             assert_eq!(b[(56, 6)].symbol(), " ");

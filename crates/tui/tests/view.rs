@@ -13,16 +13,10 @@ fn status_phrases_use_evidence_and_whole_minutes() {
     let offset = time::UtcOffset::from_hms(-8, 0, 0).unwrap();
     let rows: Vec<_> = r.repos.iter().flat_map(view::sessions).collect();
     let row = |id: &str| *rows.iter().find(|r| r.id.ends_with(id)).unwrap();
-    assert_eq!(
-        view::status(row("6001"), r.now, offset),
-        "approve · since Nov 1"
-    );
+    assert_eq!(view::status(row("6001"), r.now, offset), "approve · 29 h");
     assert_eq!(view::status(row("6002"), r.now, offset), "working · 5 min");
     assert_eq!(view::status(row("6021"), r.now, offset), "done 9:31pm");
-    assert_eq!(
-        view::status(row("6011"), r.now, offset),
-        "done · your turn · 1 min"
-    );
+    assert_eq!(view::status(row("6011"), r.now, offset), "done · 1 min");
     let mut s = row("6002").clone();
     s.status = Status::Stuck;
     s.status_since = Some("2026-11-03T06:00:00Z".parse().unwrap());
@@ -34,7 +28,7 @@ fn status_phrases_use_evidence_and_whole_minutes() {
     s.status_since = None;
     for (status, expected) in [
         (Status::Working, "working"),
-        (Status::YourTurn, "done · your turn"),
+        (Status::YourTurn, "done"),
         (Status::Ended, "ended"),
         (Status::Stuck, "stuck"),
         (Status::Unknown, "state unknown"),
@@ -134,19 +128,22 @@ fn home_attention_includes_children_and_merged_members_but_hides_imports() {
     later.parent = "another-parent".into();
     later.step = Some("9.9".into());
     parent.children[0].handoffs.push(later);
-    assert_eq!(view::home_label(g, view::attention(g)[2]), "step 6.3");
     assert_eq!(
-        view::attention(g)
+        view::home_label(g, view::attention(g, r.now)[2]),
+        "step 6.3"
+    );
+    assert_eq!(
+        view::attention(g, r.now)
             .iter()
             .map(|r| &r.id[r.id.len() - 4..])
             .collect::<Vec<_>>(),
-        ["6001", "6002", "6021", "6003", "6004", "6022"]
+        ["6001", "6002", "6021", "6022"]
     );
     let Row::Session(parent) = &mut g.rows[1] else {
         panic!("session")
     };
     parent.children[0].imported = true;
-    assert_eq!(view::attention(g).len(), 5);
+    assert_eq!(view::attention(g, r.now).len(), 3);
     let members = g
         .rows
         .drain(2..4)
@@ -161,7 +158,7 @@ fn home_attention_includes_children_and_merged_members_but_hides_imports() {
         rows: members,
     }));
     assert_eq!(view::sessions(g).count(), 6);
-    assert_eq!(view::attention(g).len(), 5);
+    assert_eq!(view::attention(g, r.now).len(), 3);
 }
 
 #[test]
@@ -271,4 +268,50 @@ fn linked_outcome_follows_status_when_state_disagrees() {
     parent.children[0].status = Status::NeedsYou;
     parent.children[0].needs = Some(Needs::Question);
     assert_eq!(view::outcome(&link, &r), "codex question");
+}
+
+#[test]
+fn done_idle_and_prompt_phrases_use_minutes_then_hours() {
+    use multi_link_model::{Harness, Needs, Status, Timestamp};
+    let since = Timestamp::from_epoch_ms(0).unwrap();
+    for (status, needs, seconds, expected) in [
+        (Status::YourTurn, None, 180, "done · 3 min"),
+        (Status::Idle, None, 1320, "idle · 22 min"),
+        (
+            Status::NeedsYou,
+            Some(Needs::Approve),
+            120,
+            "approve · 2 min",
+        ),
+        (
+            Status::NeedsYou,
+            Some(Needs::Question),
+            3599,
+            "question · 59 min",
+        ),
+        (
+            Status::NeedsYou,
+            Some(Needs::Question),
+            3600,
+            "question · 1 h",
+        ),
+        (
+            Status::NeedsYou,
+            Some(Needs::Approve),
+            10800,
+            "approve · 3 h",
+        ),
+    ] {
+        assert_eq!(
+            view::status_phrase(
+                status,
+                needs,
+                Harness::Claude,
+                Some(since),
+                Timestamp::from_epoch_ms(seconds * 1000).unwrap(),
+                time::UtcOffset::UTC
+            ),
+            expected
+        );
+    }
 }

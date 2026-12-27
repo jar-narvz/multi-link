@@ -169,7 +169,7 @@ fn header(c: &mut Canvas<'_>, r: &LiveReport, o: &LiveOptions) {
         let mut spans = Vec::new();
         for (status, word) in [
             (Status::NeedsYou, "needs you"),
-            (Status::YourTurn, "your turn"),
+            (Status::YourTurn, "done"),
             (Status::Working, "working"),
             (Status::Stuck, "stuck"),
         ] {
@@ -535,7 +535,7 @@ fn bottom(c: &mut Canvas<'_>, r: &LiveReport, o: &LiveOptions, selected: Option<
     }
     let idle = |repos: &[String]| {
         format!(
-            "◇ {} your turn · {} idle sessions ({}) · home shows them",
+            "✓ {} done · {} idle sessions ({}) · home shows them",
             r.idle.your_turn,
             r.idle.count,
             repos.join(" · ")
@@ -618,7 +618,7 @@ fn bottom(c: &mut Canvas<'_>, r: &LiveReport, o: &LiveOptions, selected: Option<
     let legend = vec![
         vec![span("●", t.working), span(" working", t.secondary)],
         vec![span("◆", t.needs_you), span(" needs you", t.secondary)],
-        vec![span("◇ your turn", t.done)],
+        vec![span("✓ done", t.done)],
         vec![span("! stuck", t.warning)],
         vec![span("│", t.text), span(" confirmed link", t.secondary)],
         vec![span("╎", t.text), span(" matched by time", t.secondary)],

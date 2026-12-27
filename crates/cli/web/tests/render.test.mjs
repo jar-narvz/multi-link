@@ -32,9 +32,9 @@ for (const name of ['multi-repo', 'open-actions', 'phase9-early', 'phase9-noon',
 }
 test('W-B quiet headers and capped working rows', () => {
   const html = render(multi);
-  assert.match(html, /3 sessions ·/); assert.match(html, /1 session ·/);
+  assert.match(html, /3 sessions ·/);
   assert.match(html, /\+1 more working · 2 recent/);
-  for (const name of ['repo-r', 'repo-s']) {
+  for (const name of ['repo-r']) {
     const repo = multi.repos.find(r => r.name === name);
     for (const row of repo.rows) assert.ok(!html.includes(`data-id="${row.id}"`));
   }
@@ -51,6 +51,7 @@ test('waiting and stale are never capped, expansion uses paths', () => {
   repo.rows = [0, 1, 2, 3].map(i => ({ ...repo.rows[0], id: `wait-${i}`, state: i === 3 ? 'stale' : 'waiting' }));
   assert.equal((render({ ...multi, repos: [repo] }).match(/data-id="wait-/g) || []).length, 4);
   const quiet = structuredClone(multi.repos.at(-1));
+  quiet.rows = quiet.rows.slice(0, 1);
   const twin = { ...quiet, repo: '/another/path' };
   const html = render({ ...multi, repos: [quiet, twin] }, { open: new Set([twin.repo]) });
   assert.equal((html.match(/data-id=/g) || []).length, 1);
@@ -96,7 +97,7 @@ test('report, tick, error, disconnect and recovery retain rows and update status
 test('placement uses visible rows, children, notes and hidden prompt heights', () => {
   const html = render(multi, { columns: 3 });
   const names = html.split('<div class="b-col">').slice(1).map(column => [...column.matchAll(/data-card="[^"]*\/([^"/]+)"/g)].map(match => match[1]));
-  assert.deepEqual(names, [['repo-n', 'repo-r', 'repo-s'], ['repo-m'], ['repo-q', 'repo-p']]);
+  assert.deepEqual(names, [['repo-n', 'repo-r'], ['repo-m'], ['repo-q', 'repo-p']]);
   assert.equal((html.match(/class="hand"/g) || []).length, 0);
   const report = structuredClone(multi);
   report.repos[0].rows[0].handoffs = [{ outcome: '<no run>' }];
@@ -313,7 +314,7 @@ test('current fixture rows preserve Rust phrases, child statuses and folded your
   const html = render(report, { open: allOpen(report) });
   for (const repo of report.repos) for (const row of repo.rows) {
     for (const item of [row, ...row.children]) {
-      assert.ok(html.includes(`s-${item.status}`));
+      assert.ok(html.includes(`s-${item.status === 'idle' ? 'unknown' : item.status}`));
       assert.ok(html.includes(item.phrase));
     }
     if (row.status === 'your_turn') assert.ok(render(report).includes(`data-id="${row.id}"`));
@@ -390,4 +391,17 @@ test('old JSON header keeps waiting and running pills when statuses is absent', 
   assert.match(header, /<span class="pill warn">4 waiting<\/span><span class="pill run">running<\/span>/);
   assert.ok(!header.includes('class="status-count'));
   assert.match(render({ repos: [], waiting: 0, running: false }), /<span class="pill t-dim">nothing running<\/span>/);
+});
+
+test('idle wire rows and additive repo ownership fields render without client changes', () => {
+  const report = structuredClone(current('multi-repo'));
+  const repo = report.repos[0];
+  repo.status = 'idle';
+  repo.statuses = { needs_you: 0, your_turn: 0, working: 0, stuck: 0, idle: 1 };
+  repo.rows = [{ ...repo.rows[0], id: 'idle-compatibility', state: 'idle', status: 'idle', phrase: 'idle · 22 min', children: [] }];
+  report.repos = [repo];
+  const html = render(report, { open: new Set([repo.repo]) });
+  assert.match(html, /data-id="idle-compatibility"/);
+  assert.match(html, /idle · 22 min/);
+  assert.ok(!html.includes('undefined'));
 });

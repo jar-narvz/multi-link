@@ -176,6 +176,12 @@ fn assert_card_status(
             row.id = format!("row-{i}");
             row.state = state;
             row.status = status;
+            row.last_activity = if status == multi_link_model::Status::NeedsYou {
+                report.now
+            } else {
+                multi_link_model::Timestamp::from_epoch_ms(report.now.epoch_ms() - 60_000).unwrap()
+            };
+            row.status_since = Some(row.last_activity);
             row.title = Some(format!("session {i}"));
             row.children.clear();
             Row::Session(row)
@@ -183,7 +189,7 @@ fn assert_card_status(
         .collect();
     let expected_order: Vec<_> = (0..states.len()).map(|i| format!("row-{i}")).collect();
     assert_eq!(
-        multi_link_tui::view::attention(group)
+        multi_link_tui::view::attention(group, report.now)
             .iter()
             .map(|row| row.id.clone())
             .collect::<Vec<_>>(),
@@ -201,26 +207,30 @@ fn assert_card_status(
 }
 
 #[test]
-fn card_status_your_turn_outranks_working() {
+fn card_status_working_is_active_now_with_a_done_row() {
     use multi_link_model::{State::*, Status::*};
     let t = options().theme;
     assert_card_status(
-        &[(Busy, Working), (Idle, YourTurn)],
-        "◇",
-        t.done,
-        t.your_turn_card,
+        &[(Busy, Working), (multi_link_model::State::Idle, YourTurn)],
+        "●",
+        t.working,
+        t.busy_card,
     );
 }
 
 #[test]
-fn card_status_stuck_outranks_working_and_your_turn() {
+fn card_status_working_is_active_now_with_stuck_and_done_rows() {
     use multi_link_model::{State::*, Status::*};
     let t = options().theme;
     assert_card_status(
-        &[(Busy, Working), (Stale, Stuck), (Idle, YourTurn)],
-        "!",
-        t.warning,
-        t.stuck_card,
+        &[
+            (Busy, Working),
+            (Stale, Stuck),
+            (multi_link_model::State::Idle, YourTurn),
+        ],
+        "●",
+        t.working,
+        t.busy_card,
     );
 }
 
@@ -233,7 +243,7 @@ fn card_status_needs_you_outranks_every_other_attention_status() {
             (Waiting, NeedsYou),
             (Busy, Working),
             (Stale, Stuck),
-            (Idle, YourTurn),
+            (multi_link_model::State::Idle, YourTurn),
         ],
         "◆",
         t.needs_you,
@@ -289,11 +299,11 @@ fn widths_keep_words_quotes_and_scroll_selected_rows() {
 #[test]
 fn imports_yesterday_waiting_and_rest_counts() {
     let screen = text(&render(&phase6(), 120, 80, None));
-    assert!(screen.contains("approve · since Nov 1"));
-    assert!(screen.contains("4 other sessions, 2 active in the last 2h"));
-    assert!(screen.contains("repo-t (only Codex Desktop imports)"));
+    assert!(screen.contains("approve · 29 h"));
+    assert!(screen.contains("2 other sessions, 2 active in the last 2h"));
+    assert!(!screen.contains("repo-t (only Codex Desktop imports)"));
     assert!(screen.contains("2 Codex Desktop imports hidden"));
-    assert!(screen.contains("◇ 6 your turn · 2 done or unknown"));
+    assert!(screen.contains("✓ 1 done · ◌ 2 idle · 2 done or unknown"));
 }
 #[test]
 fn no_color_preserves_every_word_and_glyph() {
@@ -356,7 +366,7 @@ fn small_and_offset_areas_are_safe() {
 fn every_target_scrolls_into_view_and_quiet_selection_identifies_one_repo() {
     let report = phase6();
     let targets = multi_link_tui::selectable_home(&report, &Default::default());
-    assert_eq!(targets.len(), 13);
+    assert_eq!(targets.len(), 8);
     for width in [120, 100, 80, 60] {
         for i in 0..targets.len() {
             let buf = render(&report, width, 10, Some(i));
@@ -373,10 +383,19 @@ fn every_target_scrolls_into_view_and_quiet_selection_identifies_one_repo() {
             .map(|(x, y)| buf[(x, y)].symbol())
             .collect::<String>()
     };
-    let imports = render(&report, 120, 40, Some(12));
-    assert!(selected_words(&imports).contains("repo-t (only Codex Desktop imports)"));
-    let your_turn = render(&report, 120, 40, Some(10));
-    assert!(selected_words(&your_turn).contains("done · your turn · 5005 min"));
+    assert!(
+        targets
+            .iter()
+            .all(|(repo, _)| !repo.ends_with("repo-s") && !repo.ends_with("repo-t"))
+    );
+    let done = targets
+        .iter()
+        .position(|(_, target)| {
+            matches!(target,
+        multi_link_tui::Target::Session(row) if row.status == multi_link_model::Status::YourTurn)
+        })
+        .unwrap();
+    assert!(selected_words(&render(&report, 120, 40, Some(done))).contains("done · 1 min"));
 }
 #[test]
 fn unknown_labels_and_untagged_handoffs_do_not_generate_question_marks() {
@@ -420,7 +439,7 @@ fn attention_status_phrases_survive_narrow_widths() {
         for row in report
             .repos
             .iter()
-            .flat_map(multi_link_tui::view::attention)
+            .flat_map(|group| multi_link_tui::view::attention(group, report.now))
         {
             let phrase = multi_link_tui::view::status(row, report.now, options().offset);
             let index = lines
@@ -500,7 +519,7 @@ fn attention_status_columns_align_within_each_card() {
     for width in [120, 80, 60] {
         let screen = text(&render(&report, width, 80, None));
         for group in &report.repos {
-            let rows = multi_link_tui::view::attention(group);
+            let rows = multi_link_tui::view::attention(group, report.now);
             if rows.is_empty() {
                 continue;
             }
@@ -547,7 +566,7 @@ fn home_names_the_window_in_header_counts_and_activity_summary() {
         assert!(screen.contains(&format!("All repos · last {hours}h")));
         assert!(
             screen.contains(&format!(
-                "4 other sessions, 2 active in the last {hours}h · enter shows all"
+                "2 other sessions, 2 active in the last {hours}h · enter shows all"
             )),
             "{screen}"
         );
@@ -585,5 +604,5 @@ fn home_names_the_window_in_header_counts_and_activity_summary() {
         area,
         &mut buf,
     );
-    assert!(text(&buf).contains("4 older sessions, none active in the last 16h · enter shows all"));
+    assert!(text(&buf).contains("2 older sessions, none active in the last 16h · enter shows all"));
 }

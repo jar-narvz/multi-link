@@ -4,13 +4,22 @@
   "waiting": 1,
   "statuses": {
     "needs_you": 1,
-    "your_turn": 3,
+    "your_turn": 0,
     "working": 5,
-    "stuck": 1
+    "stuck": 1,
+    "idle": 2
   },
   "running": true,
   "repos": [
     {
+      "status": "needs_you",
+      "statuses": {
+        "needs_you": 1,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-n",
       "name": "repo-n",
       "tier": "waiting",
@@ -32,7 +41,7 @@
           "label": "step 4.1",
           "step": "4.1",
           "state": "waiting",
-          "phrase": "needs you · since 10:12pm",
+          "phrase": "needs you · 8 min",
           "asked": "Finish step 4.1 and hand the tests to codex",
           "said": null,
           "openable": false,
@@ -59,6 +68,14 @@
       ]
     },
     {
+      "status": "working",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 3,
+        "stuck": 0,
+        "idle": 1
+      },
       "repo": "/home/dev/repo-m",
       "name": "repo-m",
       "tier": "busy",
@@ -210,7 +227,7 @@
         },
         {
           "section": "recent",
-          "status": "your_turn",
+          "status": "idle",
           "needs": null,
           "detail": null,
           "status_since": "2026-11-10T21:33:10.000Z",
@@ -219,7 +236,7 @@
           "label": "step 2.5",
           "step": "2.5",
           "state": "idle",
-          "phrase": "done · your turn · 46 min",
+          "phrase": "idle · 46 min",
           "asked": "nudge the step 2.5 run",
           "said": null,
           "openable": false,
@@ -230,6 +247,14 @@
       ]
     },
     {
+      "status": "working",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 1,
+        "stuck": 0,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-q",
       "name": "repo-q",
       "tier": "busy",
@@ -262,6 +287,14 @@
       ]
     },
     {
+      "status": "working",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 1,
+        "stuck": 1,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-p",
       "name": "repo-p",
       "tier": "busy",
@@ -312,7 +345,7 @@
               "id": "14250000-0000-4000-8000-000000001425",
               "harness": "codex",
               "state": "busy",
-              "phrase": "working · 120 min",
+              "phrase": "working · 2 h",
               "asked": "Read AGENTS.md, then do Step 3.0 in PLAN.md.",
               "said": null,
               "openable": false,
@@ -344,6 +377,14 @@
       ]
     },
     {
+      "status": "idle",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 1
+      },
       "repo": "/home/dev/repo-r",
       "name": "repo-r",
       "tier": "other",
@@ -352,7 +393,7 @@
       "rows": [
         {
           "section": "recent",
-          "status": "your_turn",
+          "status": "idle",
           "needs": null,
           "detail": null,
           "status_since": "2026-11-10T22:02:00.000Z",
@@ -361,7 +402,7 @@
           "label": "“check the bridge script”",
           "step": null,
           "state": "unknown",
-          "phrase": "done · your turn · 18 min",
+          "phrase": "idle · 18 min",
           "asked": "check the bridge script",
           "said": "<said>",
           "openable": false,
@@ -415,34 +456,6 @@
               ]
             }
           ]
-        }
-      ]
-    },
-    {
-      "repo": "/home/dev/repo-s",
-      "name": "repo-s",
-      "tier": "other",
-      "last_activity": "2026-11-10T21:10:00.000Z",
-      "step": null,
-      "rows": [
-        {
-          "section": "recent",
-          "status": "your_turn",
-          "needs": null,
-          "detail": null,
-          "status_since": "2026-11-10T21:10:00.000Z",
-          "id": "142a0000-0000-4000-8000-00000000142a",
-          "harness": "codex",
-          "label": "“summarise the survey notes”",
-          "step": null,
-          "state": "unknown",
-          "phrase": "done · your turn · 70 min",
-          "asked": "summarise the survey notes",
-          "said": "<said>",
-          "openable": false,
-          "opens": null,
-          "children": [],
-          "handoffs": []
         }
       ]
     }
