@@ -346,9 +346,22 @@ fn draw_group(
     let (w, t) = (body.area.width, o.theme);
     let rows = view::attention(g);
     let card = !rows.is_empty();
+    // Card urgency is presentation-only; attention rows retain their V5 state order.
     let status = rows
-        .first()
-        .map_or(multi_link_model::Status::Ended, |r| r.status);
+        .iter()
+        .map(|r| r.status)
+        .min_by_key(|status| {
+            use multi_link_model::Status::*;
+            match status {
+                NeedsYou => 0,
+                Stuck => 1,
+                YourTurn => 2,
+                Working => 3,
+                Unknown => 4,
+                Ended => 5,
+            }
+        })
+        .unwrap_or(multi_link_model::Status::Ended);
     let bg = t.status_background(status);
     let border = if card {
         t.status_color(status)

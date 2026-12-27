@@ -152,6 +152,101 @@ fn render(report: &OverviewReport, width: u16, height: u16, selection: Option<us
     );
     buf
 }
+
+fn assert_card_status(
+    states: &[(multi_link_model::State, multi_link_model::Status)],
+    glyph: &str,
+    border: ratatui::style::Color,
+    tint: ratatui::style::Color,
+) {
+    use multi_link_model::Row;
+    let mut report = phase6();
+    report.repos.truncate(1);
+    let group = &mut report.repos[0];
+    let template = multi_link_tui::view::sessions(group)
+        .next()
+        .unwrap()
+        .clone();
+    group.latest_handoff = None;
+    group.rows = states
+        .iter()
+        .enumerate()
+        .map(|(i, &(state, status))| {
+            let mut row = template.clone();
+            row.id = format!("row-{i}");
+            row.state = state;
+            row.status = status;
+            row.title = Some(format!("session {i}"));
+            row.children.clear();
+            Row::Session(row)
+        })
+        .collect();
+    let expected_order: Vec<_> = (0..states.len()).map(|i| format!("row-{i}")).collect();
+    assert_eq!(
+        multi_link_tui::view::attention(group)
+            .iter()
+            .map(|row| row.id.clone())
+            .collect::<Vec<_>>(),
+        expected_order
+    );
+    let buf = render(&report, 120, 40, None);
+    assert_eq!(buf[(1, 3)].fg, border, "card border");
+    assert_eq!(buf[(2, 4)].bg, tint, "card tint");
+    assert_eq!(buf[(3, 4)].symbol(), glyph, "header glyph");
+    assert_eq!(buf[(3, 4)].fg, border, "header glyph colour");
+    for i in 0..states.len() {
+        let line = text(&buf).lines().nth(6 + i).unwrap().to_owned();
+        assert!(line.contains(&format!("session {i}")), "{line}");
+    }
+}
+
+#[test]
+fn card_status_your_turn_outranks_working() {
+    use multi_link_model::{State::*, Status::*};
+    let t = options().theme;
+    assert_card_status(
+        &[(Busy, Working), (Idle, YourTurn)],
+        "◇",
+        t.done,
+        t.your_turn_card,
+    );
+}
+
+#[test]
+fn card_status_stuck_outranks_working_and_your_turn() {
+    use multi_link_model::{State::*, Status::*};
+    let t = options().theme;
+    assert_card_status(
+        &[(Busy, Working), (Stale, Stuck), (Idle, YourTurn)],
+        "!",
+        t.warning,
+        t.stuck_card,
+    );
+}
+
+#[test]
+fn card_status_needs_you_outranks_every_other_attention_status() {
+    use multi_link_model::{State::*, Status::*};
+    let t = options().theme;
+    assert_card_status(
+        &[
+            (Waiting, NeedsYou),
+            (Busy, Working),
+            (Stale, Stuck),
+            (Idle, YourTurn),
+        ],
+        "◆",
+        t.needs_you,
+        t.waiting_card,
+    );
+}
+
+#[test]
+fn card_status_working_only_stays_working() {
+    use multi_link_model::{State::*, Status::*};
+    let t = options().theme;
+    assert_card_status(&[(Busy, Working)], "●", t.working, t.busy_card);
+}
 #[test]
 fn phase6_matches_immutable_text_and_styles() {
     let buf = render(&phase6(), 120, 40, None);
