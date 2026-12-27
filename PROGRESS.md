@@ -1,7 +1,19 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29: Step 29.4c is done (2026-12-26). Next: Step 29.5, real check, docs, Release 1.22 and the owner check (Claude).**
+**Phase 29: Step 29.5's Claude side is done (2026-12-26); waiting on the owner checklist (stop and ask).**
+- Release 1.22 is ready locally: docs (README "Using it", reference "Session status"), version 1.22 / 1.22.0,
+  `docs/history/phase29-check.md` with Claude's real check and the 7-item owner checklist.
+- Next: the owner runs that checklist (push, CI, tag `v1.22`, publish, `brew upgrade`, look at all three). `v1.22` is the
+  first tag through Step 27.3b's `gate` → `release` flow. Claude checks each item read-only and records the answer.
+  Then Phase 28 resumes at Step 28.0 (Release 1.23); its owner setup (Tailscale sign-in, iPhone, HTTPS) comes first.
+- Known, not fixed: README and reference images predate palette G (captions say so); long waits read as minutes
+  (`1039 min`), as V3 pinned.
+- Step 29.4d: terminal home card borders, tints and header glyphs use the most urgent attention-row status
+  (needs_you, stuck, your_turn, working, unknown, ended); V5 row order and counts are unchanged. Four rendered
+  regression cases pass, including the two reproduced failures. Workspace 793 passed, 0 failed,
+  1 ignored; clippy, fmt, menubar and phase29 answer keys pass unchanged. Only home-phase4 text/styles
+  goldens changed.
 - Step 29.4c: hook-only waiting expires after 24 h from the latest hook record; exactly 24 h and future
   timestamps count. Scanner rebuilds the waiting set on every refresh, including cached re-scans. Record-backed
   waits keep their existing behavior. Regression tests passed red → green; workspace 789 passed, 0 failed,
@@ -1195,6 +1207,182 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-26 — Step 29.5: Real check, docs, Release 1.22 (Claude side) — Claude (Codex review)
+- Did: Compared every surface on real sessions, ran approval / question / your-turn sandbox sessions, wrote the status
+  docs, set version 1.22, wrote the check record and owner checklist. The check found 29.4c and 29.4d, fixed first.
+- Changed: `README.md`, `docs/reference.md`, `docs/history/phase29-check.md`, `docs/history/README.md`,
+  `apps/menubar/Info.plist`, `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`
+- Verify (version 1.22, after 29.4d): `TZ=UTC cargo test --workspace --locked` → 793 passed, 0 failed, 1 ignored; clippy,
+  fmt → exit 0; phase29, menubar, phase12, phase13, phase14, open-jump, phase9 1–6 → each exit 0; `web/check.sh` → exit
+  0, 17 ok; node → 37 pass, 0 fail; swift → 52 passed (node and swift ran before 29.4d, which touches neither);
+  `check-links: 147 links ok`; `release.sh` → `multi-link-1.22-arm64.dmg` 3,169,248 bytes, checksum OK.
+- Review (Codex, read-only, 2026-12-26): 2 findings, both accepted and fixed: the checklist pushed `main` without first
+  bringing this branch in (Claude fast-forwards it; item 1 checks); `detail` was documented for every view but only the
+  web page shows it. Versions, words, colours and counts otherwise agree.
+- Gotchas: a debug build needs about 10 s for a first scan here, so `multi-link web` answers 503 until then; use a release
+  build for real checks. A question's text can lag its status by one refresh.
+
+### 2026-12-26 — Step 29.4d: Home cards use the most urgent status — Codex
+- Did: Replaced first-attention-row status selection with the board's explicit urgency order in draw_group.
+  Border, card tint and header glyph share that status; row/card order, visibility and counts are untouched.
+  Added four rendered regressions asserting border, tint, glyph, glyph colour and the original session order.
+  Updated only the repo-h card's header glyph and urgency colours in the Phase 4 home snapshots.
+- Changed: `crates/tui/src/home.rs`, `crates/tui/tests/home.rs`,
+  `fixtures/expected/tui/home-phase4.txt`, `fixtures/expected/tui/home-phase4.styles.txt`, `PROGRESS.md`.
+- Verify: All cargo commands used the AGENTS.md PATH export. Actual output excerpts follow.
+  Test first: `TZ=UTC cargo test -p multi-link-tui --test home card_status --locked` → red:
+```text
+running 4 tests
+test card_status_your_turn_outranks_working ... FAILED
+test card_status_stuck_outranks_working_and_your_turn ... FAILED
+test card_status_working_only_stays_working ... ok
+test card_status_needs_you_outranks_every_other_attention_status ... ok
+
+failures:
+
+---- card_status_your_turn_outranks_working stdout ----
+
+thread 'card_status_your_turn_outranks_working' (54268432) panicked at crates/tui/tests/home.rs:190:5:
+assertion `left == right` failed: card border
+  left: Rgb(79, 155, 255)
+ right: Rgb(95, 211, 138)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- card_status_stuck_outranks_working_and_your_turn stdout ----
+
+thread 'card_status_stuck_outranks_working_and_your_turn' (54268430) panicked at crates/tui/tests/home.rs:190:5:
+assertion `left == right` failed: card border
+  left: Rgb(79, 155, 255)
+ right: Rgb(232, 111, 111)
+
+
+failures:
+    card_status_stuck_outranks_working_and_your_turn
+    card_status_your_turn_outranks_working
+
+test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 18 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p multi-link-tui --test home`
+```
+  Same command after the fix → exit 0:
+```text
+running 4 tests
+test card_status_working_only_stays_working ... ok
+test card_status_your_turn_outranks_working ... ok
+test card_status_stuck_outranks_working_and_your_turn ... ok
+test card_status_needs_you_outranks_every_other_attention_status ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 18 filtered out; finished in 0.01s
+```
+  `TZ=UTC cargo test -p multi-link-tui --test home --locked` initially found only the expected Phase 4 snapshot
+  mismatch (21 passed, 1 failed). Regenerated just that snapshot pair using
+  `UPDATE_STYLE_SNAPSHOTS=1 UPDATE_SNAPSHOTS=1 TZ=UTC cargo test -p multi-link-tui --test home home_phase4_snapshot_160x30 --locked`
+  → exit 0. The final workspace run below follows regeneration.
+  `TZ=UTC cargo test --workspace --locked` → exit 0 (all per-target result lines pasted):
+```text
+test result: ok. 62 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.71s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.86s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.12s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.25s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.15s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.71s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.93s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.76s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+  `cargo clippy --workspace --all-targets --locked -- -D warnings` → exit 0:
+```text
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.41s
+```
+  `cargo fmt --check` → exit 0, no output.
+  `bash fixtures/expected/menubar/check.sh` → exit 0, keys unchanged:
+```text
+ok   multi-repo
+ok   waiting-quiet
+ok   open-actions
+ok   phase9-early
+ok   phase9-noon
+```
+  `bash fixtures/expected/phase29/check.sh` → exit 0, keys unchanged:
+```text
+ok   sessions
+ok   overview
+ok   menubar
+```
+  `git diff --check` → exit 0, no output. Checked the style diff cell by cell: only repo-h's urgency
+  foreground and tint changed. SHA-256 comparison confirmed every protected Step 29.5 file retained its
+  starting bytes, including docs/history; the index contains no staged changes.
+- Review (Claude, 2026-12-26): clean, 0 findings, only the step's files; the one changed golden (`home-phase4`) moves
+  from working blue to your-turn green because the card holds both. Mode: Codex loop (`CODEX: OK`). Re-ran: workspace
+  tests → 793 passed, 0 failed, 1 ignored; clippy and fmt exit 0; every answer key and `web/check.sh` → exit 0.
+- Gotchas: PLAN.md and Claude's Step 29.5 edits were not changed; no commits or staging. No live agent data
+  was modified. The working-only and needs-you cases already passed before the fix; the your-turn and stuck
+  cases failed with a blue border as expected, then passed after the fix.
 
 ### 2026-12-26 — Step 29.4c: Expire hook-only waiting after 24 h — Codex
 - Did: Added a 24 h check to the scanner's waiting-set construction using the existing inclusive window helper.
