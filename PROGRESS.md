@@ -1,7 +1,11 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29: Step 29.4b is done (2026-12-26). Next: Step 29.5, real check, docs, Release 1.22 and the owner check (Claude).**
+**Phase 29: Step 29.4c is done (2026-12-26). Next: Step 29.5, real check, docs, Release 1.22 and the owner check (Claude).**
+- Step 29.4c: hook-only waiting expires after 24 h from the latest hook record; exactly 24 h and future
+  timestamps count. Scanner rebuilds the waiting set on every refresh, including cached re-scans. Record-backed
+  waits keep their existing behavior. Regression tests passed red → green; workspace 789 passed, 0 failed,
+  1 ignored; clippy, fmt and every unchanged answer key (including web) pass.
 - Step 29.4b: exact `TERM_PROGRAM=Apple_Terminal` ignores inherited `COLORTERM`; nonempty `NO_COLOR` still
   wins. Test-first regression passes; workspace 786 passed, 0 failed, 1 ignored; clippy and fmt pass.
   Web socket tests passed here; no loopback-denied failures to rerun.
@@ -1191,6 +1195,261 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-26 — Step 29.4c: Expire hook-only waiting after 24 h — Codex
+- Did: Added a 24 h check to the scanner's waiting-set construction using the existing inclusive window helper.
+  Parsed hooks remain cached; eligibility is recomputed against each scan's `now`. Added regressions for the latest
+  waiting record, future timestamps, exactly 24 h, 24 h + 1 s, the 2 h history window, recorded waits lasting days,
+  and one reused Scanner crossing the cutoff without file changes. Updated the schema and limitation.
+- Changed: `crates/core/src/scanner.rs`, `crates/core/tests/hook.rs`, `docs/output-schema.md`,
+  `docs/reference.md`, `PROGRESS.md`.
+- Verify: All Rust commands used the AGENTS.md PATH export. Actual output excerpts follow.
+  Test first: `TZ=UTC cargo test -p multi-link-core --test hook` → red (cargo failed):
+```text
+failures:
+
+---- cached_hook_only_waiting_expires_as_now_advances_without_file_changes stdout ----
+
+thread 'cached_hook_only_waiting_expires_as_now_advances_without_file_changes' (54096932) panicked at crates/core/tests/hook.rs:341:5:
+assertion `left == right` failed
+  left: (Waiting, Hook)
+ right: (Unknown, NoSignal)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- hook_only_waiting_expires_after_24_hours_and_leaves_history_window stdout ----
+
+thread 'hook_only_waiting_expires_after_24_hours_and_leaves_history_window' (54096934) panicked at crates/core/tests/hook.rs:296:9:
+assertion `left == right` failed: 2026-10-30T20:00:01Z
+  left: (Waiting, Hook)
+ right: (Unknown, NoSignal)
+
+
+failures:
+    cached_hook_only_waiting_expires_as_now_advances_without_file_changes
+    hook_only_waiting_expires_after_24_hours_and_leaves_history_window
+
+test result: FAILED. 7 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+```
+  Same command after the cutoff → exit 0:
+```text
+running 9 tests
+test record_backed_waiting_does_not_expire_after_24_hours ... ok
+test cached_hook_only_waiting_expires_as_now_advances_without_file_changes ... ok
+test codex_and_unknown_hook_ids_never_create_or_change_sessions ... ok
+test latest_valid_hook_uses_time_then_line_and_handoff_clears_waiting ... ok
+test reader_rejects_invalid_records_and_buffers_final_line ... ok
+test hook_only_waiting_expires_after_24_hours_and_leaves_history_window ... ok
+test waiting_cleared_by_main_or_subagent_top_level_timestamp_including_unknown_types ... ok
+test real_mode_uses_caller_state_directory_and_absolute_skipped_path ... ok
+test hook_variant_equals_all_three_answer_keys ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+```
+  `TZ=UTC cargo test --workspace` → exit 0; 789 passed, 0 failed, 1 ignored, summed from the actual
+  per-target result lines below (web socket/unit/integration tests included):
+```text
+test result: ok. 62 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.76s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.82s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.12s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.70s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.80s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.46s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.64s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+  Remaining commands → each exit 0. Actual output excerpts (long answer-key output abbreviated):
+```text
+$ cargo clippy --workspace --all-targets --locked -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.17s
+Exit: 0
+```
+```text
+$ cargo fmt --check
+Exit: 0
+```
+```text
+$ bash fixtures/expected/phase29/check.sh
+ok   sessions
+ok   overview
+ok   menubar
+Exit: 0
+```
+```text
+$ bash fixtures/expected/menubar/check.sh
+ok   multi-repo
+ok   waiting-quiet
+ok   open-actions
+ok   phase9-early
+ok   phase9-noon
+Exit: 0
+```
+```text
+$ bash fixtures/expected/phase12/check.sh
+ok   links.json
+ok   overview.json
+ok   graph-1.1.json
+Exit: 0
+```
+```text
+$ bash fixtures/expected/phase13/check.sh
+ok   links.json
+Exit: 0
+```
+```text
+$ bash fixtures/expected/phase14/check.sh
+ok   live.json
+Exit: 0
+```
+```text
+$ bash fixtures/expected/open-jump/check.sh
+ok   open open 18000001
+ok   open open 18000002
+ok   open open 18000003
+[intermediate ok lines omitted]
+ok   open fork 18000010
+ok   open fork 18000011
+Exit: 0
+```
+```text
+$ bash fixtures/expected/phase9/check.sh 1
+ok   sessions.json (^9[1-1])
+ok   links.json (^9[1-1])
+ok   graph-1.1.json (^9[1-1])
+ok   stderr unreadable: 1
+Exit: 0
+```
+```text
+$ bash fixtures/expected/phase9/check.sh 2
+ok   sessions.json (^9[1-2])
+ok   links.json (^9[1-2])
+ok   graph-1.1.json (^9[1-2])
+[intermediate ok lines omitted]
+ok   open fork 92000013
+ok   open fork 92000014
+Exit: 0
+```
+```text
+$ bash fixtures/expected/phase9/check.sh 3
+ok   sessions.json (^9[1-3])
+ok   links.json (^9[1-3])
+ok   graph-1.1.json (^9[1-3])
+[intermediate ok lines omitted]
+ok   open fork 92000013
+ok   open fork 92000014
+Exit: 0
+```
+```text
+$ bash fixtures/expected/phase9/check.sh 4
+ok   sessions.json (^9[1-4])
+ok   links.json (^9[1-4])
+ok   graph-1.1.json (^9[1-4])
+[intermediate ok lines omitted]
+ok   open fork 94000006
+ok   open fork 94000007
+Exit: 0
+```
+```text
+$ bash fixtures/expected/phase9/check.sh 5
+ok   sessions.json (^9[1-5])
+ok   links.json (^9[1-5])
+ok   graph-1.1.json (^9[1-5])
+[intermediate ok lines omitted]
+ok   open fork 94000007
+note lanes.json is checked by the 9.5 worker-to-App test, not here
+Exit: 0
+```
+```text
+$ bash fixtures/expected/phase9/check.sh 6
+ok   sessions.json (^9[1-6])
+ok   links.json (^9[1-6])
+ok   graph-1.1.json (^9[1-6])
+[intermediate ok lines omitted]
+ok   open fork 94000007
+note lanes.json is checked by the 9.5 worker-to-App test, not here
+Exit: 0
+```
+```text
+$ sh fixtures/expected/web/check.sh
+ok   GET / status
+ok   GET / type
+ok   GET /api/menubar status
+[intermediate ok lines omitted]
+ok   no CORS headers
+ok   SSE snapshot = multi-repo key
+Exit: 0
+```
+  `git diff --check` → exit 0, no output. No changes under `fixtures/expected/` or to PLAN.md.
+- Review (Claude, 2026-12-26): clean, 0 findings, only the step's files. Mode: Codex loop (`CODEX: OK`, 3% / 1%).
+  Re-ran: workspace tests → 789 passed, 0 failed, 1 ignored; clippy and fmt exit 0; phase29, menubar, phase12, phase13,
+  phase14, open-jump and phase9 1–6 keys → exit 0, no key file changed. Real data, release build: `needs_you` 1 → 0,
+  and the 2026-12-01 session now reads `unknown`.
+- Gotchas: A live session lacking a session record loses its waiting flag after 24 h; documented as specified.
+  README.md's pre-existing Claude edit was left untouched. PLAN.md and answer keys unchanged; nothing staged or committed.
 
 ### 2026-12-26 — Step 29.4b: Terminal.app ignores leaked COLORTERM — Codex
 - Did: Extracted a pure terminal theme selector next to `run`; exactly `Apple_Terminal` suppresses
