@@ -4,7 +4,9 @@ use std::{
     time::Duration,
 };
 
-use multi_link_core::{FixtureProcessProbe, Options, RepoMode, links_report, sessions_report};
+use multi_link_core::{
+    FixtureProcessProbe, Options, RepoMode, Scanner, links_report, sessions_report,
+};
 use multi_link_model::{State, StateEvidence, Timestamp};
 use serde_json::{Value, json};
 
@@ -276,5 +278,108 @@ fn real_mode_uses_caller_state_directory_and_absolute_skipped_path() {
             .path()
             .join(format!("hook/{ID}.jsonl"))
             .to_string_lossy()
+    );
+}
+
+#[test]
+fn hook_only_waiting_expires_after_24_hours_and_leaves_history_window() {
+    let temp = tempfile::tempdir().unwrap();
+    transcript(temp.path(), EARLY);
+    write_hooks(temp.path(), ID, &[hook(ID, EARLY), hook(ID, WAIT)]);
+    for (now, expected) in [
+        (
+            "2026-10-29T19:30:00Z",
+            (State::Waiting, StateEvidence::Hook),
+        ),
+        (
+            "2026-10-30T20:00:00Z",
+            (State::Waiting, StateEvidence::Hook),
+        ),
+        (
+            "2026-10-30T20:00:01Z",
+            (State::Unknown, StateEvidence::NoSignal),
+        ),
+    ] {
+        let mut opts = options();
+        opts.now = Timestamp::parse(now).unwrap();
+        let output = sessions_report(temp.path(), &opts).unwrap();
+        let session = &output.report.sessions[0];
+        assert_eq!((session.state, session.state_evidence), expected, "{now}");
+        assert_eq!(
+            session.state_since,
+            if expected.0 == State::Waiting {
+                Some(Timestamp::parse(WAIT).unwrap())
+            } else {
+                None
+            }
+        );
+        opts.since = Some(Duration::from_secs(7200));
+        let output = sessions_report(temp.path(), &opts).unwrap();
+        assert_eq!(
+            output.report.sessions.len(),
+            usize::from(expected.0 == State::Waiting),
+            "{now}"
+        );
+    }
+}
+
+#[test]
+fn record_backed_waiting_does_not_expire_after_24_hours() {
+    let temp = tempfile::tempdir().unwrap();
+    transcript(temp.path(), EARLY);
+    write_hooks(temp.path(), ID, &[hook(ID, WAIT)]);
+    write(
+        temp.path(),
+        ".claude/sessions/42.json",
+        &json!({
+            "pid":42, "procStart":"start", "sessionId":ID, "cwd":"/repo",
+            "status":"waiting", "statusUpdatedAt":Timestamp::parse(WAIT).unwrap().epoch_ms(),
+            "startedAt":Timestamp::parse(EARLY).unwrap().epoch_ms(),
+            "updatedAt":Timestamp::parse(WAIT).unwrap().epoch_ms()
+        })
+        .to_string(),
+    );
+    let mut opts = options();
+    opts.now = Timestamp::parse("2026-10-31T20:00:01Z").unwrap();
+    opts.since = Some(Duration::from_secs(7200));
+    let output = sessions_report(temp.path(), &opts).unwrap();
+    assert_eq!(output.report.sessions.len(), 1);
+    let session = &output.report.sessions[0];
+    assert_eq!(
+        (session.state, session.state_evidence),
+        (State::Waiting, StateEvidence::SessionRecord)
+    );
+    assert_eq!(session.state_since, Some(Timestamp::parse(WAIT).unwrap()));
+}
+
+#[test]
+fn cached_hook_only_waiting_expires_as_now_advances_without_file_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    transcript(temp.path(), EARLY);
+    write_hooks(temp.path(), ID, &[hook(ID, WAIT)]);
+    let mut scanner = Scanner::default();
+    let mut opts = options();
+    opts.now = Timestamp::parse("2026-10-30T20:00:00Z").unwrap();
+    let output = scanner.sessions(temp.path(), &opts).unwrap();
+    let session = &output.report.sessions[0];
+    assert_eq!(
+        (session.state, session.state_evidence),
+        (State::Waiting, StateEvidence::Hook)
+    );
+    opts.now = Timestamp::parse("2026-10-30T20:00:01Z").unwrap();
+    let output = scanner.sessions(temp.path(), &opts).unwrap();
+    let session = &output.report.sessions[0];
+    assert_eq!(
+        (session.state, session.state_evidence),
+        (State::Unknown, StateEvidence::NoSignal)
+    );
+    opts.since = Some(Duration::from_secs(7200));
+    assert!(
+        scanner
+            .sessions(temp.path(), &opts)
+            .unwrap()
+            .report
+            .sessions
+            .is_empty()
     );
 }

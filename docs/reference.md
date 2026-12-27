@@ -407,6 +407,7 @@ state rules.
 - Claude Code and Codex transcript formats are undocumented and may change. Unknown records
   are skipped and counted; missing evidence can leave states or links unknown.
 - Codex waiting detection and automatic Codex opening are unsupported.
+- A Claude session with no session record loses its hook-only waiting flag after 24 h, even if still waiting; record-backed waits have no age limit.
 - Claude desktop opening uses an undocumented `claude://` link.
 - Resume and the app link require a transcript and positive exit evidence ([States and links](#states-and-links-release-16)). `transcript_exit`
   relies on the undocumented `cost-state` record; `session_end` needs the hook with `SessionEnd` (`multi-link hook check`

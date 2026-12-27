@@ -444,8 +444,15 @@ impl Scanner {
                     .iter()
                     .filter(|r| r.session_id == transcript.id)
                     .max_by_key(|r| (r.at, r.line))?;
-                (hook.waiting && timestamp.is_none_or(|at| at < hook.at))
-                    .then(|| transcript.transcript.clone())
+                // Recheck age each scan: parsed hooks can stay cached while time advances.
+                (hook.waiting
+                    && timestamp.is_none_or(|at| at < hook.at)
+                    && crate::state::within_window(
+                        options.now,
+                        hook.at,
+                        std::time::Duration::from_secs(24 * 60 * 60),
+                    ))
+                .then(|| transcript.transcript.clone())
             })
             .collect();
         Ok(Inputs {

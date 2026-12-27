@@ -229,7 +229,7 @@ Rows are checked top to bottom; the first match wins. If the process probe canno
 | Claude session record with any other `status` value | `unknown` | `session_record` |
 | *(Phase 9, R5)* Claude transcript, no session record, and the session has an uncleared `ended` hook record (Hook records → Ended). | `finished` | `session_end` |
 | *(Phase 9, R2)* Claude transcript, no session record, and the last `cost-state` record of its main transcript (own `sessionId` or none) comes after its last turn (below). | `finished` | `transcript_exit` |
-| Claude transcript, no session record, and the session's latest hook record is an uncleared `waiting` (Hook records → Waiting). Design H8: after `finished` (a record session never reaches this row, so the record's own status always wins), before the transcript-only fallback. | `waiting` | `hook` |
+| Claude transcript, no session record, and the session's latest hook record is an uncleared `waiting` with now − `at` ≤ 24 h (Hook records → Waiting; future `at` counts). Design H8: after `finished` (a record session never reaches this row, so the record's own status always wins), before the transcript-only fallback. | `waiting` | `hook` |
 | Claude transcript, no session record | `unknown` | `no_signal` |
 | Codex, last `task_started` turn has no `task_complete`, `last_activity` ≤ 300 s ago | `busy` | `open_turn` |
 | Codex, open turn, older than 300 s | `stale` | `open_turn` |
@@ -613,9 +613,13 @@ text, prompt, tool output or message.
   first line after it (the `tool_result` on answer or denial, or the interrupt line) clears it; a later
   `handoff` record clears it too. Compare line timestamps, never file size or mtime (transcript writes
   are buffered, 2.1 (i)).
-- No freshness limit: a prompt can wait overnight. A transcript-only session has no process evidence,
-  so a crashed session stays `waiting` until a line clears it; a `-p` denial fires `PermissionRequest`
-  after the denial line (2.1 (h)), so it shows `waiting` until the next line (about 1 s).
+- The latest waiting record counts while now − `at` ≤ 24 h (design H8, amended in Step 29.4c):
+  exactly 24 h and future timestamps still count. After that it falls through to `unknown` / `no_signal`,
+  and the normal `--since` window applies, including on a cached re-scan as time advances.
+  This permits an overnight wait but stops a crashed transcript-only session from waiting forever.
+  Cost: a live session with no record that waits over 24 h is no longer flagged. Record-backed waiting
+  has no age limit. A `-p` denial fires `PermissionRequest` after the denial line (2.1 (h)), so it shows
+  `waiting` until the next line (about 1 s).
 
 ### Hook variant (`fixtures/expected/hook/`)
 Built in a test like the Ambiguous variant: copy `fixtures/sessions` to a temp dir, copy the overlay
