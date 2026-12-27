@@ -32,7 +32,7 @@ pub struct ClaudeScan {
 /// Metadata comes only from known records in the main transcript, in file order.
 /// Missing or wrongly typed metadata remains None; discovery is still exposed
 /// so consumers can re-read even an empty or partially written transcript.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Transcript {
     pub pending: Vec<PendingTool>,
     pub id: String,
@@ -55,7 +55,7 @@ pub struct Transcript {
     pub last_turn_at: Option<Timestamp>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SubagentFile {
     pub id: String,
     /// Relative to the scan root, just like Transcript::transcript.
@@ -449,7 +449,7 @@ mod tests {
 }
 
 /// One independently cacheable transcript. Subagent discovery belongs to the caller.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ParsedFile {
     pub transcript: Transcript,
     pub skipped: Vec<Skipped>,
@@ -815,7 +815,7 @@ pub fn calls(root: &Path, transcript: &Transcript) -> io::Result<multi_link_mode
 }
 
 /// Unanswered own main-transcript tool calls in file order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PendingTool {
     pub id: String,
     pub name: String,

@@ -41,7 +41,6 @@ const HEADERS: [(&str, &str); 4] = [
         "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
     ),
 ];
-const PERIOD: Duration = Duration::from_secs(3);
 const PING: Duration = Duration::from_secs(15);
 #[derive(Default)]
 struct Hub {
@@ -96,6 +95,27 @@ impl Hub {
             .retain(|_, tx| tx.try_send(line.clone()).is_ok());
     }
 }
+// The same clock seam drives production sleeps and deterministic loop tests.
+fn scan_loop(
+    runtime: &mut impl crate::rows::WatchRuntime,
+    mut keep_running: impl FnMut() -> bool,
+    hub: &Arc<Mutex<Hub>>,
+    mut pass: impl FnMut(Timestamp) -> Result<Value, WatchError>,
+) {
+    while keep_running() {
+        let start = runtime.elapsed();
+        let result = runtime
+            .now()
+            .and_then(|now| pass(now).map(|report| (now, report)));
+        let period = {
+            let mut hub = hub.lock().unwrap();
+            hub.scanned(result);
+            hub.state.period()
+        };
+        runtime.wait(period.saturating_sub(runtime.elapsed() - start));
+    }
+}
+
 fn respond(request: Request, status: u16, mime: &str, body: String) {
     let mut response = Response::from_string(body)
         .with_status_code(status)
@@ -259,17 +279,19 @@ pub fn run(args: WebArgs) -> Result<(), WatchError> {
     let scans = Arc::clone(&hub);
     thread::spawn(move || {
         let mut source = MenubarSource::new(args.root);
-        while !STOP.load(Ordering::Relaxed) {
-            let start = Instant::now();
-            let now = args.now.map(Ok).unwrap_or_else(super::clock_now);
-            let result = now.and_then(|now| match &mut source {
-                Ok(source) => source.pass(now, false).map(|(report, _)| (now, report)),
+        let mut runtime = crate::rows::Runtime {
+            start: Instant::now(),
+            fixed_now: args.now,
+        };
+        scan_loop(
+            &mut runtime,
+            || !STOP.load(Ordering::Relaxed),
+            &scans,
+            |now| match &mut source {
+                Ok(source) => source.pass(now, false).map(|(report, _)| report),
                 Err(error) => Err(io::Error::other(error.to_string()).into()),
-            });
-            scans.lock().unwrap().scanned(result);
-            // The process can exit without joining a scan or stalled writer.
-            thread::sleep(PERIOD.saturating_sub(start.elapsed()));
-        }
+            },
+        );
     });
     while !STOP.load(Ordering::Relaxed) {
         if let Some(request) = server.recv_timeout(Duration::from_millis(50))? {
@@ -287,6 +309,59 @@ mod tests {
         io::{BufRead, BufReader, Read},
         net::TcpStream,
     };
+
+    #[test]
+    fn web_loop_scripted_clock_quiet_work_change_error_and_recovery() {
+        struct Clock {
+            elapsed: Duration,
+            waits: Vec<Duration>,
+        }
+        impl crate::rows::WatchRuntime for Clock {
+            fn parent(&self) -> u32 {
+                42
+            }
+            fn elapsed(&self) -> Duration {
+                self.elapsed
+            }
+            fn now(&self) -> Result<Timestamp, WatchError> {
+                Ok(at(self.elapsed.as_millis() as i64))
+            }
+            fn wait(&mut self, wait: Duration) {
+                self.waits.push(wait);
+                self.elapsed += wait;
+            }
+        }
+        let mut clock = Clock {
+            elapsed: Duration::ZERO,
+            waits: vec![],
+        };
+        let hub = Arc::new(Mutex::new(Hub::default()));
+        let count = std::cell::Cell::new(0);
+        scan_loop(
+            &mut clock,
+            || count.get() < 29,
+            &hub,
+            |now| {
+                let n = count.get();
+                count.set(n + 1);
+                if n == 26 {
+                    return Err(io::Error::other("scripted error").into());
+                }
+                Ok(
+                    json!({"v":1,"now":now,"running": n == 12 || n == 13,"repos":[],"phrase":n.to_string()}),
+                )
+            },
+        );
+        let mut expected = vec![Duration::from_secs(3); 29];
+        for n in [10, 11, 24, 25] {
+            expected[n] = Duration::from_secs(10);
+        }
+        assert_eq!(clock.waits, expected);
+        assert_eq!(
+            hub.lock().unwrap().projection.as_ref().unwrap()["now"],
+            json!(at(112_000))
+        );
+    }
 
     #[test]
     fn production_listener_binds_only_loopback() {

@@ -1,7 +1,13 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29 round 4 (2026-12-27): Step 29.6 is done. Next: Step 29.7.**
+**Phase 29 round 4 (2026-12-27): Step 29.7 is done. Next: Step 29.8.**
+- Step 29.7: private atomic per-file parsed cache in the selected state folder; fixture mode opts out;
+  protected agent directories, aliases and relocated targets refused. Load once per scanner; no save on
+  ticks that parse nothing; changed shards only, at most once per minute. Menu-bar watch and web use
+  the shared 3 s / 10 s quiet cadence. Package-version isolation and hour-old temporary-file cleanup
+  fixed in round 1. Test-first coverage; workspace 810 passed, 0 failed, 1 ignored;
+  all answer-key scripts unchanged (Phase 9 keys 1–6 included), clippy and fmt pass. Nothing staged or committed.
 - Step 29.6: one per-tick discovery manifest and shared raw inputs/liveness; windowed overview and all-time
   sessions/links are assembled independently. Resolver metadata and row repo paths reuse that generation.
   TUI graph/live assemblies share the tick too. Test-first counting and differential coverage; workspace
@@ -1210,6 +1216,174 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-27 — Step 29.7: Cheaper cold start, slower ticks when quiet — Codex
+- Did (fix round 1): Added regression tests before fixes; observed an entry from another package
+  version incorrectly load and an abandoned temporary file remain. Cache entries and keys now include
+  `CARGO_PKG_VERSION` as well as VERSION; the comment requires a VERSION bump for parser changes
+  within one release. Saves prune `.tmp` files older than one hour while retaining newer and future-dated
+  files. Documented copies of transcript text (including hand-off prompts), storage on this Mac,
+  owner-only permissions and safe cache-folder deletion. This round changes only
+  `crates/core/src/scan_cache.rs`, `docs/reference.md` and `PROGRESS.md`; all state folders are temporary.
+- Did: Read AGENTS.md, Step 29.7, Q6, the round 4 critique and Step 29.6's log. Wrote the disk-reuse
+  and cadence tests before implementation. Added versioned per-file cache shards keyed by root, source
+  path and the existing Stamp. Every source remains discoverable; all state, windows and links are
+  assembled again. Cache reads happen once per scanner, before ordinary parsing; missing, corrupt,
+  incompatible or unavailable entries fall back to the source. Saves use private atomic files in a
+  private cache folder, skip ticks that parse nothing, write only changed entries and coalesce later
+  saves to at most once per minute. The next save prunes entries absent from the in-memory file caches.
+  A selected state-folder change replaces the disk target. Fixture mode neither loads nor saves.
+  Protected paths are checked lexically and through canonical ancestors, including relocated agent
+  directories. Both watch loops share the existing report comparison and its quiet counter: 10
+  unchanged non-running scans slow the interval from 3 s to 10 s; changes, errors and recovery reset it.
+  No report fields, answer keys, dependencies or PLAN.md changed.
+- Changed: `crates/core/src/{scanner,scan_cache}.rs`, `crates/claude/src/{lib,invocation,app_record}.rs`,
+  `crates/codex/src/lib.rs`, `crates/cli/src/{menubar,rows,web}.rs`, `crates/cli/tests/scan_cache.rs`,
+  `docs/{output-schema,reference}.md`, `PROGRESS.md`.
+- Verify (fix round 1): All cargo commands used the AGENTS.md Rust PATH. State and source folders
+  in the new tests are temporary. Before implementation,
+  `TZ=UTC cargo test -p multi-link-core scanner::disk::tests --locked` exited 101; actual excerpts:
+  ```text
+  test scanner::disk::tests::another_package_version_is_a_cache_miss ... FAILED
+  assertion `left == right` failed
+    left: Some(42)
+   right: None
+  test scanner::disk::tests::save_removes_only_temporary_files_older_than_one_hour ... FAILED
+  crashed temporary file should be pruned
+  test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 70 filtered out; finished in 0.01s
+  ```
+  After implementation, `TZ=UTC cargo test -p multi-link-core --lib scanner::disk::tests --locked`
+  exited 0; actual excerpts:
+  ```text
+  test scanner::disk::tests::save_removes_only_temporary_files_older_than_one_hour ... ok
+  test scanner::disk::tests::another_package_version_is_a_cache_miss ... ok
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 70 filtered out; finished in 0.01s
+  ```
+  The cleanup test checks removal of an hour-old orphan, preservation of newer and future-dated
+  temporary files, and preservation of an unrelated old file. The package-version test also checks
+  the saved version and successful loading when the version matches.
+  Re-ran Step 29.7 workspace tests (including cache equivalence, mutation, permissions, concurrent
+  processes and scripted-clock loop tests), clippy, fmt and every unchanged answer-key script.
+  Full outputs are in `/tmp/multi-link-297-round1-verify-*.log`; actual driver output, with workspace
+  totals summed from its `test result` lines:
+  ```text
+cargo test --workspace --locked -> exit 0
+Workspace test totals: 810 passed; 0 failed; 1 ignored
+cargo clippy --workspace --all-targets --locked -- -D warnings -> exit 0
+cargo fmt --all --check -> exit 0
+bash fixtures/expected/menubar/check.sh -> exit 0
+bash fixtures/expected/open-jump/check.sh -> exit 0
+bash fixtures/expected/phase12/check.sh -> exit 0
+bash fixtures/expected/phase13/check.sh -> exit 0
+bash fixtures/expected/phase14/check.sh -> exit 0
+bash fixtures/expected/phase29/check.sh -> exit 0
+bash fixtures/expected/phase9/check.sh 1 -> exit 0
+bash fixtures/expected/phase9/check.sh 2 -> exit 0
+bash fixtures/expected/phase9/check.sh 3 -> exit 0
+bash fixtures/expected/phase9/check.sh 4 -> exit 0
+bash fixtures/expected/phase9/check.sh 5 -> exit 0
+bash fixtures/expected/phase9/check.sh 6 -> exit 0
+bash fixtures/expected/web/check.sh -> exit 0
+  ```
+  Clippy's final output:
+  ```text
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.70s
+  ```
+  No report or stream keys changed. Nothing staged or committed; real cold CPU versus 1.22 remains
+  Claude's check.
+- Verify: All cargo commands used the AGENTS.md Rust PATH. Tests use temporary HOME/state folders,
+  or disable persistence through fixture mode or an empty state path; none use the real state folder.
+  Initial `TZ=UTC cargo test -p multi-link-core disk_cache --locked` before implementation:
+  ```text
+  test scanner::tests::disk_cache_reuses_parses_and_preserves_reports ... FAILED
+  cold scanner should reuse disk parses
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 68 filtered out; finished in 0.11s
+  ```
+  Initial cadence test failed to compile because `WatchState::period` did not exist; the scripted web
+  loop test likewise failed before `scan_loop` existed. Two further regression tests failed before
+  their fixes: changing the state folder retained the old target; a relocated agent directory was
+  not protected by its resolved identity. Final focused runs:
+  ```text
+  test rows::watch_tests::watch_loop_scripted_clock_quiet_work_change_error_and_recovery ... ok
+  test web::tests::web_loop_scripted_clock_quiet_work_change_error_and_recovery ... ok
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 64 filtered out; finished in 0.00s
+  test scanner::tests::disk_cache_fixture_opt_out_and_state_switch_use_only_selected_temp_state ... ok
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 71 filtered out; finished in 0.01s
+  test scanner::disk::tests::relocated_agent_directory_is_protected_by_its_resolved_identity ... ok
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 72 filtered out; finished in 0.00s
+  ```
+  Coverage also checks byte-identical menu-bar output after append, truncate, replace and delete;
+  corrupt and incompatible entries; two CLI processes saving concurrently; equal sessions and links
+  from a fresh cached scanner; fixture opt out even with existing disk entries; 0700/0600 modes;
+  no writes on a no-parse tick; repeated active-file changes without 3 s writes; unchanged shards
+  retaining their inode/mtime; deleted entries pruned on the next save. Both production loops run
+  against scripted clocks through quiet, working, changes, error and recovery, with exact waits.
+  Final `TZ=UTC cargo test --workspace --locked` exited 0. Full output captured outside the repo;
+  a script summing its actual `test result` lines printed:
+  ```text
+  Workspace test totals: 808 passed; 0 failed; 1 ignored
+  ```
+  Answer-key driver (stops on the first nonzero exit):
+  ```text
+bash fixtures/expected/menubar/check.sh -> exit 0
+bash fixtures/expected/open-jump/check.sh -> exit 0
+bash fixtures/expected/phase12/check.sh -> exit 0
+bash fixtures/expected/phase13/check.sh -> exit 0
+bash fixtures/expected/phase14/check.sh -> exit 0
+bash fixtures/expected/phase29/check.sh -> exit 0
+bash fixtures/expected/phase9/check.sh 1 -> exit 0
+bash fixtures/expected/phase9/check.sh 2 -> exit 0
+bash fixtures/expected/phase9/check.sh 3 -> exit 0
+bash fixtures/expected/phase9/check.sh 4 -> exit 0
+bash fixtures/expected/phase9/check.sh 5 -> exit 0
+bash fixtures/expected/phase9/check.sh 6 -> exit 0
+bash fixtures/expected/web/check.sh -> exit 0
+  ```
+  No stream answer keys changed, including `fixtures/expected/menubar/{watch-tick,watch-codex-done}.jsonl`;
+  `watch-script.json` is unchanged too. Future quiet streams differ only in scan/event timing.
+  `cargo clippy --workspace --all-targets --locked -- -D warnings` exited 0:
+  ```text
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.44s
+  ```
+  ```text
+  cargo fmt --all --check -> exit 0
+  ```
+  Temporary synthetic workload, debug CLI, same fixed clock, child CPU from `getrusage`; first run
+  disables the cache with a protected temporary state path, second parses and saves, subsequent
+  processes load the cache. This checks cache cost on synthetic data, not Q6's real-machine target:
+  ```text
+Uncached, disk disabled: CPU 1.833616 s; wall 0.964978 s
+First parse plus save: CPU 1.830288 s; wall 0.527232 s
+Cached cold scanner 1: CPU 0.067113 s; wall 0.072518 s
+Cached cold scanner 2: CPU 0.066761 s; wall 0.072353 s
+Cached cold scanner 3: CPU 0.066631 s; wall 0.072255 s
+Source bytes: 22656000
+Cache bytes: 436564
+All reports byte-identical; all HOME/state folders temporary; debug build, synthetic workload only.
+  ```
+- Review: Claude, 2026-12-27. Round 1: 3 findings (results reused across releases; temporary files left by a crash;
+  docs did not say the cache holds transcript text), all fixed. Re-ran: workspace 810 passed, 0 failed, 1 ignored;
+  clippy 0, fmt 0; every answer key exit 0 (phase9 1-6). Real `~`, release build, watcher's own CPU:
+
+  | | 1.22 | 29.7 |
+  | --- | --- | --- |
+  | Cold `menubar --json` CPU, cache present | 17.5 s, 17.0 s (29.6 runs) | 0.95 s, 0.95 s |
+  | Cold, no cache yet (first run after an update) | same as above | 15.9 s |
+  | Watch, a session working | 9.0 % of a core | 4.5 %, 4.4 % |
+  | Watch, nothing running (60 s, after 45 s settling) | 9.5 %, 20 checks | 2.0 %, 8 checks |
+
+  "Nothing running" used a stand-in home: links to the real transcripts, no session records. Q6: the cold target is met;
+  the watch target (60 % lower) is met when quiet (79 %), not while something works (about 51 %). The report had the
+  same checksum as 1.22 on real `~` before the fix round. The cache was 12 MB in 1,403 files, all 0600. Claude's first
+  measurement wrote it to the real `~/.multi-link` (wrong variable name; `MULTI_LINK_HOME` is the right one).
+  Claude's real cold-CPU comparison against 1.22 remains to be run; no claim
+  that the real-machine 60 % target is met. Implementation stayed within Step 29.7's named files.
+- Gotchas: Persistence requires an absolute state path; relative or protected state paths silently
+  use normal parsing. Session records, hooks, redirected outputs and liveness still use their existing
+  readers; only expensive transcript/app-record parses persist. A changed entry inside the save
+  interval may remain uncached until a later parsing tick, so correctness never depends on persistence.
+  Concurrent stale saves may evict a newer shard; this causes a cache miss and full parse, not changed
+  output. The sole ignored workspace test remains ignored. Nothing staged or committed.
 
 ### 2026-12-27 — Step 29.6: One scan per tick — Codex
 - Did: Read AGENTS.md, Step 29.6, Q6, the round 4 critique and Current state. Wrote the differential and

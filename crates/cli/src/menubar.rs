@@ -21,7 +21,7 @@ pub struct MenubarArgs {
     /// Print the menu-bar report as JSON.
     #[arg(long, required = true)]
     json: bool,
-    /// Stream changes and checked ticks every 3 seconds.
+    /// Stream changes and checked ticks every 3 seconds (10 seconds when quiet).
     #[arg(long)]
     watch: bool,
     /// Emit at-most-once Codex completion events (watch mode only).

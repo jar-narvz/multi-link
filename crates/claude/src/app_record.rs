@@ -16,7 +16,7 @@ use serde_json::Value;
 const DIRECTORY: &str = "Library/Application Support/Claude/claude-code-sessions";
 
 /// The fields S1 needs from one record.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AppRecord {
     /// The record's `sessionId` (`local_<id>`); the file stem when the field is absent.
     pub app_id: String,
@@ -31,7 +31,7 @@ pub struct AppRecord {
 }
 
 /// Result of parsing one record file. Cheap to clone so the scanner can cache it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum AppRecordRead {
     Record(AppRecord),
     /// No `cliSessionId`: nothing to link, and not a diagnostic.

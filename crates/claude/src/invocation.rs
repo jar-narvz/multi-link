@@ -23,7 +23,7 @@ pub struct Launch {
     pub stdout_append: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Invocation {
     pub step: Option<String>,
     pub parent: String,

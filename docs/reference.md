@@ -238,7 +238,27 @@ with `multi-link tui --live`.
 *HTML render of the loading screen at 76×22 with the fixture counter (`home_html --loading 4.0`; real check in
 [docs/history/phase15-check.md](history/phase15-check.md)).*
 
-The first load reads every transcript once; later refreshes reuse what is cached. Release 1.12 parses those files on
+Real-mode scanners reuse parsed transcripts from `<state>/scan-cache-v1/`, where state is
+`MULTI_LINK_HOME` or `~/.multi-link`. Entries are keyed by source path, length, modification time,
+inode, package version and cache format version. Every transcript is still discovered, including old link evidence;
+report state and windows are recomputed. Missing, corrupt or incompatible entries fall back to parsing.
+`--root` fixture mode never reads or writes this cache. Cache paths inside `.claude` or `.codex`,
+including symlink aliases and relocated agent folders, are refused. Relative state paths disable
+persistence. The cache holds copies of some transcript text, such as prompts in hand-off calls.
+It stays on this Mac with owner-only permissions: directory 0700, atomic files 0600.
+Deleting the cache folder is safe; the next scan parses the original transcripts again.
+
+Disk entries load only on a scanner's first pass. Ticks that parse nothing do not save. Later saves
+are limited to once per minute, write only changed entries, and remove entries absent from the current
+scan. Saves also remove abandoned `.tmp` files older than one hour, leaving newer ones alone.
+Thus an active transcript does not cause the entire cache to be rewritten every 3 seconds.
+Cache failures do not alter report output.
+
+Menu-bar watch and web scans use 3-second intervals while reports change or something is running,
+and 10-second intervals after 10 unchanged scans. The comparison ignores `now` and `phrase`;
+a change, error or recovery returns to 3 seconds.
+
+Release 1.12 parses files on
 every core, so the cold `multi-link overview --json` went from 7.99 s to 1.16 s (median of 3 runs on the owner's
 machine, 1069 files), and the TUI's first home frame came up in 1.82–1.99 s (3 runs; 1.94–2.09 s with `--live`).
 

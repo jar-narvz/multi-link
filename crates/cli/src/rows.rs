@@ -353,7 +353,6 @@ fn enrich(
 }
 
 pub(crate) type WatchError = Box<dyn std::error::Error>;
-const TICK: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub(crate) struct DoneRun {
@@ -563,12 +562,19 @@ fn write_line(out: &mut impl Write, value: &impl Serialize) -> Result<(), WatchE
 #[derive(Default)]
 pub(crate) struct WatchState {
     previous: Option<serde_json::Value>,
+    unchanged: usize,
 }
 impl WatchState {
     pub(crate) fn step(&mut self, now: Timestamp, value: serde_json::Value) -> serde_json::Value {
         let mut key = value.clone();
         without_times(&mut key);
-        let line = if self.previous.as_ref() == Some(&key) {
+        let same = self.previous.as_ref() == Some(&key);
+        if same && value["running"] != true {
+            self.unchanged = self.unchanged.saturating_add(1);
+        } else {
+            self.unchanged = 0;
+        }
+        let line = if same {
             serde_json::json!({"v":1,"tick":now})
         } else {
             value
@@ -577,8 +583,13 @@ impl WatchState {
         line
     }
 
+    pub(crate) fn period(&self) -> Duration {
+        Duration::from_secs(if self.unchanged >= 10 { 10 } else { 3 })
+    }
+
     pub(crate) fn error(&mut self, error: WatchError) -> serde_json::Value {
         self.previous = None;
+        self.unchanged = 0;
         serde_json::json!({"v":1,"error":error.to_string()})
     }
 }
@@ -658,7 +669,11 @@ pub(crate) fn watch_passes(
                 write_line(out, &state.error(error))?;
             }
         }
-        runtime.wait(TICK.saturating_sub(runtime.elapsed() - tick_start));
+        runtime.wait(
+            state
+                .period()
+                .saturating_sub(runtime.elapsed() - tick_start),
+        );
     }
     Ok(())
 }
@@ -669,6 +684,35 @@ mod tests {
     use multi_link_core::{FixtureProcessProbe, Options, Scanner};
     use multi_link_model::Row;
     use std::fs;
+
+    #[test]
+    fn quiet_watch_cadence_resets_on_changes_work_errors_and_recovery() {
+        let mut state = WatchState::default();
+        let now = Timestamp::parse("2026-11-10T22:20:00Z").unwrap();
+        let quiet = serde_json::json!({"now":now,"phrase":"one","running":false,"repos":[]});
+        state.step(now, quiet.clone());
+        assert_eq!(state.period(), Duration::from_secs(3));
+        for n in 1..=10 {
+            state.step(now, quiet.clone());
+            assert_eq!(
+                state.period(),
+                Duration::from_secs(if n < 10 { 3 } else { 10 })
+            );
+        }
+        let working = serde_json::json!({"running":true,"repos":[]});
+        for _ in 0..15 {
+            state.step(now, working.clone());
+        }
+        assert_eq!(state.period(), Duration::from_secs(3));
+        for _ in 0..11 {
+            state.step(now, quiet.clone());
+        }
+        assert_eq!(state.period(), Duration::from_secs(10));
+        state.error(io::Error::other("test").into());
+        assert_eq!(state.period(), Duration::from_secs(3));
+        state.step(now, quiet);
+        assert_eq!(state.period(), Duration::from_secs(3));
+    }
 
     #[test]
     fn watch_error_resets_previous_report_without_a_clock() {
@@ -1004,6 +1048,69 @@ mod watch_tests {
         ))
         .unwrap()
     }
+    #[test]
+    fn watch_loop_scripted_clock_quiet_work_change_error_and_recovery() {
+        struct Clock {
+            elapsed: Duration,
+            waits: Vec<Duration>,
+        }
+        impl WatchRuntime for Clock {
+            fn parent(&self) -> u32 {
+                if self.waits.len() < 29 { 42 } else { 99 }
+            }
+            fn elapsed(&self) -> Duration {
+                self.elapsed
+            }
+            fn now(&self) -> Result<Timestamp, WatchError> {
+                Ok(Timestamp::from_epoch_ms(self.elapsed.as_millis() as i64)?)
+            }
+            fn wait(&mut self, wait: Duration) {
+                self.waits.push(wait);
+                self.elapsed += wait;
+            }
+        }
+        let mut clock = Clock {
+            elapsed: Duration::ZERO,
+            waits: vec![],
+        };
+        let mut output = Vec::new();
+        let mut n = 0;
+        let state = tempfile::tempdir().unwrap();
+        watch_passes(
+            &mut output,
+            &mut clock,
+            42,
+            false,
+            &FileMarkers(state.path().to_owned()),
+            |now| {
+                let tick = n;
+                n += 1;
+                if tick == 26 {
+                    return Err(io::Error::other("scripted error").into());
+                }
+                let report = json!({
+                    "v": 1, "now": now, "running": tick == 12 || tick == 13,
+                    "repos": [], "phrase": tick.to_string()
+                });
+                Ok((report, vec![]))
+            },
+        )
+        .unwrap();
+        let mut expected = vec![Duration::from_secs(3); 29];
+        for n in [10, 11, 24, 25] {
+            expected[n] = Duration::from_secs(10);
+        }
+        assert_eq!(clock.waits, expected);
+        let lines: Vec<Value> = String::from_utf8(output)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(lines[12]["now"], json!("1970-01-01T00:00:50.000Z"));
+        assert_eq!(lines[26]["error"], "scripted error");
+        assert_eq!(lines[27]["now"], json!("1970-01-01T00:01:49.000Z"));
+    }
+
     #[test]
     fn watch_first_change_ticks_and_all_phrases_are_filtered_and_flushed() {
         let mut output = Output::default();

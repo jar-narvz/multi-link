@@ -1322,7 +1322,11 @@ fixture mode (paths map to themselves and process probes are unavailable); other
 scan the real home with real repo mapping and process probes. `--now <Timestamp>` fixes
 the scan clock; otherwise use the current time. The activity window is 2 hours.
 One-shot output is pretty JSON (2-space indentation, literal Unicode, trailing newline).
-Watch output is compact, flushed NDJSON, checked every 3 seconds with one warm Scanner.
+Watch output is compact, flushed NDJSON, using one warm Scanner. Scans start every 3 seconds while
+reports change or `running` is true. After 10 consecutive unchanged successful scans with nothing running,
+the interval becomes 10 seconds. Comparison recursively ignores `now` and `phrase`, as below.
+A substantive change, an error or recovery resets the interval to 3 seconds; scan time is subtracted
+from the wait. Report fields and completion events are unchanged.
 `--json` is required; `--notify` requires `--watch`.
 
 The report fields, in order, are `v` (1), `now` (Timestamp), `waiting` (integer),
@@ -1502,7 +1506,8 @@ line is flushed: `multi-link web: http://127.0.0.1:<port>/`. An occupied port ex
 `multi-link web: port <n> is in use (try --port 0)`. `--open` launches `/usr/bin/open` with that URL as one
 argument. SIGINT and SIGTERM exit 0.
 
-One warm scanner refreshes the menubar projection every 3 seconds with a 2-hour window. It never enables
+One warm scanner refreshes the menubar projection with a 2-hour window, using the same 3-second /
+10-second quiet cadence as `menubar --watch`. It never enables
 notifications, claims completion markers, takes `menubar.lock`, or applies a parent-pid exit rule.
 The full cached projection is replaced on every successful scan, including unchanged scans, so its `now` and
 human-readable phrases stay current. A failure keeps the last good projection and records the current error.

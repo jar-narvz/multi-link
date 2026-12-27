@@ -9,7 +9,7 @@ use std::{
 use multi_link_model::{SkipReason, Skipped, Timestamp, jsonl::JsonlReader};
 use serde_json::Value;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Turn {
     pub turn_id: String,
     /// The task_started record's top-level timestamp.
@@ -18,7 +18,7 @@ pub struct Turn {
     pub completed_at: Option<Timestamp>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Rollout {
     pub originator: Option<String>,
     pub id: String,

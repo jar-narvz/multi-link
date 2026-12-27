@@ -16,6 +16,9 @@ use multi_link_claude::{AppRecordRead, ClaudeScan, ParsedFile, SessionRecord, Su
 use multi_link_codex::{Discovery, ReadFailure, Rollout};
 use multi_link_model::{HookSummary, OverviewReport, RepoSteps, Skipped, Timestamp};
 
+#[path = "scan_cache.rs"]
+mod disk;
+
 use crate::{LinksOutput, Liveness, Options, ProcessProbe, RepoMode, SessionsOutput};
 
 /// First-load progress shared with the UI. A handle represents one generation;
@@ -84,7 +87,7 @@ pub struct ParseStats {
 
 /// Assumes fine-grained mtime (APFS: nanoseconds). On a 1 s mtime filesystem a
 /// same-length, same-inode rewrite within one second would be missed.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Stamp {
     len: u64,
     modified: SystemTime,
@@ -163,6 +166,7 @@ pub struct OverviewOutput {
 #[derive(Default)]
 pub struct Scanner {
     root: Option<PathBuf>,
+    disk: Option<disk::DiskCache>,
     directories: HashMap<PathBuf, io::Result<Vec<PathBuf>>>,
     rollout_manifest: Option<io::Result<Vec<PathBuf>>>,
     app_manifest: Option<AppManifest>,
@@ -585,6 +589,39 @@ impl Scanner {
         self.codex.prune();
         self.hooks.prune();
         self.outputs.prune();
+        if options.repo_mode == RepoMode::Real
+            && self
+                .disk
+                .as_ref()
+                .is_none_or(|disk| !disk.matches(&options.state_dir))
+        {
+            self.disk = Some(disk::DiskCache::new(root, &options.state_dir));
+            let jobs = self.parse_jobs(root);
+            for job in jobs {
+                match job {
+                    ParseJob::Claude(path, stamp, _) => {
+                        if let Some(value) =
+                            self.disk.as_mut().unwrap().load(&path, &stamp, "claude")
+                        {
+                            self.claude.0.insert(path, (stamp, value));
+                        }
+                    }
+                    ParseJob::Codex(path, stamp) => {
+                        if let Some(value) =
+                            self.disk.as_mut().unwrap().load(&path, &stamp, "codex")
+                        {
+                            self.codex.0.insert(path, (stamp, value));
+                        }
+                    }
+                    ParseJob::AppRecord(path, stamp) => {
+                        if let Some(value) = self.disk.as_mut().unwrap().load(&path, &stamp, "app")
+                        {
+                            self.app_records.0.insert(path, (stamp, value));
+                        }
+                    }
+                }
+            }
+        }
         self.prefill(root);
         #[cfg(test)]
         if let Some(hook) = self.after_prefill {
@@ -617,6 +654,12 @@ impl Scanner {
                 .then(|| transcript.transcript.clone())
             })
             .collect();
+        if self.stats.files > 0
+            && options.repo_mode == RepoMode::Real
+            && let Some(disk) = &mut self.disk
+        {
+            disk.save(&self.claude, &self.codex, &self.app_records);
+        }
         Ok(Inputs {
             claude,
             codex,
@@ -1139,6 +1182,87 @@ mod tests {
     use super::*;
     use crate::{FixtureProcessProbe, Liveness, ProcessProbe};
     use std::{cell::Cell, io::Write, time::Duration};
+
+    #[test]
+    fn disk_cache_reuses_parses_and_preserves_reports() {
+        let root = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        copy_tree(
+            &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sessions-phase8"),
+            root.path(),
+        );
+        let mut opts = options(&FixtureProcessProbe);
+        opts.repo_mode = RepoMode::Real;
+        opts.state_dir = state.path().to_owned();
+        let mut first = Scanner::default();
+        let (expected, links) = first.refresh(root.path(), &opts).unwrap();
+        assert!(!first.completed_parses.is_empty());
+        let mut second = Scanner::default();
+        let (actual, cached_links) = second.refresh(root.path(), &opts).unwrap();
+        assert!(
+            second.completed_parses.is_empty(),
+            "cold scanner should reuse disk parses"
+        );
+        assert_eq!(
+            serde_json::to_value(actual.report).unwrap(),
+            serde_json::to_value(expected.report).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(cached_links.report).unwrap(),
+            serde_json::to_value(links.report).unwrap()
+        );
+        let before = fs::metadata(state.path().join("scan-cache-v1"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        second.refresh(root.path(), &opts).unwrap();
+        assert_eq!(
+            fs::metadata(state.path().join("scan-cache-v1"))
+                .unwrap()
+                .modified()
+                .unwrap(),
+            before
+        );
+    }
+
+    #[test]
+    fn disk_cache_fixture_opt_out_and_state_switch_use_only_selected_temp_state() {
+        let root = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let project = root.path().join(".claude/projects/test");
+        fs::create_dir_all(&project).unwrap();
+        let transcript = project.join("test.jsonl");
+        fs::write(&transcript, "{}\n").unwrap();
+        let mut opts = options(&FixtureProcessProbe);
+        opts.repo_mode = RepoMode::Real;
+        opts.state_dir = state.path().to_owned();
+        let mut scanner = Scanner::default();
+        scanner.refresh(root.path(), &opts).unwrap();
+        let before = fs::read_dir(state.path().join("scan-cache-v1"))
+            .unwrap()
+            .count();
+        // Existing valid disk data must not be loaded by a fixture-mode scanner.
+        opts.repo_mode = RepoMode::Fixture;
+        let mut fixture = Scanner::default();
+        fixture.refresh(root.path(), &opts).unwrap();
+        assert!(fixture.disk.is_none());
+        assert_eq!(fixture.completed_parses, vec![transcript.clone()]);
+        assert_eq!(
+            fs::read_dir(state.path().join("scan-cache-v1"))
+                .unwrap()
+                .count(),
+            before
+        );
+        opts.repo_mode = RepoMode::Real;
+        opts.state_dir = other.path().to_owned();
+        fs::write(&transcript, "{}\n{}\n").unwrap();
+        scanner.refresh(root.path(), &opts).unwrap();
+        assert!(
+            other.path().join("scan-cache-v1").is_dir(),
+            "a changed state folder must replace the old disk target"
+        );
+    }
 
     fn options(probe: &dyn ProcessProbe) -> Options<'_> {
         Options {
