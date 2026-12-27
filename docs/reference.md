@@ -43,7 +43,10 @@ Release 1.20 fixes two setup bugs: the setup window no longer keeps a stale "Not
 a green row, and hooks owned by another copy of multi-link are reported as `other copy` (exit 0, no fix command)
 instead of `outdated`; only `--take-over` or the app's **Turn on** moves them ([hook setup](install.md#hook-setup),
 [check](history/phase24-check.md)). Release 1.21 adds [`multi-link web`](#web-page): the menu bar's view in a browser
-tab on this Mac, in the terminal dashboard's style ([check](history/phase27-check.md)).
+tab on this Mac, in the terminal dashboard's style ([check](history/phase27-check.md)). Release 1.22 gives every view
+the same [status words and colours](#session-status): working, done and your turn, needs you, stuck or ended. It also
+fixes garbled colours in Terminal.app and a "needs you" that never went away after a session was killed at a prompt
+([check](history/phase29-check.md)).
 
 What the releases add up to:
 
@@ -58,6 +61,30 @@ What the releases add up to:
 - Opens in about 2 s, with a school of fish and a real file counter while the first load runs.
 - Shows the menu bar's view in a browser tab, live, on this Mac only.
 
+## Session status
+
+Every view (terminal, menu bar, web page) shows the same status for a session (Release 1.22). It is decided once, in the
+CLI, and carried in the JSON as `status`, `needs`, `detail` and `status_since` ([output schema](output-schema.md)).
+
+| Symbol, colour | Words | When |
+|---|---|---|
+| `◆` amber | `question · since 8:06pm` | Claude asked a multiple-choice question or for plan approval |
+| `◆` amber | `approve · since 8:05pm` | Claude wants permission to use a tool |
+| `◆` amber | `needs you · since 8:08pm` | Claude is waiting for something else, such as a sign-in dialog |
+| `◇` green | `done · your turn · 47 min` | the turn ended and the session waits for your next message |
+| `●` blue | `working · 28 min` | a turn is running |
+| `!` red | `stuck · quiet since 7:10pm` | a turn is open but nothing has been written for over 5 minutes and no running process confirms it |
+| `○` grey | `ended 9:49pm` / `done 7:40pm` | the Claude session ended / the `codex exec` run finished its last turn |
+| `?` grey | `state unknown` | no evidence either way |
+
+The web page also shows the `detail` when it is known: the question, the plan's title, or the tool and a short input
+(**Hide prompts** hides it). The terminal and the menu bar do not show it; it is in the JSON.
+
+Claude orange and Codex blue colour only the tool's name. With `NO_COLOR` the symbols and words stay. A missing time is
+left out, never guessed. `status` changes only how a session looks: sorting and the history window still use `state`
+([States and links](#states-and-links-release-16)), where these are called `waiting`, `idle`, `busy`, `stale` and
+`finished`. Some screenshots below predate 1.22 and show the older words and colours.
+
 ## Home screen
 
 ![Home screen on the phase6 fixture](img/home-phase6-fixture.png)
@@ -70,13 +97,13 @@ Times use a 12-hour clock with lowercase `am`/`pm`, no leading zero or space (`9
 [docs/history/phase6-check.md](history/phase6-check.md)). Real renders are not committed because they show prompts.
 The real terminal uses your own font.*
 
-- **Top line:** working, stale, idle and done-or-unknown counts, repos and hand-offs, and on the right
-  `◆ N need you` in yellow when a session is waiting. With nothing waiting and no hook records seen, it
+- **Top line:** `● working`, `◇ your turn`, `! stuck` and done-or-unknown counts, repos and hand-offs, and on the right
+  `◆ N need you` in amber when a session is waiting. With nothing waiting and no hook records seen, it
   says `◆ needs-you partial: no hook records seen` instead of claiming zero.
-- **A card for each repo with a waiting, working or stale session:** a rounded
-  card (yellow when waiting, orange when working) titled with its latest PLAN.md step. Each such session is
+- **A card for each repo with a session that needs you, waits for your turn, works or is stuck:** a rounded
+  card in its most urgent session's status colour, titled with its latest PLAN.md step. Each such session is
   one line: harness, a label (its custom title, else its latest step, else its latest prompt in quotes, falling back to its first prompt, else `claude · no prompt`), a status
-  phrase (`waiting on you · since 9:40pm`, `working now · for 5 min`, `stale since …`) and its place (`worktree <folder>` or the current main branch).
+  phrase ([Session status](#session-status)) and its place (`worktree <folder>` or the current main branch).
   App background preambles are skipped separately for each prompt candidate. A repo header adds
   `· latest hand-off step <id>` when the hand-off differs from the logged step.
   **Claude prompt:** the first user message that is not blank and does not start with `<`, after dropping
@@ -186,13 +213,12 @@ because they show prompts.*
 What is each agent doing right now, without switching terminal tabs? Press **`l`** on home or in a repo view, or start
 with `multi-link tui --live`.
 
-- **One card per session that is working, waiting on you or stale**, both harnesses, all repos, within the TUI's
-  window. Idle sessions are one line (`7 idle sessions (repo-m · repo-n) · home shows them`); home still lists them.
+- **One card per session that is working, needs you or is stuck**, both harnesses, all repos, within the TUI's
+  window. Idle sessions are one line (`◇ 2 your turn · 7 idle sessions (repo-m · repo-n) · home shows them`); home still lists them.
 - **Rows pair a Claude card with the Codex runs it started** (`──▸`; more children stack below with `└──▸`). A Codex
   card's parent is the Claude session of its latest confirmed or time-matched link. Waiting rows come first (longest
-  wait first), then working, then stale.
-- **Each card** says what it was asked (its latest prompt), its state and for how long (`waiting on you · since
-  2:12pm (8 min)`, `working now · for 35 min`), its counts (`3 reads · 1 edit · 2 runs`), its last 3 notable calls with
+  wait first), then working, then stuck.
+- **Each card** says what it was asked (its latest prompt), its state and for how long ([Session status](#session-status)), its counts (`3 reads · 1 edit · 2 runs`), its last 3 notable calls with
   fixed labels and `✓`/`✗` marks (as the step graph), and its link: `waiting on codex <id> · 10 min`, `codex <id> done
   1:49pm`, or `└ from claude <id> · confirmed link`. The title adds `· step <id>` from its tagged hand-offs; the bottom
   border gives its place and short id.
@@ -265,9 +291,9 @@ Release 1.18 ships it as one download with the CLI inside and a setup window ([i
 W-B, terminal style; [design](design.md#phase-27-decisions)). One card per repo, placed in as many 320 px columns as
 fit (one on a phone-width window):
 
-- A repo with no working, waiting or stale session shows one line, `▸ name · N sessions · <latest phrase>`; click it to
+- A repo where nothing works, is stuck or waits for you shows one line, `▸ name · N sessions · <latest phrase>`; click it to
   open the card.
-- An active card shows every waiting or stale session and the first 2 working ones, with their Codex hand-offs, then
+- An active card shows every session that needs you, waits for your turn or is stuck, and the first 2 working ones, with their Codex hand-offs, then
   `● +k more working · m recent`; click it for every row, `Show less` to fold again.
 - Codex rows show what Codex last said (or the prompt, when nothing was said yet); other rows show the prompt. **Hide prompts** hides both. The folds and the
   switch are remembered per browser.
@@ -406,7 +432,9 @@ state rules.
 
 - Claude Code and Codex transcript formats are undocumented and may change. Unknown records
   are skipped and counted; missing evidence can leave states or links unknown.
-- Codex waiting detection and automatic Codex opening are unsupported.
+- Codex questions and approvals are not detected, and automatic Codex opening is unsupported.
+- A question's text comes from the transcript, which Claude Code can write just after the prompt opens, so on the web page it may
+  appear one refresh late.
 - A Claude session with no session record loses its hook-only waiting flag after 24 h, even if still waiting; record-backed waits have no age limit.
 - Claude desktop opening uses an undocumented `claude://` link.
 - Resume and the app link require a transcript and positive exit evidence ([States and links](#states-and-links-release-16)). `transcript_exit`
@@ -501,7 +529,7 @@ For the maintainer. Releases are built by GitHub Actions, never by hand.
    `[workspace.package]` `version` in the root `Cargo.toml` (`1.21` in the plist → `1.21.0` in Cargo). The
    `plist_version_matches_cargo` test fails CI if either plist key differs from Cargo. Commit, push `main` and wait
    for the [CI workflow](../.github/workflows/ci.yml) to pass.
-2. Tag that commit and push the tag: `git tag v1.20 && git push origin v1.20` (with the new version). The
+2. Tag that commit and push the tag: `git tag v1.22 && git push origin v1.22` (with the new version). The
    [release workflow](../.github/workflows/release.yml) refuses a tag that doesn't equal `v` + the plist version or whose
    commit is not on `main`, waits (up to 45 min, on Ubuntu) until the CI run from pushing that commit to `main` has
    passed, builds the DMG with `apps/menubar/release.sh` on the only macOS runner it uses, and opens a **draft**

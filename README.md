@@ -34,7 +34,8 @@ and reviews, Codex implements.
 ![Home screen on a synthetic fixture](docs/img/home-phase6-fixture.png)
 
 *The home screen, rendered from synthetic test data (`fixtures/sessions-phase6`). Real renders are not committed
-because they show your prompts.*
+because they show your prompts. This image and the demo above predate Release 1.22's status colours
+([Using it](#using-it)).*
 
 ## What it does
 
@@ -111,13 +112,26 @@ and the hook details are in [docs/install.md](docs/install.md).
 
 ## Using it
 
+Every view shows the same status for a session, with the same symbol, words and colour:
+
+| | Status | Meaning |
+|---|---|---|
+| `◆` amber | `question` / `approve` / `needs you` | It stopped to ask you something or wants permission |
+| `◇` green | `done · your turn` | It finished its turn and waits for your next message |
+| `●` blue | `working` | It is working now |
+| `!` red | `stuck` | It should be working but has gone quiet |
+| `○` grey | `ended` / `done` | The session or Codex run is over |
+
+A state multi-link can't read shows as `? state unknown`. Orange and blue on a tool's name only say which tool it is:
+Claude or Codex.
+
 **Menu bar.** Click `ml` to see one block per repo, headed by its current plan step, with each session and its Codex
 hand-offs. Click a session row to open it or jump to its terminal tab; click a Codex row to copy its id.
 `Open TUI` opens the terminal dashboard, and `Setup…` reopens the setup window.
 
 **Browser.** Run `multi-link web --open` to see the menu bar's view in a browser tab at `http://127.0.0.1:4747/`:
-one card per repo, styled like the terminal dashboard. Repos with nothing working, waiting or stale fold to one line,
-and each card shows its first 2 working sessions (click to see the rest). **Hide prompts** hides the quoted prompts.
+one card per repo, styled like the terminal dashboard. Repos with nothing working, stuck or waiting for you fold to one
+line, and each card shows its first 2 working sessions (click to see the rest). **Hide prompts** hides the quoted prompts.
 The tab title shows how many sessions wait on you. It is read-only (only **Copy id**) and updates every 3 seconds.
 Ctrl-C stops it.
 
@@ -166,7 +180,7 @@ multi-link open <session-id-prefix> --dry-run
 - **Undocumented transcript formats.** A Claude Code or Codex update can break a rule; unknown records are skipped and
   counted, and states or links may become `unknown`.
 - **Links matched by time can be wrong.** Only `confirmed` links are certain.
-- **Codex "waiting on you" is not detected**, and Codex "done" only means its last turn completed.
+- **Codex questions and approvals are not detected**, and Codex "done" only means its last turn completed.
 - **The terminal jump works in Terminal.app**; iTerm2 is untested, and tmux and other terminals are not supported.
 - **The browser page listens on this Mac only** (`127.0.0.1`), but any other user account on the same Mac can open
   it while it runs. Phone access over your network is not built yet.
