@@ -1,12 +1,11 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29: Step 29.5's Claude side is done (2026-12-26); waiting on the owner checklist (stop and ask).**
-- Release 1.22 is ready locally: docs (README "Using it", reference "Session status"), version 1.22 / 1.22.0,
-  `docs/history/phase29-check.md` with Claude's real check and the 7-item owner checklist.
-- Next: the owner runs that checklist (push, CI, tag `v1.22`, publish, `brew upgrade`, look at all three). `v1.22` is the
-  first tag through Step 27.3b's `gate` → `release` flow. Claude checks each item read-only and records the answer.
-  Then Phase 28 resumes at Step 28.0 (Release 1.23); its owner setup (Tailscale sign-in, iPhone, HTTPS) comes first.
+**Phase 29 round 4 (2026-12-27): Release 1.22 is out; the owner's check asked for changes. Next: Step 29.6.**
+- 1.22 published 2026-12-27; tap updated (cask run passed on its second attempt); the owner upgraded to 1.22.0.
+- Owner: Terminal colours fixed. Not accepted: menu bar layout, old sessions colouring everything, power use. Plan:
+  PLAN.md "Phase 29, round 4", Q1-Q6, Steps 29.6-29.12 (Release 1.23); board `docs/boards/board29-quiet.html`.
+  Phase 28 moves to 1.24.
 - Known, not fixed: README and reference images predate palette G (captions say so); long waits read as minutes
   (`1039 min`), as V3 pinned.
 - Step 29.4d: terminal home card borders, tints and header glyphs use the most urgent attention-row status

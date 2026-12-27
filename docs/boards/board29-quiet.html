@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board 29b: idle sessions, card colours, menu bar spacing</title>
+<!-- Owner's choices, 2026-12-27: working orange, needs you yellow, done green (replaces "your turn"), idle grey and
+     dotted after 7 min, hidden after 60 min; the most recently active session colours the box; timeline bars keep the
+     Claude and Codex colours; all colours muted (same day). Synthetic sessions only. -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#08090c;color:#d7dae0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;padding:28px}
+.opts{display:grid;grid-template-columns:420px 560px;gap:32px}
+h2{font-size:20px;margin:0 0 2px;color:#fff}.why{color:#9aa1ae;margin:0 0 14px;min-height:42px}
+.lab{font-size:12px;color:#9aa1ae;margin:22px 0 8px}
+.o{--claude:#d3a283;--codex:#8fabcf;--needs:#d4bb6a;--stuck:#d17f7a;--idle:#8b9099}
+.o{--work:#cb7f45;--turn:#76b08a}
+.work{--c:var(--work)}.turn{--c:var(--turn)}.needs{--c:var(--needs)}.idle{--c:var(--idle)}
+.claude{color:var(--claude)}.codex{color:var(--codex)}
+.pop{background:#2a2a2d;border:1px solid #3d3d42;border-radius:12px;padding:14px;color:#f5f5f7}
+.sum{display:flex;gap:16px;font-size:12px;font-weight:600;padding:0 2px 12px}.sum span,.s{color:var(--c)}
+.blk{border:1.5px solid var(--c);border-radius:10px;background:#232326;padding:12px 14px 14px;margin-bottom:12px}
+.blk:last-child{margin-bottom:0}.blk.idle,.tr.idle{border-style:dashed;border-color:#5b616b}
+.hd{display:flex;justify-content:space-between;font-weight:600;font-size:14px}.hd>.s{font-size:12px;font-weight:500;color:#9aa1ae}.hd .s .s{color:var(--c)}
+.row{display:grid;grid-template-columns:16px 1fr;column-gap:8px;margin-top:12px;font-size:13px}
+.row .s{font-size:12px;font-weight:500}.row .i{color:var(--c)}.row p{margin:2px 0 0;grid-column:2;color:var(--c);font-size:12px;font-weight:500}
+.row q{grid-column:2;font-size:12px;color:#c9ccd3;quotes:"“" "”"}.row.idle .t{color:#a5abb6}.kid{margin-left:24px;margin-top:8px}
+.term{background:#121419;border:1px solid #2a2f3a;border-radius:8px;padding:12px;font:12px/1.5 ui-monospace,Menlo,monospace}
+.tr{border:1.5px solid var(--c);border-radius:6px;padding:7px 10px;margin-bottom:9px}.tr:last-child{margin-bottom:0}
+.tr .n{display:flex;justify-content:space-between}.bar{position:relative;height:11px;margin-top:6px}.bar i{position:absolute;top:0;bottom:0;border-radius:1px}
+.bar.cl i{background:var(--claude)}.bar.cx i{background:var(--codex)}
+</style></head><body><div class="opts" id="o"></div>
+<script>
+const I={work:"●",turn:"✓",needs:"◆",idle:"◌"};
+const row=(st,h,t,p,q="",k="")=>`<div class="row ${st} ${k}"><span class="i">${I[st]}</span><span class="t"><span class="${h}">${h}</span>${t?" · "+t:""}</span><p>${p}</p>${q?`<q>${q}</q>`:""}</div>`;
+const blk=(st,n,w,r)=>`<div class="blk ${st}"><div class="hd"><span>${n}</span><span class="s">${w}</span></div>${r}</div>`;
+const tr=(st,h,t,w,b)=>`<div class="tr ${st}"><div class="n"><span><span class="${h}">${h}</span> ${t}</span><span class="s">${I[st]} ${w}</span></div><div class="bar ${h=="claude"?"cl":"cx"}">${b.map(([x,v])=>`<i style="left:${x}%;width:${v}%"></i>`).join("")}</div></div>`;
+const n=(st,t)=>`<span class="${st}"><span class="s">${t}</span></span>`;
+document.getElementById("o").innerHTML=`<section class="o"><div class="lab">Menu bar</div><div class="pop"><div class="sum"><span class="needs">◆ 1 needs you</span><span class="work">● 1 working</span><span class="turn">✓ 1 done</span><span class="idle">◌ 2 idle</span></div>
+${blk("work","repo-a",n("needs","1 needs you")+" · "+n("work","1 working"),row("needs","claude","Write release notes","approve · 2 min","Bash: rm -rf build/")+row("work","claude","Add the login page","working · 11 min")+row("work","codex","","working · 4 min","","kid")+row("idle","claude","Fix the search bug","idle · 22 min"))}
+${blk("turn","repo-c",n("turn","done"),row("turn","claude","Polish the homepage","done · 3 min"))}
+${blk("idle","repo-d",n("idle","idle"),row("idle","claude","Clean up the tests","idle · 31 min"))}</div></section>
+<section class="o"><div class="lab">Timeline (terminal)</div><div class="term">
+${tr("work","claude","Add the login page","working · 11 min",[[4,30],[44,12],[66,34]])}${tr("work","codex","step 2.1","working · 4 min",[[86,14]])}${tr("needs","claude","Write release notes","approve · 2 min",[[50,46]])}${tr("turn","claude","Polish the homepage","done · 3 min",[[30,22],[70,25]])}${tr("idle","claude","Fix the search bug","idle · 22 min",[[8,40]])}</div></section>`;
+</script></body></html>

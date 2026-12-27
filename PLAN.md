@@ -4339,10 +4339,116 @@ TUI theme; new surfaces.
   fixtures/expected/web/check.sh` → exit 0; node tests 0 failures; `(cd apps/menubar && swift test --disable-sandbox)` all pass;
   `python3 -I tools/check-links.py` → exit 0; `apps/menubar/release.sh` → DMG 1.22; the owner's answer recorded.
 
+### Phase 29, round 4 — owner's check of 1.22 (2026-12-27): quieter, cheaper, Release 1.23
+Owner's answer to the 29.5 checklist: colours in Terminal fixed; the menu bar is not the board's layout, old sessions
+colour everything green, and the app uses too much power. Authority for looks: `docs/boards/board29-quiet.html` (it
+overrides palette G where they differ). Measured on this Mac (1.22, 478 Claude + 14 Codex transcripts, 1.2 GB):
+`menubar --json` 14.7 s user + 3.1 s sys in 3.2 s; `--watch` 2.75-2.97 s CPU per 30 s plus children, ~44,000 BSD
+syscalls and several `git` / `ps` starts per 3 s tick. Cause: `MenubarSource::pass` walks all transcripts four times
+(`overview`, the all-time `refresh` in `refresh_with_live`, its own `refresh`, `open_resolver`), and `rows::project`
+calls uncached `RepoMode::map`.
+
+Decisions (they replace V2-V5 where they differ):
+- **Q1 Words and colours.** `your_turn` keeps its wire name but reads `done · 3 min`, symbol ✓, green. New status
+  `idle`: symbol ◌, grey, `idle · 22 min`. Working is orange, needs you yellow, stuck red. All
+  colours are muted (owner, 2026-12-27); dark values: working `#cb7f45`, done `#76b08a`, needs you `#d4bb6a`, stuck
+  `#d17f7a`, idle `#8b9099`, Claude `#d3a283`, Codex `#8fabcf`; light and 256-colour values follow the same muting. `approve` /
+  `question` show minutes (`approve · 2 min`), hours from 60 min (`3 h`). Text on light stays >= 4.5:1.
+- **Q2 Idle after 7 minutes.** `your_turn` whose `status_since` is more than 7 min old becomes `idle` in core, from
+  `now`, so a cached re-scan crosses the limit with no file change. Exactly 7 min is still `your_turn`. A null
+  `status_since` falls back to `last_activity`. Completion evidence (Codex `turns_complete`) is kept apart from `idle`.
+- **Q3 Hidden after 60 minutes.** Home, menu bar, web and live grid hide a session whose status is not `needs_you` or
+  `working` and that has been quiet > 60 min; a repo with no rows left is not shown. A visible child keeps every
+  ancestor, found before any window drops it. Quiet is counted from the later of `last_activity` and `status_since`
+  (null ignored; a future time counts as now). One shared predicate in core, used by every dashboard; it filters
+  dashboard rows only, never the report the repo view and JSON history read.
+  `needs_you` never hides (a blocked session is what the tool exists to show); H8's 24 h hook limit still applies.
+  `sessions`, `overview --json`, `--since` and the repo view's history are not cut.
+- **Q4 Box colour = the most recently active session** (owner), not the most urgent. `working` counts as active now;
+  otherwise the latest `last_activity`; ties go to the more urgent status. So a needs-you session can sit in an orange
+  box; its own row, the box's counts and the top totals stay yellow. Decided once in Rust over top-level visible rows,
+  sent as the repo's `status` with per-repo `statuses` counts; TUI, Swift and web drop their own ranking and use it (old
+  JSON without it keeps today's look). The icon's number is `statuses.needs_you`, not the legacy `waiting` (it includes stuck).
+- **Q5 Timeline.** Bars use the harness colour again (Claude orange, Codex blue); each session gets an outline in its
+  status colour, dotted grey when idle.
+- **Q6 Power.** One transcript walk per tick; no `git` for an already mapped cwd; one `ps` per tick where possible.
+  Targets on this Mac: watch CPU at least 60 % lower than 1.22, cold start CPU at least 60 % lower.
+
+### Step 29.6 — One scan per tick (Codex)
+- Files: `crates/core/src/{scanner,open,probe,repo}.rs`, `crates/cli/src/{menubar,rows,tui}.rs`, their tests, `PROGRESS.md`
+- One pass discovers files once (one manifest for prefill, readers and resolver) and shares the raw inputs and the
+  liveness evidence. The windowed overview and the all-time sessions and links are each **assembled** from them with
+  today's rules (bursts are clipped to the window, links depend on listed endpoints), never filtered from one another.
+  `rows` reuses the scanner's repo map. Output stays identical.
+- Verify: a test counts real directory enumerations and child processes per warm `pass`: each transcript directory once,
+  no `git` for known cwds, at most one liveness `ps` and one snapshot `ps`. Differential tests, old path against new:
+  a burst crossing the window edge, an old parent of a new child, links, resolver. Every answer key exits 0 unchanged;
+  `TZ=UTC cargo test --workspace --locked` 0 failed; clippy, fmt. Claude: 30 s watch CPU and syscalls vs 1.22.
+
+### Step 29.7 — Cheaper cold start, slower ticks when quiet (Codex)
+- Files: `crates/core/src/scanner.rs` (and a new `crates/core/src/scan_cache.rs`), the parsed types it stores in
+  `crates/{claude,codex}/src/`, `crates/cli/src/{menubar,rows,web}.rs`, tests, `docs/{output-schema,reference}.md`, `PROGRESS.md`
+- No file is skipped: a link's evidence can sit in any old transcript. Parsed results are kept on disk in multi-link's
+  own state folder, keyed by path + the existing `Stamp` + a format version. Folder 0700, file 0600, written atomically;
+  entries of deleted transcripts are dropped at the next save; a missing, corrupt or old-version cache means a normal
+  full parse. Fixture mode (`--root`) neither reads nor writes it. Nothing under `~/.claude` or `~/.codex` is written.
+- `--watch` and the web loop tick every 3 s while the report changes or something is working, and every 10 s after 10
+  unchanged ticks ("unchanged" = the existing comparison without `now` and `phrase`); a change, an error or a recovery
+  returns to 3 s.
+- Verify: cached and uncached runs give equal output, also after append, truncate, replace and delete; corrupt and
+  old-version caches; permissions; two processes saving at once. Scripted-clock tests for both loops. Report keys
+  unchanged; stream keys may change only in timing (list them). Workspace tests, clippy, fmt. Claude: cold CPU vs 1.22.
+
+### Step 29.8 — Idle, hidden, box status in core and JSON (Codex)
+- Files: `crates/model/src/lib.rs`, `crates/core/src/{state,sessions,overview,live}.rs`, `crates/cli/src/{menubar,rows}.rs`,
+  `crates/tui/src/{view,home,live,theme,timeline}.rs` (timeline: words and completion only), tests, answer keys whose `status` / words / rows change for Q1-Q4 (list
+  each), `docs/output-schema.md`, `PROGRESS.md`
+- Verify: test first at 7:00 / 7:01 and 60:00 / 60:01; needs-you at 3 h still shown; old your-turn + working → working;
+  all-old repo gone; child keeps parent; `last_activity` and `status_since` far apart; a record-only session with no
+  activity; an old record-backed `working`; a Codex run still shown as complete after 7 min. Each on home, menu bar
+  and web rows; `sessions` and `overview` history unchanged apart from `status`. Workspace tests, clippy, fmt, keys. Claude checks each changed key by hand.
+
+### Step 29.9 — Terminal look (Codex)
+- Files: `crates/tui/src/{theme,home,timeline,live}.rs`, tests, TUI goldens, `PROGRESS.md`
+- Verify: workspace tests; Claude compares styled home and timeline renders with the board, 256 colours and NO_COLOR.
+
+### Step 29.10 — Menu bar layout (Codex)
+- Files: `apps/menubar/Sources/MenubarCore/{Model,Presentation}.swift`, `apps/menubar/Sources/MenubarApp/App.swift`,
+  `apps/menubar/Tests/MenubarCoreTests/*`, `PROGRESS.md`
+- Totals line; bold repo name with counts at right; status under the title, then `detail`; board spacing; icon `ml ◆N`;
+  the list grows with its content up to the screen's height before it scrolls (find why it stops short first).
+- Known: `.frame(maxHeight: 440)` is only a ceiling, so the MenuBarExtra host may propose less, and the fixture renderer
+  leaves the ScrollView out. Measure the content and give the list an explicit height, capped by the screen.
+- Verify: `(cd apps/menubar && swift test --disable-sandbox)` all pass; Claude: short and long lists; render over fixtures and the real popover beside the board.
+
+### Step 29.11 — Web page look (Codex)
+- Files: `crates/cli/web/{app.mjs,app.css}`, `crates/cli/web/tests/*`, `docs/boards/board27-mockup-t.html`, `PROGRESS.md`
+- Verify: node tests 0 failures; `sh fixtures/expected/web/check.sh` exit 0; Claude: light and dark beside the board.
+
+### Step 29.12 — Real check, docs, Release 1.23 (Claude)
+- Files: `README.md`, `docs/{design,reference}.md`, `docs/history/phase29-check.md`, `apps/menubar/Info.plist`,
+  `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`
+- Verify: the 29.5 list; before / after power table; the owner looks at the real menu bar, TUI and web **before** the
+  tag. Phase 28 moves to Release 1.24.
+
 ### Backlog (ordered, uncommitted)
 `hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost, terminal style in 27.2b), phone through Tailscale in Phase 28 (owner choice 2026-12-12, replacing "phone on LAN"; on hold), state colours in Phase 29 (board-states, palette G), timeline / step graph and browser notifications as Phases 30–31 · notarized download (if the owner enrolls).
 
 ## Review log
+
+### 2026-12-27 — Phase 29 round 4 critique (Codex, read-only, Codex loop)
+| # | Finding | Decision |
+| --- | --- | --- |
+| 1 | Skipping transcripts older than 24 h can lose links: a parent is found inside Claude transcripts | Accepted; the skip is dropped for an on-disk cache of parsed files, so output cannot change |
+| 2 | `idle` needs one shared visibility rule | Accepted: one core predicate (Q3), tested per surface |
+| 3 | "Quiet" has no defined clock | Accepted: later of `last_activity` and `status_since` |
+| 4 | Filtering in core would cut the history | Accepted: dashboard rows only; ancestors kept first |
+| 5 | Repo status not specified for each client; `waiting` includes stuck | Accepted: wire fields, all clients migrate, icon uses `needs_you` |
+| 6 | Counting refreshes does not prove Q6 | Accepted: count enumerations and child processes |
+| 7 | Windowed output is not a filter of the all-time output | Accepted: assemble each from shared inputs; differential tests |
+| 8 | Slower ticks change stream keys; web has its own loop | Accepted: both loops tested, only timing may change |
+| 9 | 29.8 omits `timeline.rs` completion | Accepted: added |
+| 10 | 440 pt is a ceiling | Accepted: explicit measured height |
 
 ### 2026-12-26 — Step 29.4c amends design H8 (Claude, found in the 29.5 real check)
 H8 said "no freshness limit" for hook `waiting`. That holds for a record-backed wait (H11), but a session killed at a
