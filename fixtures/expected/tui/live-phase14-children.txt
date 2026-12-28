@@ -44,7 +44,7 @@
   selected  codex · 14250000 · repo-p · started 12:00pm · active about 119 min in 1 stretch
             asked  “Read AGENTS.md, then do Step 3.0 in PLAN.md.”
 
- ● working   ◆ needs you   ✓ done   ! stuck   │ confirmed link   ╎ matched by time   ✓ exit 0   ✗ exit non-zero
+ ● working   ◆ needs you   ✓ done   ! stuck   ◌ idle   │ confirmed link   ╎ matched by time   ✓ exit 0
 
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ↑↓←→ move   enter repo view   s step graph   o open   f fork   esc back   q quit                           times UTC-8

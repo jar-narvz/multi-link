@@ -13,12 +13,13 @@ fn home_looks_follow_status_even_when_state_disagrees() {
     ))
     .unwrap();
     for (status, glyph, rgb, tint) in [
-        (Status::Working, "●", 0x4f9bff, 0x0f1522),
-        (Status::YourTurn, "✓", 0x5fd38a, 0x0f1712),
-        (Status::NeedsYou, "◆", 0xe8c468, 0x17150e),
-        (Status::Stuck, "!", 0xe86f6f, 0x1a1111),
-        (Status::Ended, "○", 0x8a919c, 0x0e1014),
-        (Status::Unknown, "?", 0x8a919c, 0x0e1014),
+        (Status::Working, "●", 0xcb7f45, 0x181410),
+        (Status::YourTurn, "✓", 0x76b08a, 0x101713),
+        (Status::NeedsYou, "◆", 0xd4bb6a, 0x171610),
+        (Status::Stuck, "!", 0xd17f7a, 0x191213),
+        (Status::Ended, "○", 0x8b9099, 0x0e1014),
+        (Status::Idle, "◌", 0x8b9099, 0x0e1014),
+        (Status::Unknown, "?", 0x8b9099, 0x0e1014),
     ] {
         let mut report = baseline.clone();
         report.repos.truncate(1);
@@ -45,4 +46,30 @@ fn home_looks_follow_status_even_when_state_disagrees() {
                 .all(|c| !c.modifier.contains(Modifier::DIM))
         );
     }
+}
+
+#[test]
+fn idle_home_outline_is_dotted_and_untinted() {
+    let mut report: OverviewReport = serde_json::from_str(include_str!(
+        "../../../fixtures/expected/phase29/overview.json"
+    ))
+    .unwrap();
+    report.repos.truncate(1);
+    report.repos[0].rows.truncate(1);
+    let multi_link_model::Row::Session(row) = &mut report.repos[0].rows[0] else {
+        panic!()
+    };
+    row.children.clear();
+    row.status = Status::Idle;
+    row.last_activity = report.now;
+    row.status_since = Some(report.now);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 120, 40));
+    render_home_with_options(&report, None, &HomeOptions::default(), buf.area, &mut buf);
+    assert!(
+        buf.content
+            .iter()
+            .any(|c| c.symbol() == "┊" && c.fg == Color::Rgb(139, 144, 153))
+    );
+    assert!(buf.content.iter().any(|c| c.symbol() == "┄"));
+    assert!(!buf.content.iter().any(|c| c.bg == Color::Rgb(16, 23, 19)));
 }

@@ -45,8 +45,8 @@ fn environment_selection_and_exact_palette_table() {
     assert_eq!(rgb.mode, ColorMode::Truecolor);
     assert_eq!(rgb, Theme::from_env(Some("24bit"), None));
     let expected = [
-        0x0E1014, 0x17150E, 0x0F1522, 0x222834, 0xD7DAE0, 0x9AA1AE, 0xF2A36B, 0x8A6448, 0x7DB3FF,
-        0x4F79B3, 0xE8C468, 0xE86F6F, 0x22262F, 0x2A2F3A, 0x5FD38A, 0x12151B, 0xE58AE5,
+        0x0E1014, 0x171610, 0x181410, 0x222834, 0xD7DAE0, 0x9AA1AE, 0xD3A283, 0x8A705E, 0x8FABCF,
+        0x60758E, 0xD4BB6A, 0xD17F7A, 0x22262F, 0x2A2F3A, 0x76B08A, 0x12151B, 0xB091B0,
     ];
     assert_eq!(
         colors(rgb),
@@ -57,7 +57,7 @@ fn environment_selection_and_exact_palette_table() {
     assert_eq!(
         colors(indexed),
         [
-            233, 234, 234, 234, 253, 248, 215, 137, 111, 67, 221, 203, 236, 238, 78, 234, 176
+            233, 233, 233, 235, 253, 247, 180, 95, 110, 66, 179, 174, 236, 236, 108, 233, 139
         ]
         .map(Color::Indexed)
     );
@@ -254,20 +254,20 @@ fn dumper_normalizes_blanks_and_keeps_every_visible_modifier_and_color_kind() {
 }
 
 #[test]
-fn palette_g_status_colors_and_tints_are_exact() {
+fn quiet_status_colors_and_tints_are_exact() {
     use multi_link_model::Status;
     for (mode, expected, backgrounds) in [
         (
             Some("truecolor"),
-            [0x4f9bff, 0x5fd38a, 0xe8c468, 0xe86f6f, 0x8a919c, 0x8a919c]
+            [0xcb7f45, 0x76b08a, 0xd4bb6a, 0xd17f7a, 0x8b9099, 0x8b9099]
                 .map(|n| Color::Rgb((n >> 16) as u8, (n >> 8) as u8, n as u8)),
-            [0x0f1522, 0x0f1712, 0x17150e, 0x1a1111, 0x0e1014, 0x0e1014]
+            [0x181410, 0x101713, 0x171610, 0x191213, 0x0e1014, 0x0e1014]
                 .map(|n| Color::Rgb((n >> 16) as u8, (n >> 8) as u8, n as u8)),
         ),
         (
             None,
-            [75, 78, 221, 203, 245, 245].map(Color::Indexed),
-            [234, 234, 234, 234, 233, 233].map(Color::Indexed),
+            [173, 108, 179, 174, 246, 246].map(Color::Indexed),
+            [233, 233, 233, 233, 233, 233].map(Color::Indexed),
         ),
     ] {
         let theme = Theme::from_env(mode, None);
@@ -287,4 +287,13 @@ fn palette_g_status_colors_and_tints_are_exact() {
             assert_eq!(theme.status_background(status), background);
         }
     }
+}
+
+#[test]
+fn quiet_indexed_roles_are_distinct_and_nearest() {
+    let t = Theme::from_env(None, None);
+    assert_eq!(
+        [t.working, t.claude, t.needs_you, t.done],
+        [173, 180, 179, 108].map(Color::Indexed)
+    );
 }

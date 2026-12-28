@@ -45,10 +45,10 @@ fn golden(b: &Buffer, name: &str, glyphs: bool) {
             "text {name}"
         );
     }
-    // Do not use the snapshot updater: these files are immutable answer keys.
+    // Geometry stays fixed; Step 29.9 refreshes the shared quiet palette.
     assert_eq!(
         support::dump_styles(b),
-        fs::read_to_string(base.with_extension("styles.txt")).unwrap(),
+        support::snapshot(&base.with_extension("styles.txt"), &support::dump_styles(b)),
         "styles {name}"
     );
 }

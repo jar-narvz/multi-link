@@ -266,7 +266,7 @@ fn example_draws_graph_html() {
     let live_html = fs::read_to_string(&out).unwrap();
     assert!(live_html.contains("┏"));
     assert!(html_text(&live_html).contains("● now"));
-    assert!(live_html.contains("#E58AE5"));
+    assert!(live_html.contains("#B091B0"));
 }
 
 #[test]
@@ -812,7 +812,7 @@ fn graph_theme_roles() {
     assert_eq!(truecolor.codex_strip, Color::Rgb(0x1E, 0x2A, 0x3D));
 
     let indexed = Theme::from_env(None, None);
-    assert_eq!(indexed.graph_selected, Color::Indexed(234));
+    assert_eq!(indexed.graph_selected, Color::Indexed(235));
     assert_eq!(indexed.codex_box, Color::Indexed(234));
     assert_eq!(indexed.claude_strip, Color::Indexed(236));
     assert_eq!(indexed.codex_strip, Color::Indexed(236));

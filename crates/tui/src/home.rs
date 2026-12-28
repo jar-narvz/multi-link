@@ -388,7 +388,14 @@ fn draw_group(
     } else {
         1
     };
-    box_rows(body, y, inside as u16, border, bg);
+    box_rows(
+        body,
+        y,
+        inside as u16,
+        border,
+        bg,
+        status == multi_link_model::Status::Idle,
+    );
     y += 1;
     let name = basename(&g.repo);
     body.set_string(
@@ -573,20 +580,22 @@ fn activity_summary(rows: &[&SessionRow], rest: &[&SessionRow], period: String) 
         }
     }
 }
-fn box_rows(buf: &mut Buffer, y: u16, inside: u16, border: Color, bg: Color) {
+fn box_rows(buf: &mut Buffer, y: u16, inside: u16, border: Color, bg: Color, idle: bool) {
+    let horizontal = if idle { "┄" } else { "─" };
+    let vertical = if idle { "┊" } else { "│" };
     let w = buf.area.width;
     for (dy, left, right) in [(0, "╭", "╮"), (inside + 1, "╰", "╯")] {
         buf.set_string(
             1,
             y + dy,
-            format!("{left}{}{right}", "─".repeat(usize::from(w - 4))),
+            format!("{left}{}{right}", horizontal.repeat(usize::from(w - 4))),
             Style::default().fg(border),
         );
     }
     for dy in 1..=inside {
         buf.set_style(Rect::new(2, y + dy, w - 4, 1), Style::default().bg(bg));
         for x in [1, w - 2] {
-            buf[(x, y + dy)].set_symbol("│").set_fg(border);
+            buf[(x, y + dy)].set_symbol(vertical).set_fg(border);
         }
     }
 }

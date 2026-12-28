@@ -33,7 +33,7 @@
   selected  claude · 14130000 · repo-n · started 1:30pm · active about 10 min in 3 stretches
             asked  “looks fine, commit step 4.1”
 
- ● working   ◆ needs you   ✓ done   ! stuck   │ confirmed link   ╎ matched by time   ✓ exit 0   ✗ exit non-zero
+ ● working   ◆ needs you   ✓ done   ! stuck   ◌ idle   │ confirmed link   ╎ matched by time   ✓ exit 0
 
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ↑↓←→ move   enter repo view   s step graph   o open   f fork   esc back   q quit                           times UTC-8

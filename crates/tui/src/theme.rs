@@ -1,4 +1,4 @@
-//! Palette G. Environment access belongs to the CLI; selection here is deterministic.
+//! Quiet board palette. Environment access belongs to the CLI; selection here is deterministic.
 use std::ffi::OsStr;
 
 use ratatui::{
@@ -53,6 +53,8 @@ impl Theme {
         } else {
             ColorMode::Indexed
         };
+        // Indexed roles use the nearest xterm RGB entry (16–255). Faint tints
+        // collapse to the screen colour rather than becoming heavier grey fills.
         let color = |r, g, b, index| match mode {
             ColorMode::Truecolor => Color::Rgb(r, g, b),
             ColorMode::Indexed => Color::Indexed(index),
@@ -61,27 +63,27 @@ impl Theme {
         Self {
             mode,
             screen: color(0x0E, 0x10, 0x14, 233),
-            waiting_card: color(0x17, 0x15, 0x0E, 234),
-            busy_card: color(0x0F, 0x15, 0x22, 234),
-            your_turn_card: color(0x0F, 0x17, 0x12, 234),
-            stuck_card: color(0x1A, 0x11, 0x11, 234),
-            working: color(0x4F, 0x9B, 0xFF, 75),
-            ended: color(0x8A, 0x91, 0x9C, 245),
-            selected: color(0x22, 0x28, 0x34, 234),
+            waiting_card: color(0x17, 0x16, 0x10, 233),
+            busy_card: color(0x18, 0x14, 0x10, 233),
+            your_turn_card: color(0x10, 0x17, 0x13, 233),
+            stuck_card: color(0x19, 0x12, 0x13, 233),
+            working: color(0xCB, 0x7F, 0x45, 173),
+            ended: color(0x8B, 0x90, 0x99, 246),
+            selected: color(0x22, 0x28, 0x34, 235),
             text: color(0xD7, 0xDA, 0xE0, 253),
-            secondary: color(0x9A, 0xA1, 0xAE, 248),
-            claude: color(0xF2, 0xA3, 0x6B, 215),
-            claude_dim: color(0x8A, 0x64, 0x48, 137),
-            codex: color(0x7D, 0xB3, 0xFF, 111),
-            codex_dim: color(0x4F, 0x79, 0xB3, 67),
-            needs_you: color(0xE8, 0xC4, 0x68, 221),
-            warning: color(0xE8, 0x6F, 0x6F, 203),
+            secondary: color(0x9A, 0xA1, 0xAE, 247),
+            claude: color(0xD3, 0xA2, 0x83, 180),
+            claude_dim: color(0x8A, 0x70, 0x5E, 95),
+            codex: color(0x8F, 0xAB, 0xCF, 110),
+            codex_dim: color(0x60, 0x75, 0x8E, 66),
+            needs_you: color(0xD4, 0xBB, 0x6A, 179),
+            warning: color(0xD1, 0x7F, 0x7A, 174),
             track: color(0x22, 0x26, 0x2F, 236),
-            border: color(0x2A, 0x2F, 0x3A, 238),
-            now: color(0xE5, 0x8A, 0xE5, 176),
-            done: color(0x5F, 0xD3, 0x8A, 78),
-            child: color(0x12, 0x15, 0x1B, 234),
-            graph_selected: color(0x1B, 0x21, 0x30, 234),
+            border: color(0x2A, 0x2F, 0x3A, 236),
+            now: color(0xB0, 0x91, 0xB0, 139),
+            done: color(0x76, 0xB0, 0x8A, 108),
+            child: color(0x12, 0x15, 0x1B, 233),
+            graph_selected: color(0x1B, 0x21, 0x30, 235),
             codex_box: color(0x12, 0x1A, 0x26, 234),
             claude_strip: color(0x3A, 0x2A, 0x1F, 236),
             codex_strip: color(0x1E, 0x2A, 0x3D, 236),

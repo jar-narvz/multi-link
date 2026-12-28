@@ -111,20 +111,24 @@ fn coordinator_tree_draws_nested_with_indent_and_started_sub_lines() {
         "Codex: {}",
         rows[4]
     );
-    assert!(subs[0].starts_with("    main · "), "K sub: {}", subs[0]);
     assert!(
-        subs[1].starts_with("      started by this session · 9:10am "),
+        subs[0].starts_with("    ? state unknown · main "),
+        "K sub: {}",
+        subs[0]
+    );
+    assert!(
+        subs[1].starts_with("      ? state unknown · started by this… "),
         "B sub: {}",
         subs[1]
     );
-    assert!(subs[2].starts_with("      started by this session · 9:05am "));
+    assert!(subs[2].starts_with("      ? state unknown · started by this… "));
     assert!(
-        subs[3].starts_with("▌       started by this session · 9:25am "),
+        subs[3].starts_with("▌       ● working · 3 min · started by… "),
         "A2 sub: {}",
         subs[3]
     );
     assert!(
-        subs[4].starts_with("        confirmed · 2 s after the call "),
+        subs[4].starts_with("        ○ done 9:28am · confirmed · 2 s… "),
         "Codex sub: {}",
         subs[4]
     );
@@ -160,11 +164,14 @@ fn started_sub_line_uses_the_view_offset() {
     let b = render(
         &r,
         options(UtcOffset::from_hms(-8, 0, 0).unwrap()),
-        160,
+        79,
         80,
         0,
     );
-    assert!(line(&b, lane_y(16) + 1).starts_with("        started by this session · 1:25am"));
+    assert!(
+        line(&b, lane_y(16) + 1)
+            .starts_with("        ● working · 3 min · started by this session · 1:25am")
+    );
 }
 
 #[test]
@@ -172,7 +179,10 @@ fn narrow_list_keeps_indent() {
     let r = report();
     let b = render(&r, options(UtcOffset::UTC), 70, 80, 0);
     assert!(line(&b, lane_y(16)).starts_with("     └▸ claude "));
-    assert!(line(&b, lane_y(16) + 1).starts_with("        started by this session · 9:25am"));
+    assert!(
+        line(&b, lane_y(16) + 1)
+            .starts_with("        ● working · 3 min · started by this session · 9:25am")
+    );
 }
 
 fn refresh(overview: OverviewReport) -> Result<Box<Refresh>, String> {

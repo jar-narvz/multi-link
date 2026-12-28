@@ -606,3 +606,37 @@ fn home_names_the_window_in_header_counts_and_activity_summary() {
     );
     assert!(text(&buf).contains("2 older sessions, none active in the last 16h · enter shows all"));
 }
+
+#[test]
+fn quiet_home_fallback_palettes_match_styled_goldens() {
+    use multi_link_tui::theme::Theme;
+    let report = load("fixtures/expected/phase29/overview.json");
+    for (suffix, theme) in [
+        ("256", Theme::from_env(None, None)),
+        (
+            "nocolor",
+            Theme::from_env(None, Some(std::ffi::OsStr::new("1"))),
+        ),
+    ] {
+        let mut b = Buffer::empty(Rect::new(0, 0, 160, 60));
+        render_home_with_options(
+            &report,
+            None,
+            &HomeOptions {
+                theme,
+                ..HomeOptions::default()
+            },
+            b.area,
+            &mut b,
+        );
+        let dir = repo_root().join("fixtures/expected/tui");
+        let styles = support::dump_styles(&b);
+        assert_eq!(
+            styles,
+            support::snapshot(
+                &dir.join(format!("quiet-home-{suffix}.styles.txt")),
+                &styles
+            )
+        );
+    }
+}

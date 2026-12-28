@@ -356,10 +356,25 @@ fn connector(lane: &Lane<'_>) -> Option<(i64, &'static str)> {
         },
     ))
 }
-fn done(r: &SessionRow) -> bool {
-    r.harness == Harness::Codex
-        && (r.state_evidence == multi_link_model::StateEvidence::TurnsComplete
-            || r.status == multi_link_model::Status::Ended)
+
+/// Keep word boundaries for link prose, but retain a visible prefix of an
+/// unbroken branch/path (including wide characters) instead of only an ellipsis.
+fn compact_fit(text: &str, width: u16) -> String {
+    let fitted = fit(text, usize::from(width));
+    if fitted != "…" || width <= 1 {
+        return fitted;
+    }
+    let mut prefix = String::new();
+    let mut used = 0;
+    for ch in text.chars() {
+        let cells = Span::raw(ch.to_string()).width() as u16;
+        if used + cells >= width {
+            break;
+        }
+        prefix.push(ch);
+        used += cells;
+    }
+    format!("{prefix}…")
 }
 
 pub fn render_timeline(
@@ -540,22 +555,59 @@ fn draw_repo(
     };
     scene.draw_header(&mut p, window, first, last);
     scene.draw_axis(&mut p);
-    let bottom = h.saturating_sub(11);
-    let body_end = if h >= 18 { bottom } else { h.saturating_sub(1) };
-    let body_start = if h >= 9 {
+    let bottom = h.saturating_sub(11).max(8);
+    let body_end = if h >= 18 {
+        bottom
+    } else if h == 4 {
+        h - 1
+    } else if h > 4 {
+        h - 2
+    } else {
+        h
+    };
+    let body_start = if h >= 10 {
         6
     } else if h >= 4 {
-        2.min(body_end)
+        2.min(body_end.saturating_sub(2))
     } else {
         0
     };
     let capacity = body_end.saturating_sub(body_start);
-    let first_lane = selection.map_or(0, |s| {
-        s.saturating_sub(usize::from(capacity.saturating_sub(2) / 3))
-    });
+    // Four rows per box, with a routing row between boxes. Fall back as a whole
+    // before outlines would hide any lane that the compact layout could show.
+    let outlined = bars
+        && !scene.lanes.is_empty()
+        && usize::from(capacity + 1) >= scene.lanes.len().saturating_mul(5)
+        && scene.lanes.iter().all(|lane| {
+            let hx = if lane.parent.is_some() {
+                (6 + 2 * lane.depth.saturating_sub(1)).min(MAX_HARNESS_X)
+            } else {
+                3
+            };
+            usize::from(w)
+                >= usize::from(hx)
+                    + 7
+                    + 8
+                    + Span::raw(scene.subline(lane)).width()
+                    + Span::raw(scene.status_label(lane.session)).width()
+                    + 5
+        });
+    let stride = if outlined { 5 } else { 3 };
+    let visible_count = if outlined {
+        scene.lanes.len()
+    } else {
+        usize::from((capacity + 1) / 3).max(usize::from(capacity > 0))
+    };
+    let first_lane = selection.map_or(0, |s| s.saturating_sub(visible_count.saturating_sub(1)));
     let mut positions = Vec::new();
-    let mut y = body_start;
-    for (i, lane) in scene.lanes.iter().enumerate().skip(first_lane) {
+    let mut y = body_start + u16::from(outlined);
+    for (i, lane) in scene
+        .lanes
+        .iter()
+        .enumerate()
+        .skip(first_lane)
+        .take(visible_count)
+    {
         if y >= body_end {
             break;
         }
@@ -566,29 +618,53 @@ fn draw_repo(
         } else {
             t.screen
         };
-        p.background(y, bg);
-        if y + 1 < body_end {
-            p.background(y + 1, bg);
+        if outlined {
+            for row in y - 1..=y {
+                for x in 2..w - 2 {
+                    p.buf[(x, row)].set_style(Style::default().bg(bg));
+                }
+            }
+        } else {
+            p.background(y, bg);
+            if y + 1 < body_end {
+                p.background(y + 1, bg);
+            }
         }
         positions.push((i, y, bg));
-        y = y.saturating_add(3);
+        y = y.saturating_add(stride);
     }
     let grid_end = y.saturating_sub(1).min(body_end.saturating_sub(1));
-    scene.draw_grid(&mut p, body_start.saturating_sub(1), grid_end);
-    scene.draw_links(&mut p, &positions);
+    // Route vertical decoration only through activity and inter-box rows.
+    let route_row = |row| {
+        !outlined
+            || positions
+                .iter()
+                .all(|&(_, bar, _)| row != bar - 2 && row != bar - 1 && row != bar + 1)
+    };
+    for row in body_start.saturating_sub(1)..=grid_end {
+        if route_row(row) {
+            scene.draw_grid(&mut p, row, row);
+        }
+    }
+    if !outlined {
+        scene.draw_links(&mut p, &positions, false);
+    }
     if !positions.is_empty() {
-        scene.draw_now(
-            &mut p,
-            body_start.saturating_sub(1),
-            grid_end.min(h.saturating_sub(3)),
-        );
+        for row in body_start.saturating_sub(1)..=grid_end.min(h.saturating_sub(3)) {
+            if route_row(row) {
+                scene.draw_now(&mut p, row, row);
+            }
+        }
+    }
+    if outlined {
+        scene.draw_links(&mut p, &positions, true);
     }
     for &(i, y, bg) in &positions {
-        scene.draw_lane(&mut p, i, y, bg, body_end);
-    }
-    if bars {
-        for &(i, y, bg) in &positions {
-            scene.draw_done(&mut p, scene.lanes[i].session, y, bg, &positions);
+        if outlined {
+            scene.draw_outline(&mut p, i, y);
+            scene.draw_box(&mut p, i, y, bg);
+        } else {
+            scene.draw_lane(&mut p, i, y, bg, body_end);
         }
     }
     if scene.lanes.is_empty() {
@@ -600,12 +676,38 @@ fn draw_repo(
             t.screen,
         );
     }
-    scene.draw_imports(&mut p, y, body_end);
+    let hidden = scene.lanes.len().saturating_sub(positions.len());
+    // A compact lane owns its label and sub line; an outlined lane also owns
+    // its bottom border. The following row is free even when no full stride fits.
+    let free_row = positions.last().map_or(body_start, |&(_, y, _)| y + 2);
+    if hidden > 0 {
+        let note = format!(
+            "{hidden} session{} hidden · ↑↓ scroll",
+            if hidden == 1 { "" } else { "s" }
+        );
+        let row = if free_row < body_end {
+            Some(body_end - 1)
+        } else if body_start > 2 {
+            Some(2)
+        } else if body_start > 0 {
+            Some(0)
+        } else {
+            None
+        };
+        if let Some(row) = row {
+            p.background(row, t.screen);
+            p.put(2, row, &note, t.secondary, t.screen);
+        }
+    } else {
+        scene.draw_imports(&mut p, free_row, body_end);
+    }
     if h >= 18 {
         scene.draw_selected(&mut p, bottom);
-        scene.draw_legend(&mut p);
+        scene.draw_legend(&mut p, &positions);
     }
-    scene.draw_footer(&mut p);
+    if h >= 4 {
+        scene.draw_footer(&mut p);
+    }
 }
 
 /// Shared geometry keeps axis, grid, links and bars on the same columns.
@@ -772,7 +874,7 @@ impl RepoScene<'_> {
         }
     }
 
-    fn draw_links(&self, p: &mut Paint<'_>, positions: &[(usize, u16, Color)]) {
+    fn draw_links(&self, p: &mut Paint<'_>, positions: &[(usize, u16, Color)], outlined: bool) {
         let lanes = &self.lanes;
         let axis = &self.axis;
         let bars = self.bars;
@@ -787,12 +889,125 @@ impl RepoScene<'_> {
                 && bars
                 && let Some(x) = axis.col(at)
             {
-                for y in py + 1..cy {
-                    let bg = p.buf[(0, y)].bg;
+                for y in py + u16::from(!outlined)..cy {
+                    if outlined
+                        && positions
+                            .iter()
+                            .any(|&(_, bar, _)| y == bar - 2 || y == bar - 1 || y == bar + 1)
+                    {
+                        continue;
+                    }
+                    let bg = p.buf[(44 + x, y)].bg;
                     p.put(44 + x, y, glyph, t.secondary, bg);
                 }
             }
         }
+    }
+    fn draw_outline(&self, p: &mut Paint<'_>, i: usize, y: u16) {
+        let t = self.options.theme;
+        let r = self.lanes[i].session;
+        let bg = t.screen;
+        let color = t.status_color(r.status);
+        let idle = r.status == multi_link_model::Status::Idle;
+        let horizontal = if idle { "┄" } else { "─" };
+        let vertical = if idle { "┊" } else { "│" };
+        let w = p.buf.area.width;
+        for (row, left, right) in [(y - 2, "╭", "╮"), (y + 1, "╰", "╯")] {
+            p.text(
+                2,
+                row,
+                &horizontal.repeat(usize::from(w.saturating_sub(4))),
+                w - 3,
+                color,
+                bg,
+            );
+            p.put(1, row, left, color, bg);
+            p.put(w - 2, row, right, color, bg);
+        }
+        for row in y - 1..=y {
+            p.put(1, row, vertical, color, bg);
+            p.put(w - 2, row, vertical, color, bg);
+        }
+    }
+    fn status_label(&self, r: &SessionRow) -> String {
+        format!(
+            "{} {}",
+            view::status_glyph(r.status),
+            view::status(r, self.report.now, self.options.offset)
+        )
+    }
+    fn draw_box(&self, p: &mut Paint<'_>, i: usize, y: u16, bg: Color) {
+        let t = self.options.theme;
+        let lane = &self.lanes[i];
+        let r = lane.session;
+        let w = p.buf.area.width;
+        let color = if r.imported {
+            t.secondary
+        } else if r.harness == Harness::Claude {
+            t.claude
+        } else {
+            t.codex
+        };
+        let hx = if lane.parent.is_some() {
+            (6 + 2 * lane.depth.saturating_sub(1)).min(MAX_HARNESS_X)
+        } else {
+            3
+        };
+        if self.selection == Some(i) {
+            for row in y - 1..=y {
+                p.put(0, row, "▌", t.status_color(r.status), t.screen);
+            }
+        }
+        if lane.parent.is_some() {
+            p.put(hx - 3, y - 1, "└▸", t.secondary, bg);
+        }
+        let harness = if r.harness == Harness::Claude {
+            "claude"
+        } else {
+            "codex"
+        };
+        p.put(hx, y - 1, harness, color, bg);
+        let status = self.status_label(r);
+        let status_x = w.saturating_sub(3 + Span::raw(&status).width() as u16);
+        let lx = hx + harness.len() as u16 + 1;
+        let sub = self.subline(lane);
+        // Reserve the link/place words before fitting the title. Neither can collide
+        // with the status phrase, even when the axis or a parent link is underneath.
+        let room = status_x.saturating_sub(lx + 1);
+        let sub_width = (Span::raw(&sub).width() as u16).min(room);
+        let title_width = room.saturating_sub(sub_width + u16::from(sub_width > 0));
+        let label = if r.imported {
+            format!("import · {}", view::home_label(self.group, r))
+        } else {
+            view::home_label(self.group, r)
+        };
+        p.text(
+            lx,
+            y - 1,
+            &fit(&label, usize::from(title_width)),
+            title_width,
+            t.text,
+            bg,
+        );
+        if sub_width > 0 {
+            p.text(
+                lx + title_width + 1,
+                y - 1,
+                &sub,
+                sub_width,
+                t.secondary,
+                bg,
+            );
+        }
+        p.text(
+            status_x,
+            y - 1,
+            &status,
+            w - 3 - status_x,
+            t.status_color(r.status),
+            bg,
+        );
+        self.draw_bars(p, r, y, color, bg);
     }
     fn draw_lane(&self, p: &mut Paint<'_>, i: usize, y: u16, bg: Color, body_end: u16) {
         let group = self.group;
@@ -842,6 +1057,8 @@ impl RepoScene<'_> {
         } else {
             9
         };
+        let status = self.status_label(r);
+        let status_width = Span::raw(&status).width() as u16;
         let label_width = if bars {
             42u16.saturating_sub(lx)
         } else {
@@ -862,25 +1079,47 @@ impl RepoScene<'_> {
             if r.imported { t.secondary } else { t.text },
             bg,
         );
-        let sub = self.subline(lane);
+        // Every compact lane says its status first on the sub line. Reserve it
+        // before fitting place/link text, and keep text out of the routing columns.
         if y + 1 < body_end {
-            let sx = if child { hx } else { 4 };
-            // Depth 1 keeps its Phase 6 widths; deeper sub lines stop before the bar gap too.
-            let room = if bars && lane.depth >= 2 {
-                42u16.saturating_sub(sx)
+            let sub = self.subline(lane);
+            let right = if bars {
+                42
             } else {
-                w.saturating_sub(sx + 1)
+                w.saturating_sub(u16::from(w > 1))
             };
-            p.text(sx, y + 1, &sub, room, t.secondary, bg);
+            let link_width = if child && sub.starts_with("matched by time") {
+                15
+            } else if child && sub.starts_with("confirmed") {
+                9
+            } else {
+                0
+            };
+            let wanted = if child { hx } else { 4 };
+            let sx = wanted
+                .min(right.saturating_sub(
+                    status_width + if link_width > 0 { link_width + 3 } else { 0 },
+                ));
+            let room = right.saturating_sub(sx);
+            p.text(sx, y + 1, &status, room, t.status_color(r.status), bg);
+            let rest_room = room.saturating_sub(status_width + 3);
+            if rest_room > 0 && !sub.is_empty() {
+                p.text(
+                    sx + status_width,
+                    y + 1,
+                    &format!(" · {}", compact_fit(&sub, rest_room)),
+                    rest_room + 3,
+                    t.secondary,
+                    bg,
+                );
+            }
         }
         if self.bars {
-            self.draw_bars(p, r, y, t.status_color(r.status), bg);
+            self.draw_bars(p, r, y, color, bg);
         }
     }
     fn subline(&self, lane: &Lane<'_>) -> String {
-        let report = self.report;
         let links = self.links;
-        let o = self.options;
         let r = lane.session;
         if view::started_child(r, lane.parent) {
             format!(
@@ -903,17 +1142,14 @@ impl RepoScene<'_> {
                 })
                 .unwrap_or_default()
         } else {
-            let place = view::place(r);
-            let mut sub = if place.is_empty() {
-                String::new()
-            } else {
-                format!("{place} · ")
-            };
-            sub += &view::status(r, report.now, o.offset);
+            let mut sub = view::place(r).to_owned();
             if let Some(l) = links.links.iter().find(|l| {
                 l.r#match == Match::Ambiguous && l.candidates.iter().any(|c| c.id == r.id)
             }) {
-                sub += &format!(" · {}", view::link_words(l));
+                if !sub.is_empty() {
+                    sub += " · ";
+                }
+                sub += &view::link_words(l);
             }
             sub
         }
@@ -941,66 +1177,6 @@ impl RepoScene<'_> {
             p.put(45 + x, y, "◆", t.needs_you, bg);
         }
     }
-    fn draw_done(
-        &self,
-        p: &mut Paint<'_>,
-        r: &SessionRow,
-        y: u16,
-        bg: Color,
-        positions: &[(usize, u16, Color)],
-    ) {
-        let axis = &self.axis;
-        let Some(x) = r
-            .activity
-            .last()
-            .filter(|_| done(r))
-            .and_then(|b| axis.col(b.to.epoch_ms()))
-            .filter(|x| x + 1 < axis.cells)
-        else {
-            return;
-        };
-        let label = format!(" {} {}", view::status_glyph(r.status), "done");
-        let width = Span::raw(&label).width() as u16;
-        let space = x + 1..=x + width;
-        let blocked = x + width >= axis.cells
-            || space
-                .clone()
-                .any(|col| p.buf[(44 + col, y)].symbol() == "█")
-            || axis
-                .folds
-                .iter()
-                .any(|f| space.start() < &(f.x + 5) && space.end() >= &f.x)
-            || positions.iter().any(|&(i, cy, _)| {
-                let lane = &self.lanes[i];
-                lane.parent
-                    .and_then(|parent| {
-                        let (at, _) = connector(lane)?;
-                        let (_, py, _) = positions
-                            .iter()
-                            .find(|&&(j, _, _)| self.lanes[j].session.id == parent)?;
-                        let col = axis.col(at)?;
-                        Some(*py < y && y < cy && space.contains(&col))
-                    })
-                    .unwrap_or(false)
-            });
-        if blocked {
-            p.put(
-                45 + x,
-                y,
-                view::status_glyph(r.status),
-                self.options.theme.status_color(r.status),
-                bg,
-            );
-        } else {
-            p.put(
-                45 + x,
-                y,
-                &label,
-                self.options.theme.status_color(r.status),
-                bg,
-            );
-        }
-    }
     fn draw_imports(&self, p: &mut Paint<'_>, y: u16, body_end: u16) {
         let report = self.report;
         let group = self.group;
@@ -1008,6 +1184,7 @@ impl RepoScene<'_> {
         let t = self.options.theme;
         let imports: Vec<_> = view::sessions(group).filter(|r| r.imported).collect();
         if !o.imports && !imports.is_empty() && y < body_end {
+            p.background(y, t.screen);
             let a = imports.iter().map(|r| r.last_activity).min().unwrap();
             let b = imports.iter().map(|r| r.last_activity).max().unwrap();
             let times = if a == b {
@@ -1091,20 +1268,41 @@ impl RepoScene<'_> {
             p.keys(bottom + 2, 12, &[("o", open), ("f", "fork")], w);
         }
     }
-    fn draw_legend(&self, p: &mut Paint<'_>) {
+    fn draw_legend(&self, p: &mut Paint<'_>, positions: &[(usize, u16, Color)]) {
         let w = p.buf.area.width;
         let h = p.buf.area.height;
         let t = self.options.theme;
         let mut x = 1;
-        for (glyph, words, color) in [
-            ("●", "working", t.working),
-            ("◇", "your turn", t.done),
+        let linked = positions.iter().any(|&(i, _, _)| {
+            self.lanes[i].parent.is_some_and(|parent| {
+                connector(&self.lanes[i]).is_some()
+                    && positions
+                        .iter()
+                        .any(|&(j, _, _)| self.lanes[j].session.id == parent)
+            })
+        });
+        let links = [
             ("│", "confirmed link", t.secondary),
             ("╎", "matched by time", t.secondary),
+        ];
+        let mut entries = vec![
+            ("●", "working", t.working),
+            ("✓", "done", t.done),
+            ("◌", "idle", t.ended),
+        ];
+        if linked {
+            entries.extend(links);
+        }
+        entries.extend([
             ("◆", "needs you", t.needs_you),
-            ("≈", "idle folded", t.secondary),
+            ("!", "stuck", t.warning),
             ("○", "ended", t.ended),
-        ] {
+        ]);
+        if !linked {
+            entries.extend(links);
+        }
+        entries.push(("≈", "idle folded", t.secondary));
+        for (glyph, words, color) in entries {
             let n = words.len() as u16 + 2;
             if x + n > w {
                 break;
@@ -1125,9 +1323,11 @@ impl RepoScene<'_> {
         let w = p.buf.area.width;
         let h = p.buf.area.height;
         let t = self.options.theme;
-        if h >= 2 {
+        if h > 4 {
+            p.background(h - 2, t.screen);
             p.rule(h - 2);
         }
+        p.background(h - 1, t.screen);
         let right = format!("times {}", view::offset_label(o.offset));
         let rx = w.saturating_sub(right.len() as u16 + 1);
         p.keys(
@@ -1156,7 +1356,7 @@ impl RepoScene<'_> {
         let t = self.options.theme;
         if bars {
             for y in start..=end {
-                let bg = p.buf[(0, y)].bg;
+                let bg = p.buf[(44, y)].bg;
                 for &(_, x, _) in ticks {
                     p.put(44 + x, y, "│", t.track, bg);
                 }

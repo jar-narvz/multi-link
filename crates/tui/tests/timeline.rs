@@ -140,7 +140,8 @@ fn empty_window() {
 fn confirmed_vs_matched_link_lines() {
     let mut r = report();
     let b = normal();
-    assert_eq!(b[(113, 7)].symbol(), "╎");
+    assert_eq!(b[(113, 9)].symbol(), "╎");
+    assert_eq!(b[(113, 9)].symbol(), "╎");
     let g = r
         .repos
         .iter_mut()
@@ -151,7 +152,7 @@ fn confirmed_vs_matched_link_lines() {
     };
     parent.children[0].handoffs[0].r#match = multi_link_model::Match::Exact;
     let b = render(&r, options(), TimeWindow::default_for(&r), 120);
-    assert_eq!(b[(113, 7)].symbol(), "│");
+    assert_eq!(b[(113, 9)].symbol(), "│");
     assert!(text(&b).contains("confirmed · 12 s after the call"));
 }
 #[test]
@@ -178,8 +179,8 @@ fn ambiguous_child_top_level() {
     g.rows.push(Row::Session(child));
     let b = render(&r, options(), TimeWindow::default_for(&r), 120);
     let s = text(&b);
-    assert!(s.lines().nth(6).unwrap().starts_with("▌ codex"));
-    assert!(s.lines().nth(7).unwrap().contains("1 possible runs"));
+    assert!(s.lines().nth(6).unwrap().starts_with("▌│ codex"));
+    assert!(s.lines().nth(6).unwrap().contains("1 possible runs"));
     assert!(!s.contains("└▸"));
 }
 #[test]
@@ -195,8 +196,8 @@ fn bar_clipped_at_window_start() {
         w,
         120,
     );
-    assert_eq!(b[(44, 6)].symbol(), "█");
-    assert_eq!(b[(44, 12)].symbol(), "│");
+    assert_eq!(b[(44, 7)].symbol(), "█");
+    assert_eq!(b[(44, 17)].symbol(), "│");
 }
 #[test]
 fn imports_on_off() {
@@ -285,8 +286,8 @@ fn waiting_mark_follows_the_last_recorded_burst() {
     parent.state = multi_link_model::State::Waiting;
     parent.status = multi_link_model::Status::NeedsYou;
     let b = render(&r, options(), TimeWindow::default_for(&r), 120);
-    assert_eq!(b[(116, 6)].symbol(), "◆");
-    assert_eq!(b[(116, 6)].fg, options().theme.needs_you);
+    assert_eq!(b[(116, 7)].symbol(), "◆");
+    assert_eq!(b[(116, 7)].fg, options().theme.needs_you);
 }
 
 #[test]
@@ -306,7 +307,7 @@ fn empty_and_inverted_explicit_windows_have_no_bars() {
             120,
         );
         for y in 5..15 {
-            assert!(!(44..118).any(|x| matches!(b[(x, y)].symbol(), "█" | "◆" | "○")));
+            assert!(!(44..118).any(|x| b[(x, y)].symbol() == "█"));
         }
     }
 }
@@ -407,30 +408,39 @@ fn completion_report(end: i64) -> OverviewReport {
     group.rows = vec![Row::Session(row)];
     r
 }
+// Exercise compact completion status without adding a label on the activity bar.
 fn completion_render(r: &OverviewReport, mut o: RepoOptions) -> Buffer {
     o.fitted = false;
-    render(
+    let group = r.repos.iter().find(|g| g.repo.ends_with("repo-r")).unwrap();
+    let count = multi_link_tui::view::sessions(group).count() as u16;
+    let mut b = Buffer::empty(Rect::new(0, 0, 120, 17 + count * 3));
+    render_repo(
         r,
-        o,
+        &links(r),
+        "/home/dev/repo-r",
         TimeWindow::new(completion_time(0), completion_time(74)),
-        120,
-    )
+        Some(0),
+        &o,
+        b.area,
+        &mut b,
+    );
+    b
 }
 fn cells(b: &Buffer, y: u16, from: u16, to: u16) -> String {
     (from..to).map(|x| b[(x, y)].symbol()).collect()
 }
 
 #[test]
-fn done_label_with_room_uses_done_colour_and_survives_no_color() {
+fn compact_completion_status_uses_ended_colour_and_survives_no_color() {
     // The 74-minute window has exactly 74 bar cells, including an exact-fit case.
     for end in [10, 66] {
         let r = completion_report(end);
         let x = 44 + end as u16;
         let b = completion_render(&r, options());
-        assert_eq!(cells(&b, 6, x, x + 8), "█ ○ done");
-        for col in x + 2..x + 8 {
-            assert_eq!(b[(col, 6)].fg, options().theme.ended);
-        }
+        assert_eq!(b[(x, 6)].symbol(), "█");
+        assert!(!(x + 1..118).any(|col| matches!(b[(col, 6)].symbol(), "○" | "✓" | "◌")));
+        assert!(cells(&b, 7, 0, 42).contains("○ done"));
+        assert_eq!(b[(4, 7)].fg, options().theme.ended);
         let plain = completion_render(
             &r,
             RepoOptions {
@@ -452,19 +462,19 @@ fn done_label_with_room_uses_done_colour_and_survives_no_color() {
 }
 
 #[test]
-fn done_label_without_room_at_edge_keeps_adjacent_check() {
+fn compact_completion_at_edge_keeps_only_the_subline_status() {
     for end in [67, 68, 72] {
         let r = completion_report(end);
         let b = completion_render(&r, options());
         let x = 44 + end as u16;
-        assert_eq!(cells(&b, 6, x, x + 2), "█○");
-        assert_eq!(b[(x + 1, 6)].fg, options().theme.ended);
+        assert_eq!(cells(&b, 6, x, x + 2), if end == 72 { "█┃" } else { "█ " });
+        assert!(cells(&b, 7, 0, 42).contains("○ done"));
         assert!(!cells(&b, 6, 44, 118).contains("done"));
     }
 }
 
 #[test]
-fn done_label_with_following_bar_or_link_within_six_cells_keeps_check() {
+fn compact_completion_keeps_following_bars_and_links_clear() {
     let mut r = completion_report(10);
     let group = r
         .repos
@@ -483,7 +493,7 @@ fn done_label_with_following_bar_or_link_within_six_cells_keeps_check() {
         },
     );
     let b = completion_render(&r, options());
-    assert_eq!(cells(&b, 6, 54, 60), "█○  ██");
+    assert_eq!(cells(&b, 6, 54, 60), "█   ██");
 
     // A link to a second child crosses the first child's completion label.
     for kind in [
@@ -536,9 +546,9 @@ fn done_label_with_following_bar_or_link_within_six_cells_keeps_check() {
             assert_eq!(
                 cells(&b, 9, 54, 60),
                 if kind == multi_link_model::Match::Exact {
-                    "█○  ││"
+                    "█   ││"
                 } else {
-                    "█○  ╎│"
+                    "█   ╎│"
                 }
             );
         }
@@ -679,42 +689,33 @@ fn fitted_now_line_keeps_background_and_avoids_chrome() {
     let b = normal();
     let t = options().theme;
     assert_eq!(b[(117, 4)].symbol(), "▼");
-    assert_eq!(b[(117, 4)].fg, ratatui::style::Color::Rgb(0xE5, 0x8A, 0xE5));
-    assert_eq!(b[(117, 9)].symbol(), "○");
-    assert_eq!(b[(117, 9)].fg, t.ended);
-    for y in (5..15).filter(|&y| y != 9) {
+    assert_eq!(b[(117, 4)].fg, ratatui::style::Color::Rgb(0xB0, 0x91, 0xB0));
+    for y in [7, 9, 14, 17] {
         assert_eq!(b[(117, y)].symbol(), "┃", "row {y}");
-        assert_eq!(b[(117, y)].fg, ratatui::style::Color::Rgb(0xE5, 0x8A, 0xE5));
+        assert_eq!(b[(117, y)].fg, t.now);
     }
-    assert_eq!(b[(117, 6)].bg, t.selected);
-    assert_eq!(b[(117, 10)].bg, t.child);
-    for y in [0, 1, 2, 3, 15, 29, 35, 39] {
+    assert_eq!(b[(117, 7)].bg, t.selected);
+    assert_eq!(b[(117, 12)].bg, t.child);
+    for y in [0, 1, 2, 3, 5, 6, 8, 10, 11, 13, 15, 16, 18, 19, 29, 35, 39] {
         assert_ne!(b[(117, y)].symbol(), "┃");
     }
 }
 
 #[test]
-fn interior_now_overwrites_link_but_bar_and_done_label_win() {
+fn interior_now_overwrites_link_but_bar_wins_and_status_stays_on_subline() {
     let mut r = report();
     r.now = Timestamp::parse("2026-11-03T06:23:00Z").unwrap();
     let b = render(&r, options(), TimeWindow::default_for(&r), 120);
-    assert_eq!(b[(117, 7)].symbol(), "┃");
-    assert_eq!(b[(117, 6)].symbol(), "█");
-    assert_eq!(b[(117, 6)].fg, options().theme.done);
+    assert_eq!(b[(117, 9)].symbol(), "┃");
+    assert_eq!(b[(117, 7)].symbol(), "█");
+    assert_eq!(b[(117, 7)].fg, options().theme.claude);
 
     let r = axis_report(14, &[(0, 10)]);
-    let b = render(
-        &r,
-        RepoOptions {
-            fitted: false,
-            ..options()
-        },
-        TimeWindow::new(completion_time(0), completion_time(74)),
-        120,
-    );
+    let b = completion_render(&r, options());
     assert_eq!(b[(58, 4)].symbol(), "▼");
-    assert_eq!(cells(&b, 6, 54, 62), "█ ○ done");
-    assert_eq!(b[(58, 6)].fg, options().theme.ended);
+    assert_eq!(cells(&b, 6, 54, 62), "█   ┃│  ");
+    assert_eq!(b[(58, 6)].fg, options().theme.now);
+    assert!(cells(&b, 7, 0, 42).contains("○ done"));
     assert_eq!(b[(58, 7)].symbol(), "┃");
 }
 
@@ -738,7 +739,7 @@ fn now_line_modes_and_outside_windows() {
         assert_eq!(
             b[(117, 7)].fg,
             if theme.mode == multi_link_tui::theme::ColorMode::Indexed {
-                Color::Indexed(176)
+                Color::Indexed(139)
             } else {
                 Color::Reset
             }
@@ -779,13 +780,13 @@ fn short_scrolled_screen_limits_now_to_visible_lanes() {
         &mut b,
     );
     assert_eq!(b[(117, 4)].symbol(), "▼");
-    for y in 7..10 {
+    for y in 7..8 {
         assert_eq!(b[(117, y)].symbol(), "┃");
     }
     assert_eq!(b[(117, 5)].symbol(), "┃");
     assert_ne!(b[(117, 10)].symbol(), "┃");
     assert_ne!(b[(117, 11)].symbol(), "┃");
-    assert!(cells(&b, 6, 0, 44).contains("codex"));
+    assert!(cells(&b, 6, 0, 44).contains("claude"));
 }
 
 #[test]
@@ -793,9 +794,9 @@ fn fixture_lane_reaching_now_matches_snapshot() {
     let mut r = report();
     r.now = Timestamp::parse("2026-11-03T06:24:00Z").unwrap();
     let b = render(&r, options(), TimeWindow::default_for(&r), 120);
-    assert_eq!(b[(117, 9)].symbol(), "█");
-    assert_eq!(b[(117, 9)].fg, options().theme.ended);
-    assert_eq!(b[(117, 10)].symbol(), "┃");
+    assert_eq!(b[(117, 12)].symbol(), "█");
+    assert_eq!(b[(117, 12)].fg, options().theme.codex);
+    assert_eq!(b[(117, 14)].symbol(), "┃");
     let dir = root().join("fixtures/expected/tui");
     assert_eq!(
         text(&b),
@@ -808,7 +809,7 @@ fn fixture_lane_reaching_now_matches_snapshot() {
 }
 
 #[test]
-fn nearest_run_words_survive_lane_truncation_at_120_and_80() {
+fn link_kind_survives_compact_truncation_and_outlines_keep_nearest_run() {
     use multi_link_model::{LinkEvidence, Match};
     for (confidence, evidence, words) in [
         (
@@ -838,27 +839,38 @@ fn nearest_run_words_survive_lane_truncation_at_120_and_80() {
         link.evidence = evidence;
         assert_eq!(multi_link_tui::view::link_words(link), words);
         for width in [120, 80] {
-            let screen = text(&render(&r, options(), TimeWindow::default_for(&r), width));
-            assert!(
-                screen.contains(&format!("{words} · 12 s after the call")),
-                "{width}:\n{screen}"
-            );
-            assert_eq!(
-                screen.contains("nearest run"),
-                evidence == Some(LinkEvidence::NearestRun)
-            );
+            let b = render(&r, options(), TimeWindow::default_for(&r), width);
+            let screen = text(&b);
+            if screen.contains('╭') {
+                assert_eq!(
+                    screen.contains("nearest run"),
+                    evidence == Some(LinkEvidence::NearestRun)
+                );
+                assert!(
+                    cells(&b, 11, 0, width).contains(&format!("{words} · 12 s after the call"))
+                );
+            } else {
+                assert!(
+                    cells(&b, 10, 0, 42).contains(if confidence == Match::Exact {
+                        "confirmed"
+                    } else {
+                        "matched by time"
+                    }),
+                    "{width}:\n{screen}"
+                );
+            }
         }
     }
 }
 
 #[test]
-fn completion_mark_uses_status_instead_of_history_state() {
+fn compact_subline_uses_status_instead_of_history_state() {
     use multi_link_model::{State, Status};
     for (status, label) in [
         (Status::Ended, "○ done"),
         (Status::YourTurn, "✓ done"),
-        (Status::Idle, "◌ done"),
-        (Status::Working, ""),
+        (Status::Idle, "◌ idle"),
+        (Status::Working, "● working"),
     ] {
         let mut r = completion_report(10);
         let group = r
@@ -877,11 +889,577 @@ fn completion_mark_uses_status_instead_of_history_state() {
             multi_link_model::StateEvidence::TurnsComplete
         };
         let b = completion_render(&r, options());
-        if label.is_empty() {
-            assert_eq!(b[(56, 6)].symbol(), " ");
-        } else {
-            assert_eq!(cells(&b, 6, 56, 56 + label.len() as u16 - 2), label);
-            assert_eq!(b[(56, 6)].fg, options().theme.status_color(status));
+        let sub = cells(&b, 7, 0, 42);
+        assert!(sub.contains(label), "{sub}");
+        assert_eq!(b[(4, 7)].fg, options().theme.status_color(status));
+        assert_eq!(b[(56, 6)].symbol(), " ");
+    }
+}
+
+#[test]
+fn quiet_outlines_status_at_right_harness_bars_and_idle_dots() {
+    use multi_link_model::Status;
+    for status in [
+        Status::Working,
+        Status::NeedsYou,
+        Status::YourTurn,
+        Status::Idle,
+    ] {
+        let mut r = completion_report(10);
+        let group = r
+            .repos
+            .iter_mut()
+            .find(|g| g.repo.ends_with("repo-r"))
+            .unwrap();
+        let Row::Session(row) = &mut group.rows[0] else {
+            panic!()
+        };
+        row.status = status;
+        let b = render(&r, options(), TimeWindow::default_for(&r), 120);
+        let t = options().theme;
+        assert_eq!(b[(44, 7)].fg, t.codex);
+        assert_eq!(
+            b[(1, 7)].symbol(),
+            if status == Status::Idle { "┊" } else { "│" }
+        );
+        assert_eq!(b[(1, 7)].fg, t.status_color(status));
+        assert_eq!(
+            cells(&b, 6, 1, 10),
+            if status == Status::Idle {
+                "┊ codex “"
+            } else {
+                "│ codex “"
+            }
+        );
+        let title = cells(&b, 6, 2, 118);
+        assert!(title.contains("codex"));
+        assert!(
+            title.contains(match status {
+                Status::Working => "working",
+                Status::NeedsYou => "needs you",
+                Status::YourTurn => "done",
+                _ => "idle",
+            }),
+            "{title}"
+        );
+        assert_eq!(b[(116, 6)].fg, t.status_color(status));
+    }
+}
+
+#[test]
+fn short_screen_drops_outlines_before_sessions() {
+    let r = report();
+    let mut b = Buffer::empty(Rect::new(0, 0, 120, 9));
+    render_repo(
+        &r,
+        &links(&r),
+        "/home/dev/repo-r",
+        TimeWindow::default_for(&r),
+        None,
+        &options(),
+        b.area,
+        &mut b,
+    );
+    assert!(!text(&b).contains('╭'));
+    assert!(text(&b).contains("claude"));
+}
+
+#[test]
+fn narrow_link_legend_keeps_link_pair_in_no_color() {
+    let r = report();
+    let b = render(
+        &r,
+        RepoOptions {
+            theme: multi_link_tui::theme::Theme::from_env(None, Some(std::ffi::OsStr::new("1"))),
+            ..options()
+        },
+        TimeWindow::default_for(&r),
+        80,
+    );
+    let legend = cells(&b, 36, 0, 80);
+    for word in [
+        "● working",
+        "✓ done",
+        "◌ idle",
+        "│ confirmed link",
+        "╎ matched by time",
+    ] {
+        assert!(legend.contains(word), "{legend}");
+    }
+}
+
+#[test]
+fn quiet_repo_fallback_palettes_match_styled_goldens() {
+    let r = report();
+    for (suffix, theme) in [
+        ("256", multi_link_tui::theme::Theme::from_env(None, None)),
+        (
+            "nocolor",
+            multi_link_tui::theme::Theme::from_env(None, Some(std::ffi::OsStr::new("1"))),
+        ),
+    ] {
+        let b = render(
+            &r,
+            RepoOptions { theme, ..options() },
+            TimeWindow::default_for(&r),
+            120,
+        );
+        let dir = root().join("fixtures/expected/tui");
+        let styles = support::dump_styles(&b);
+        assert_eq!(
+            styles,
+            support::snapshot(
+                &dir.join(format!("quiet-repo-{suffix}.styles.txt")),
+                &styles
+            )
+        );
+        assert_eq!(text(&b), text(&normal()));
+    }
+}
+
+#[test]
+fn narrow_nested_run_keeps_its_own_status_without_color() {
+    let mut r = report();
+    let group = r
+        .repos
+        .iter_mut()
+        .find(|g| g.repo.ends_with("repo-r"))
+        .unwrap();
+    let Row::Session(row) = &mut group.rows[0] else {
+        panic!()
+    };
+    row.children[0].status = multi_link_model::Status::NeedsYou;
+    row.children[0].needs = Some(multi_link_model::Needs::Question);
+    let b = render(
+        &r,
+        RepoOptions {
+            theme: multi_link_tui::theme::Theme::from_env(None, Some(std::ffi::OsStr::new("1"))),
+            ..options()
+        },
+        TimeWindow::default_for(&r),
+        70,
+    );
+    assert!(
+        cells(&b, 10, 0, 70).contains("◆ question · 1 min · matched by time"),
+        "{}",
+        text(&b)
+    );
+}
+
+#[test]
+fn quiet_boxes_have_four_clean_rows_at_review_sizes() {
+    let r = report();
+    for (width, height, outlined) in [(80, 24, false), (120, 40, true), (214, 57, true)] {
+        let mut b = Buffer::empty(Rect::new(0, 0, width, height));
+        render_repo(
+            &r,
+            &links(&r),
+            "/home/dev/repo-r",
+            TimeWindow::default_for(&r),
+            Some(0),
+            &options(),
+            b.area,
+            &mut b,
+        );
+        let screen = text(&b);
+        assert_eq!(
+            screen.contains('╭'),
+            outlined,
+            "{width}x{height}:\n{screen}"
+        );
+        if !outlined {
+            continue;
         }
+        for (i, top) in [5, 10, 15].into_iter().enumerate() {
+            for (y, left, right) in [(top, "╭", "╮"), (top + 3, "╰", "╯")] {
+                assert_eq!(b[(1, y)].symbol(), left);
+                assert_eq!(b[(width - 2, y)].symbol(), right);
+                for x in 2..width - 2 {
+                    assert!(
+                        matches!(b[(x, y)].symbol(), "─" | "┄"),
+                        "border ({x}, {y}): {}\n{screen}",
+                        b[(x, y)].symbol()
+                    );
+                }
+            }
+            let bg = if i == 0 {
+                options().theme.selected
+            } else if i == 1 {
+                options().theme.child
+            } else {
+                options().theme.screen
+            };
+            for y in top + 1..=top + 2 {
+                for x in 2..width - 2 {
+                    assert_eq!(b[(x, y)].bg, bg, "({x}, {y})");
+                }
+                assert_eq!(b[(0, y)].symbol(), if i == 0 { "▌" } else { " " });
+            }
+            let contents = format!(
+                "{} {}",
+                cells(&b, top + 1, 2, width - 2),
+                cells(&b, top + 2, 2, width - 2)
+            );
+            assert_eq!(
+                contents
+                    .matches(if i < 2 { "done" } else { "idle" })
+                    .count(),
+                1,
+                "{contents}"
+            );
+        }
+        assert!(cells(&b, 11, 0, width).contains("└▸"));
+        assert!(cells(&b, 11, 0, width).contains("matched by time · 12 s after the call"));
+        assert!(
+            (44..width - 2).any(|x| b[(x, 9)].symbol() == "╎"),
+            "parent link: {screen}"
+        );
+    }
+}
+
+#[test]
+fn compact_scroll_reports_hidden_lanes_and_keeps_selection() {
+    let r = report();
+    for selected in [0, 2] {
+        let mut b = Buffer::empty(Rect::new(0, 0, 80, 24));
+        render_repo(
+            &r,
+            &links(&r),
+            "/home/dev/repo-r",
+            TimeWindow::default_for(&r),
+            Some(selected),
+            &options(),
+            b.area,
+            &mut b,
+        );
+        let screen = text(&b);
+        assert!(!screen.contains('╭'));
+        assert!(screen.contains("1 session hidden"), "{screen}");
+        // The compact layout says each status once, on the sub line, in its own colour.
+        let row = if selected == 0 { 7 } else { 10 };
+        let want = if selected == 0 {
+            "✓ done · 1 min"
+        } else {
+            "◌ idle · 57 min"
+        };
+        assert_eq!(
+            screen.matches(&want[want.find(' ').unwrap()..]).count(),
+            1,
+            "{screen}"
+        );
+        assert!(cells(&b, row, 0, 42).contains(want), "{screen}");
+        let color = if selected == 0 {
+            options().theme.done
+        } else {
+            options().theme.ended
+        };
+        let glyph = if selected == 0 { "✓" } else { "◌" };
+        let x = (0..42).find(|&x| b[(x, row)].symbol() == glyph).unwrap();
+        assert_eq!(b[(x, row)].fg, color);
+        assert_eq!(b[(0, if selected == 0 { 6 } else { 9 })].symbol(), "▌");
+    }
+}
+
+#[test]
+fn outlined_parent_link_wins_when_now_shares_its_column() {
+    let mut r = report();
+    let window = TimeWindow::default_for(&r);
+    let group = r.repos.iter().find(|g| g.repo.ends_with("repo-r")).unwrap();
+    let Row::Session(parent) = &group.rows[0] else {
+        panic!()
+    };
+    r.now = parent.children[0].handoffs[0].at;
+    let b = render(
+        &r,
+        RepoOptions {
+            fitted: false,
+            ..options()
+        },
+        window,
+        120,
+    );
+    assert!((44..118).any(|x| b[(x, 9)].symbol() == "╎"), "{}", text(&b));
+}
+
+fn sized(r: &OverviewReport, width: u16, height: u16, selected: usize, imports: bool) -> Buffer {
+    let mut b = Buffer::empty(Rect::new(0, 0, width, height));
+    render_repo(
+        r,
+        &links(r),
+        "/home/dev/repo-r",
+        TimeWindow::default_for(r),
+        Some(selected),
+        &RepoOptions {
+            imports,
+            ..options()
+        },
+        b.area,
+        &mut b,
+    );
+    b
+}
+
+#[test]
+fn round2_short_windows_keep_the_selected_lane_and_status_before_notes() {
+    let r = report();
+    for (w, h, selected) in [
+        (80, 18, 0),
+        (60, 18, 0),
+        (80, 19, 0),
+        (80, 9, 0),
+        (80, 20, 1),
+        (80, 4, 0),
+    ] {
+        let b = sized(&r, w, h, selected, false);
+        let s = text(&b);
+        let status = if selected == 1 {
+            "○ done 10:24pm"
+        } else {
+            "✓ done · 1 min"
+        };
+        assert!(s.contains(status), "{w}x{h}, selected {selected}:\n{s}");
+        assert!(
+            s.lines().any(|l| l.starts_with('▌')
+                && l.contains(if selected == 1 { "codex" } else { "claude" })),
+            "{s}"
+        );
+        if h >= 4 {
+            assert!(
+                s.contains(if h == 9 {
+                    "1 session hidden"
+                } else {
+                    "2 sessions hidden"
+                }),
+                "{s}"
+            );
+        }
+    }
+}
+
+#[test]
+fn round2_compact_has_no_completion_status_on_the_bar() {
+    let r = report();
+    let b = sized(&r, 80, 24, 2, false);
+    for y in [6, 9] {
+        assert!(!cells(&b, y, 44, 80).contains("done"), "{}", text(&b));
+        assert!(
+            !(44..80).any(|x| matches!(b[(x, y)].symbol(), "◌" | "✓" | "○")),
+            "{}",
+            text(&b)
+        );
+    }
+}
+
+#[test]
+fn round2_compact_reserves_status_before_long_unicode_places() {
+    for place in [
+        "a-very-long-branch-name-that-fills-the-entire-sub-line-and-more",
+        "功能分支功能分支功能分支功能分支功能分支功能分支",
+    ] {
+        let mut r = report();
+        let g = r
+            .repos
+            .iter_mut()
+            .find(|g| g.repo.ends_with("repo-r"))
+            .unwrap();
+        let Row::Session(parent) = &mut g.rows[0] else {
+            panic!()
+        };
+        parent.branch = Some(place.into());
+        let b = sized(&r, 80, 24, 0, false);
+        let sub = text(&b).lines().nth(7).unwrap().to_owned();
+        assert!(sub.contains("✓ done · 1 min"), "{sub}");
+        assert!(sub.contains('…'), "{sub}");
+        assert!(
+            sub.contains(if place.starts_with('a') {
+                "a-very-long"
+            } else {
+                "功能分支"
+            }),
+            "{sub}"
+        );
+    }
+}
+
+#[test]
+fn round2_nested_status_precedes_link_words_and_keeps_routing_rows_clear() {
+    let r = report();
+    for w in [30, 39, 70, 80] {
+        let b = sized(&r, w, 24, 1, false);
+        let sub = cells(&b, 10, 0, w.min(42));
+        assert!(sub.contains("○ done 10:24pm"), "{w}:\n{}", text(&b));
+        if w >= 70 {
+            assert!(sub.contains("matched by time"), "{sub}");
+        }
+        if w >= 80 {
+            assert!(
+                !(44..w).any(|x| b[(x, 11)].symbol().chars().any(char::is_alphabetic)),
+                "{}",
+                text(&b)
+            );
+        }
+    }
+}
+
+#[test]
+fn round2_outlined_import_note_uses_the_row_after_the_last_box() {
+    let r = report();
+    for h in 31..=33 {
+        let b = sized(&r, 120, h, 0, false);
+        let s = text(&b);
+        assert!(s.contains('╭'), "{s}");
+        assert!(
+            s.contains("1 Codex Desktop import at 10:13pm hidden"),
+            "{h}:\n{s}"
+        );
+    }
+}
+
+#[test]
+fn round2_link_legend_precedes_less_urgent_statuses() {
+    let r = report();
+    let b = sized(&r, 80, 40, 0, false);
+    let legend = cells(&b, 36, 0, 80);
+    assert!(legend.contains("confirmed link"), "{legend}");
+    assert!(legend.contains("matched by time"), "{legend}");
+}
+
+#[test]
+fn round2_indexed_selected_ticks_remain_visible() {
+    let t = multi_link_tui::theme::Theme::from_env(None, None);
+    assert_ne!(t.track, t.selected);
+    let r = report();
+    let b = render(
+        &r,
+        RepoOptions {
+            theme: t,
+            ..options()
+        },
+        TimeWindow::default_for(&r),
+        120,
+    );
+    assert!((44..118).any(|x| b[(x, 7)].symbol() == "│" && b[(x, 7)].fg != b[(x, 7)].bg));
+}
+
+#[test]
+fn round2_size_sweep_keeps_selected_status_once() {
+    for (count, nested, imports) in [
+        (1, false, false),
+        (3, true, false),
+        (6, true, true),
+        (3, false, true),
+    ] {
+        let mut r = report();
+        let g = r
+            .repos
+            .iter_mut()
+            .find(|g| g.repo.ends_with("repo-r"))
+            .unwrap();
+        let Row::Session(mut base) = g.rows[0].clone() else {
+            panic!()
+        };
+        base.children.clear();
+        base.handoffs.clear();
+        base.status = multi_link_model::Status::Idle;
+        let mut rows = Vec::new();
+        for i in 0..count {
+            let mut row = base.clone();
+            row.id = format!("sweep-{i}");
+            if i == count - 1 {
+                row.status = multi_link_model::Status::NeedsYou;
+                row.needs = Some(multi_link_model::Needs::Question);
+            }
+            rows.push(row);
+        }
+        if nested {
+            let mut child = rows.pop().unwrap();
+            while let Some(mut parent) = rows.pop() {
+                child.started_by = Some(parent.id.clone());
+                parent.children = vec![child];
+                child = parent;
+            }
+            rows.push(child);
+        }
+        let mut imported = base;
+        imported.imported = true;
+        imported.id = "sweep-import".into();
+        let selected = if imports && !nested {
+            rows.last_mut().unwrap().status = multi_link_model::Status::Idle;
+            imported.status = multi_link_model::Status::NeedsYou;
+            imported.needs = Some(multi_link_model::Needs::Question);
+            count
+        } else {
+            count - 1
+        };
+        g.rows = rows
+            .into_iter()
+            .map(Row::Session)
+            .chain([Row::Session(imported)])
+            .collect();
+        for w in 1..=130 {
+            for h in 1..=45 {
+                let b = sized(&r, w, h, selected, imports);
+                // Two body rows must retain selection and its status even when only
+                // the glyph fits. Full phrases are checked whenever the width permits.
+                if h < 2 {
+                    continue;
+                }
+                let s = text(&b);
+                let marker = (0..h).find(|&y| b[(0, y)].symbol() == "▌");
+                let y =
+                    marker.unwrap_or_else(|| panic!("{count}/{nested}/{imports} {w}x{h}:\n{s}"));
+                let status_rows: Vec<_> = (y..(y + 3).min(h)).map(|y| cells(&b, y, 0, w)).collect();
+                let lane = status_rows.join("\n");
+                if w >= 20 {
+                    assert_eq!(
+                        s.matches("◆ question").count(),
+                        1,
+                        "{count}/{nested}/{imports} {w}x{h}:\n{s}"
+                    );
+                } else {
+                    assert!(
+                        lane.contains('◆'),
+                        "{count}/{nested}/{imports} {w}x{h}:\n{s}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn round2_deep_compact_links_keep_recognisable_words_before_column_42() {
+    for (kind, words) in [
+        (multi_link_model::Match::Exact, "confirmed"),
+        (multi_link_model::Match::Heuristic, "matched by time"),
+    ] {
+        let mut r = report();
+        let g = r
+            .repos
+            .iter_mut()
+            .find(|g| g.repo.ends_with("repo-r"))
+            .unwrap();
+        let Row::Session(parent) = &mut g.rows[0] else {
+            panic!()
+        };
+        let child = &mut parent.children[0];
+        let mut grandchild = child.clone();
+        grandchild.id = "grandchild".into();
+        grandchild.handoffs[0].parent = child.id.clone();
+        grandchild.handoffs[0].child = Some(grandchild.id.clone());
+        grandchild.handoffs[0].r#match = kind;
+        child.children = vec![grandchild];
+        let b = sized(&r, 80, 28, 2, false);
+        let sub = cells(&b, 13, 0, 42);
+        assert!(sub.contains("○ done 10:24pm"), "{sub}");
+        assert!(sub.contains(words), "{sub}");
+        for y in [12, 13, 14] {
+            assert!(
+                !(42..80).any(|x| b[(x, y)].symbol().chars().any(char::is_alphabetic)),
+                "{}",
+                text(&b)
+            );
+        }
+        assert_eq!(b[(77, 14)].symbol(), "┃");
     }
 }

@@ -352,6 +352,8 @@ fn card(
     };
     let (tl, tr, bl, br, h, v) = if selected {
         ("┏", "┓", "┗", "┛", "━", "┃")
+    } else if card.status == multi_link_model::Status::Idle {
+        ("╭", "╮", "╰", "╯", "┄", "┊")
     } else {
         ("╭", "╮", "╰", "╯", "─", "│")
     };
@@ -620,6 +622,7 @@ fn bottom(c: &mut Canvas<'_>, r: &LiveReport, o: &LiveOptions, selected: Option<
         vec![span("◆", t.needs_you), span(" needs you", t.secondary)],
         vec![span("✓ done", t.done)],
         vec![span("! stuck", t.warning)],
+        vec![span("◌ idle", t.ended)],
         vec![span("│", t.text), span(" confirmed link", t.secondary)],
         vec![span("╎", t.text), span(" matched by time", t.secondary)],
         vec![span("✓", t.done), span(" exit 0", t.secondary)],

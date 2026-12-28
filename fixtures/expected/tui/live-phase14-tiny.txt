@@ -13,7 +13,7 @@
   selected  claude · 14130000 · repo-n · started 1:30pm · …
             asked  “looks fine, commit step 4.1”
 
- ● working   ◆ needs you   ✓ done   ! stuck
+ ● working   ◆ needs you   ✓ done   ! stuck   ◌ idle
 
  ──────────────────────────────────────────────────────────
  ↑↓←→ move   enter repo view   s step graph   o open

@@ -1,7 +1,16 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29 round 4 (2026-12-27): Step 29.8 is done. Next: Step 29.9.**
+**Phase 29 round 4 (2026-12-28): Step 29.9 is done. Next: Step 29.10 (menu bar layout).**
+- Step 29.9 round 2: compact lanes put their one status first on the sub line, reserve
+  its width before fitting place/link words, and leave connector/now columns clear.
+  Short windows keep the selected lane and status; hidden-session notes use free rows
+  or the header, with exact counts. Hidden-import notes use the first free row after
+  outlined boxes. Link legends keep both link kinds ahead of stuck/ended; indexed
+  tracks use 236 against selected 235. Approved boxes, home and live retain their look.
+  Nine added regressions include the 1x1–130x45 sweep with four fixture configurations
+  (23,400 renders), nesting and a selected import. Workspace 843 passed, 0 failed,
+  1 ignored; clippy, fmt and diff checks pass. Five goldens changed, listed below.
 - Step 29.8 round 1: box owners prioritize needs_you/stuck/working/your_turn over grey statuses;
   recency and urgency ties apply within each group. Regression tests failed before the fix and pass
   after it. Workspace 823 passed, 0 failed, 1 ignored; clippy/fmt and all eight answer-key scripts
@@ -1221,6 +1230,633 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-28 — Step 29.9: Terminal look fix round 2 — Codex
+- Did: Read AGENTS.md, Step 29.9 and Current state; reviewed the received `draw_lane`
+  `status_in_sub` edit. Added regression tests before the fixes for all eight findings:
+  occupied-row hidden notes, duplicate compact completion, long ASCII/CJK places,
+  narrow nested status, nested routing collisions, outlined hidden imports, link legend
+  priority and indexed tick contrast. Initial targeted run: 0 passed, 8 failed.
+  Compact status is now first on every sub line. Its width is reserved before fitting
+  place/link prose, with a visible prefix plus ellipsis for unbroken ASCII/CJK names.
+  Compact bar completion labels/glyphs are removed. Deep compact link prose stops
+  before column 42 and retains `confirmed` / `matched by time`; deep indentation yields
+  to the reserved status/link words. A depth-two regression also preserves the now line.
+  A lane uses two body rows before any note; hidden counts derive from actually drawn
+  positions. Notes occupy a free row or header. The four-row window retains a header
+  note, a lane, its status and the key footer. Outlined imports use the first row after
+  the last bottom border, clearing that free row before writing the note.
+  The size sweep renders every width 1–130 and height 1–45 for four configurations:
+  one session, three nested sessions, six nested sessions with imports, and three flat
+  sessions with a selected import. For every size with at least two body rows, it asserts
+  selection and exactly one selected status phrase when it fits, or its glyph at tiny
+  widths. Existing zero-size and embedded-area safety tests also pass.
+- Changed: `crates/tui/src/{timeline,theme}.rs`,
+  `crates/tui/tests/{timeline,started,theme}.rs`, the five goldens below, `PROGRESS.md`.
+  No home/live code or home/live goldens changed in this round; their received edits remain.
+- Review: Claude's received edit had three remaining problems: place text consumed the
+  whole subline before status was drawn; `!child` excluded nested sessions below 40
+  columns; nested bar statuses stayed on `y+2`, covering link/now routing. The separate
+  `draw_done` pass also defeated its one-status intent. All are covered and corrected.
+  The outlined box rows in the before/after text goldens are identical. Claude's styled
+  comparison against the board follows.
+- Review: Claude, 2026-12-28. Round 1 (visual): text sat on the borders, status twice, crooked selection. Round 2 (an
+  independent Claude reviewer, because Codex was at 91 %): 8 findings, all fixed with tests. Accepted after rendering
+  120x34, 80x24, 80x18 and 39x24 in colour and opening home in the real Terminal.app (256 colours). Not opened in a
+  real terminal: the timeline, and NO_COLOR (goldens only). Lowest text contrast 4.6:1 (truecolour), 5.0:1 (256).
+  Claude's one edit: "needs you" before "stuck" in the legend, so 80 columns keeps it (5 goldens, that row only; Codex
+  has not reviewed this edit). Re-ran: 843 passed, 0 failed, 1 ignored; clippy 0, fmt 0, every answer key exit 0.
+  Known, older: below about 40 columns the timeline header's title and dates overlap.
+- Intentional `started.rs` expectation changes:
+  - `coordinator_tree_draws_nested_with_indent_and_started_sub_lines`: K now starts
+    `? state unknown · main`; B/A start `? state unknown · started by this…`;
+    A2 starts `● working · 3 min · started by…`; Codex starts
+    `○ done 9:28am · confirmed · 2 s…`. Indent, ancestry connectors, backgrounds and
+    the no-text-in-bar-columns assertions remain in place.
+  - `started_sub_line_uses_the_view_offset`: render at 79 rather than 160 columns so
+    list mode has room for the full started timestamp after status; expect
+    `● working · 3 min · started by this session · 1:25am`.
+  - `narrow_list_keeps_indent`: same indent, now expect
+    `● working · 3 min · started by this session · 9:25am` on the sub line.
+- Changed goldens (only these five this round):
+  - `fixtures/expected/tui/repo-phase6.txt`: imports on the first free row; link legend priority.
+  - `fixtures/expected/tui/repo-phase6.styles.txt`: corresponding note/legend styles.
+  - `fixtures/expected/tui/repo-now.txt`: same note/legend changes with activity reaching now.
+  - `fixtures/expected/tui/repo-now.styles.txt`: corresponding styles; box rows unchanged.
+  - `fixtures/expected/tui/quiet-repo-256.styles.txt`: note/legend changes and track index 236.
+    `quiet-repo-nocolor.styles.txt` is unchanged because all its styles are reset.
+- Verify: all cargo commands used the AGENTS.md Rust PATH export.
+  - Test-first command: `cargo test -p multi-link-tui --test timeline round2 -- --nocapture`:
+
+```text
+test result: FAILED. 0 passed; 8 failed; 0 ignored; 0 measured; 37 filtered out; finished in 0.01s
+```
+
+  - Strengthened four-row hidden-count and visible place-prefix regressions also failed
+    before their fixes. Intermediate workspace runs exposed a CJK test-helper issue:
+    `round2_compact_reserves_status_before_long_unicode_places` read padding cells as
+    spaces. It now uses terminal-text extraction and passes. Existing expectations that
+    required the old bar-completion/subline/legend layout were deliberately updated.
+    Intermediate failing test names, all resolved in the final workspace run:
+    - `app::repo_tests::app_repo_matches_immutable_target`
+    - `narrow_list_keeps_indent`
+    - `coordinator_tree_draws_nested_with_indent_and_started_sub_lines`
+    - `started_sub_line_uses_the_view_offset`
+    - `environment_selection_and_exact_palette_table`
+    - `done_label_with_room_uses_done_colour_and_survives_no_color`
+    - `done_label_without_room_at_edge_keeps_adjacent_check`
+    - `done_label_with_following_bar_or_link_within_six_cells_keeps_check`
+    - `completion_mark_uses_status_instead_of_history_state`
+    - `fixture_lane_reaching_now_matches_snapshot`
+    - `narrow_legend_prioritizes_all_status_words_in_no_color`
+    - `narrow_nested_run_keeps_its_own_status_without_color`
+    - `interior_now_overwrites_link_but_bar_and_done_label_win`
+    - `nearest_run_words_survive_lane_truncation_at_120_and_80`
+    - `quiet_repo_fallback_palettes_match_styled_goldens`
+    - `phase6_repo_matches_immutable_text_and_styles`
+  - Final Step 29.9 Verify: `cargo test --workspace --no-fail-fast` → exit 0;
+    totals from the actual per-target output: **843 passed, 0 failed, 1 ignored**.
+
+```text
+     Running unittests src/main.rs (target/debug/deps/multi_link-1b2354c29334e2e5)
+test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+     Running tests/canonical_path.rs (target/debug/deps/canonical_path-ea53c81275c0e3dd)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+     Running tests/cli.rs (target/debug/deps/cli-0bb8cd56b0e7e299)
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.90s
+     Running tests/graph.rs (target/debug/deps/graph-5618d1e0d8549e19)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
+     Running tests/hook_check.rs (target/debug/deps/hook_check-28a8865cd64b4e23)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
+     Running tests/live.rs (target/debug/deps/live-abd6ab7fbe65adf3)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/menubar.rs (target/debug/deps/menubar-fc9a7dcf4ce5b28d)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.13s
+     Running tests/open_jump.rs (target/debug/deps/open_jump-4dc800d9d7e1d3cd)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.32s
+     Running tests/phase12.rs (target/debug/deps/phase12-4fb7bb2578440da2)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/phase13.rs (target/debug/deps/phase13-be8411e7b4a63efc)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/phase9.rs (target/debug/deps/phase9-e6156c35fb24fff7)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/scan_cache.rs (target/debug/deps/scan_cache-cba894618d12f5b2)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.47s
+     Running tests/setup.rs (target/debug/deps/setup-e4875ef64632f64f)
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.76s
+     Running tests/web.rs (target/debug/deps/web-4b694b2cdb665af7)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.13s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_claude-454dbbce40db5193)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/app_record.rs (target/debug/deps/app_record-0e288758d2bef498)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/calls.rs (target/debug/deps/calls-340591a7742ba7b4)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/fixtures.rs (target/debug/deps/fixtures-e1f26aa14a390d0c)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+     Running tests/invocation.rs (target/debug/deps/invocation-918491385f3ceb4c)
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+     Running tests/last_turn.rs (target/debug/deps/last_turn-98df75985a42c752)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/phase6.rs (target/debug/deps/phase6-4a7e155f84f2af11)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/phase7.rs (target/debug/deps/phase7-7c07771a6cb32533)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_codex-720bcc5e09121532)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/calls.rs (target/debug/deps/calls-bc5e28fa237d6948)
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/compressed.rs (target/debug/deps/compressed-b33a2c102a9148b8)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.66s
+     Running tests/fixtures.rs (target/debug/deps/fixtures-89b491b3e7081a78)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/phase6.rs (target/debug/deps/phase6-74c092932761390b)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_core-027bc23f4af9bc7f)
+test result: ok. 75 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.98s
+     Running tests/compressed.rs (target/debug/deps/compressed-f8a854d6fc6259b9)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/graph.rs (target/debug/deps/graph-84e3d681fcff0507)
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/graph_commit.rs (target/debug/deps/graph_commit-f797e0dc987552bb)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+     Running tests/hook.rs (target/debug/deps/hook-5625f2e891c20dab)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+     Running tests/links.rs (target/debug/deps/links-3896ab4d9c6c383c)
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+     Running tests/live.rs (target/debug/deps/live-929adb47ce104fdf)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/open_jump.rs (target/debug/deps/open_jump-c1b5756303718511)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+     Running tests/overview.rs (target/debug/deps/overview-4bd29f0003775f58)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+     Running tests/parallel_scan.rs (target/debug/deps/parallel_scan-1c0bd62f330803c2)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+     Running tests/phase6.rs (target/debug/deps/phase6-1b262ce6bb559d28)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/repo_probe.rs (target/debug/deps/repo_probe-a4e37161199f20d2)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+     Running tests/session_end.rs (target/debug/deps/session_end-0b6512979d830808)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/sessions.rs (target/debug/deps/sessions-6608daf0ab8077cb)
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+     Running tests/started.rs (target/debug/deps/started-e3985fb96ff09500)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+     Running tests/transcript_exit.rs (target/debug/deps/transcript_exit-5c76caaa36c650a1)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_hook-9ef7c1fb99d43f59)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/hook.rs (target/debug/deps/hook-765f8f0783edf47e)
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+     Running tests/settings.rs (target/debug/deps/settings-47d905ca2c18d718)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_model-46815dc4c22d4f44)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/calls.rs (target/debug/deps/calls-0f3f2bd18ffc7455)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/graph.rs (target/debug/deps/graph-e2d1531318259c10)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/live.rs (target/debug/deps/live-ff6aba1539a067ef)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/model.rs (target/debug/deps/model-9c1c2e7bfef3f889)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/rules.rs (target/debug/deps/rules-a0a92e3b45b6bab0)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_plan-264781e147d9f731)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/fixtures.rs (target/debug/deps/fixtures-8a82a80fa498823f)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_tui-6b129d8355e564ab)
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+     Running tests/graph.rs (target/debug/deps/graph-f09d1afff867ca38)
+test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+     Running tests/home.rs (target/debug/deps/home-a42e145e404e1135)
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+     Running tests/live.rs (target/debug/deps/live-6a4a4e5643c44387)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+     Running tests/loading.rs (target/debug/deps/loading-10d93366bad9eb96)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+     Running tests/loading_app.rs (target/debug/deps/loading_app-1e12b4a4c8581bf2)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/palette_g.rs (target/debug/deps/palette_g-3f4a04e737c7bce6)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/phase29_snapshots.rs (target/debug/deps/phase29_snapshots-27a6ce283571cccb)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/phase6_shape.rs (target/debug/deps/phase6_shape-fe4fae27c307e98c)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/phase8_shape.rs (target/debug/deps/phase8_shape-3765f59ad3abcf69)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/started.rs (target/debug/deps/started-98855c1863a9f49d)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/theme.rs (target/debug/deps/theme-7e6c9d5e1850c362)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/timeline.rs (target/debug/deps/timeline-88ea3d6a391eb18e)
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 26.76s
+     Running tests/view.rs (target/debug/deps/view-a4ebbafbe0e83f57)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests multi_link_claude
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests multi_link_codex
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests multi_link_core
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests multi_link_hook
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests multi_link_model
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests multi_link_plan
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests multi_link_tui
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+
+  - `cargo clippy --workspace --all-targets -- -D warnings` → exit 0:
+
+```text
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.58s
+```
+
+  - `cargo fmt --all -- --check` → exit 0, no output.
+  - `git diff --check` → exit 0, no output.
+  - `git diff --cached --exit-code` → exit 0, no output; nothing staged.
+- Gotchas: At widths too small for a full status phrase, clipping retains its glyph;
+  a one-row body cannot display two lane rows. No dependencies added. No agent data,
+  PLAN.md, commits or index entries changed. Claude's visual review is still required.
+
+### 2026-12-27 — Step 29.9: Terminal look fix round 1 — Codex
+- Did: Read AGENTS.md, Step 29.9, Current state and the right column of
+  `docs/boards/board29-quiet.html`. Reproduced the border/title/subline overlap with a new
+  test that failed at border (2, 5). Added a compact hidden-session/scroll test that failed
+  on the missing note, and a shared now/parent-column test that failed when now erased `╎`.
+  All three pass after implementation. The review-size test covers 80x24 compact fallback,
+  120x40 and 214x57 outlines, every horizontal border cell and corner, one status phrase
+  per box, both inner backgrounds, both selection-marker rows, nested `└▸`, link words
+  and the visible parent connector. Existing status/harness, completion, folds, now,
+  offset, tiny-area, deep-nesting, 256-colour and NO_COLOR tests remain in the suite.
+  Four-row boxes use a routing row between them. Title, place/link words and right-aligned
+  status share the first inner row; activity occupies the second. Outlined completion
+  labels are omitted so status text occurs once. Outlines fall back as a whole when
+  height or header width cannot fit all lanes. Dense coordinator/deep-chain tests return
+  to their original compact expectations. Hidden-session notes reserve room while scrolling.
+  Home, theme, live and their approved tests/goldens were not edited this round.
+- Changed: `crates/tui/src/timeline.rs`, `crates/tui/tests/timeline.rs`,
+  `crates/tui/tests/started.rs`, the six goldens below, `PROGRESS.md`.
+- Changed goldens (only these six this round):
+  - `fixtures/expected/tui/repo-phase6.txt` — closed boxes, inner title/place/status,
+    activity rows and unobstructed routing between boxes.
+  - `fixtures/expected/tui/repo-phase6.styles.txt` — status borders/words, harness bars,
+    selected/nested fills confined to the box interiors.
+  - `fixtures/expected/tui/repo-now.txt` — same geometry with activity reaching now;
+    parent connector remains visible when it shares the now column.
+  - `fixtures/expected/tui/repo-now.styles.txt` — styles for that now/link collision.
+  - `fixtures/expected/tui/quiet-repo-256.styles.txt` — indexed palette on the new geometry.
+  - `fixtures/expected/tui/quiet-repo-nocolor.styles.txt` — reset colours on the new geometry.
+- Verify: Rust commands used the AGENTS.md PATH export.
+  - Test-first failures: `quiet_boxes_have_four_clean_rows_at_review_sizes` failed on a
+    space in horizontal border (2, 5); `compact_scroll_reports_hidden_lanes_and_keeps_selection`
+    failed on the missing `1 session hidden` note;
+    `outlined_parent_link_wins_when_now_shares_its_column` failed on the erased parent link.
+  - `UPDATE_SNAPSHOTS=1 cargo test -p multi-link-tui --test timeline` → exit 0:
+
+```text
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+```
+
+  - `cargo test --workspace --no-fail-fast` → exit 0; actual per-target output below
+    (totals from these results: 834 passed, 0 failed, 1 ignored):
+
+```text
+     Running unittests src/main.rs (target/debug/deps/multi_link-1b2354c29334e2e5)
+test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+     Running tests/canonical_path.rs (target/debug/deps/canonical_path-ea53c81275c0e3dd)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+     Running tests/cli.rs (target/debug/deps/cli-0bb8cd56b0e7e299)
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.57s
+     Running tests/graph.rs (target/debug/deps/graph-5618d1e0d8549e19)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+     Running tests/hook_check.rs (target/debug/deps/hook_check-28a8865cd64b4e23)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s
+     Running tests/live.rs (target/debug/deps/live-abd6ab7fbe65adf3)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/menubar.rs (target/debug/deps/menubar-fc9a7dcf4ce5b28d)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.13s
+     Running tests/open_jump.rs (target/debug/deps/open_jump-4dc800d9d7e1d3cd)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.40s
+     Running tests/phase12.rs (target/debug/deps/phase12-4fb7bb2578440da2)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/phase13.rs (target/debug/deps/phase13-be8411e7b4a63efc)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/phase9.rs (target/debug/deps/phase9-e6156c35fb24fff7)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/scan_cache.rs (target/debug/deps/scan_cache-cba894618d12f5b2)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.30s
+     Running tests/setup.rs (target/debug/deps/setup-e4875ef64632f64f)
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+     Running tests/web.rs (target/debug/deps/web-4b694b2cdb665af7)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.15s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_claude-454dbbce40db5193)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/app_record.rs (target/debug/deps/app_record-0e288758d2bef498)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/calls.rs (target/debug/deps/calls-340591a7742ba7b4)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/fixtures.rs (target/debug/deps/fixtures-e1f26aa14a390d0c)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+     Running tests/invocation.rs (target/debug/deps/invocation-918491385f3ceb4c)
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+     Running tests/last_turn.rs (target/debug/deps/last_turn-98df75985a42c752)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/phase6.rs (target/debug/deps/phase6-4a7e155f84f2af11)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/phase7.rs (target/debug/deps/phase7-7c07771a6cb32533)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_codex-720bcc5e09121532)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/calls.rs (target/debug/deps/calls-bc5e28fa237d6948)
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/compressed.rs (target/debug/deps/compressed-b33a2c102a9148b8)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.66s
+     Running tests/fixtures.rs (target/debug/deps/fixtures-89b491b3e7081a78)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/phase6.rs (target/debug/deps/phase6-74c092932761390b)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_core-027bc23f4af9bc7f)
+test result: ok. 75 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
+     Running tests/compressed.rs (target/debug/deps/compressed-f8a854d6fc6259b9)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/graph.rs (target/debug/deps/graph-84e3d681fcff0507)
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/graph_commit.rs (target/debug/deps/graph_commit-f797e0dc987552bb)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+     Running tests/hook.rs (target/debug/deps/hook-5625f2e891c20dab)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+     Running tests/links.rs (target/debug/deps/links-3896ab4d9c6c383c)
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+     Running tests/live.rs (target/debug/deps/live-929adb47ce104fdf)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/open_jump.rs (target/debug/deps/open_jump-c1b5756303718511)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+     Running tests/overview.rs (target/debug/deps/overview-4bd29f0003775f58)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+     Running tests/parallel_scan.rs (target/debug/deps/parallel_scan-1c0bd62f330803c2)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+     Running tests/phase6.rs (target/debug/deps/phase6-1b262ce6bb559d28)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/repo_probe.rs (target/debug/deps/repo_probe-a4e37161199f20d2)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+     Running tests/session_end.rs (target/debug/deps/session_end-0b6512979d830808)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/sessions.rs (target/debug/deps/sessions-6608daf0ab8077cb)
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+     Running tests/started.rs (target/debug/deps/started-e3985fb96ff09500)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+     Running tests/transcript_exit.rs (target/debug/deps/transcript_exit-5c76caaa36c650a1)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_hook-9ef7c1fb99d43f59)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/hook.rs (target/debug/deps/hook-765f8f0783edf47e)
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+     Running tests/settings.rs (target/debug/deps/settings-47d905ca2c18d718)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_model-46815dc4c22d4f44)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/calls.rs (target/debug/deps/calls-0f3f2bd18ffc7455)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/graph.rs (target/debug/deps/graph-e2d1531318259c10)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/live.rs (target/debug/deps/live-ff6aba1539a067ef)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/model.rs (target/debug/deps/model-9c1c2e7bfef3f889)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/rules.rs (target/debug/deps/rules-a0a92e3b45b6bab0)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_plan-264781e147d9f731)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/fixtures.rs (target/debug/deps/fixtures-8a82a80fa498823f)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/multi_link_tui-6b129d8355e564ab)
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+     Running tests/graph.rs (target/debug/deps/graph-f09d1afff867ca38)
+test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+     Running tests/home.rs (target/debug/deps/home-a42e145e404e1135)
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+     Running tests/live.rs (target/debug/deps/live-6a4a4e5643c44387)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+     Running tests/loading.rs (target/debug/deps/loading-10d93366bad9eb96)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+     Running tests/loading_app.rs (target/debug/deps/loading_app-1e12b4a4c8581bf2)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/palette_g.rs (target/debug/deps/palette_g-3f4a04e737c7bce6)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/phase29_snapshots.rs (target/debug/deps/phase29_snapshots-27a6ce283571cccb)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/phase6_shape.rs (target/debug/deps/phase6_shape-fe4fae27c307e98c)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/phase8_shape.rs (target/debug/deps/phase8_shape-3765f59ad3abcf69)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/started.rs (target/debug/deps/started-98855c1863a9f49d)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/theme.rs (target/debug/deps/theme-7e6c9d5e1850c362)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/timeline.rs (target/debug/deps/timeline-88ea3d6a391eb18e)
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/view.rs (target/debug/deps/view-a4ebbafbe0e83f57)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+
+  - `cargo clippy --workspace --all-targets -- -D warnings` → exit 0:
+
+```text
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.44s
+```
+
+  - `cargo fmt --all -- --check` → exit 0, no output.
+  - `git diff --check` → exit 0, no output.
+  - Generated fixture review pages with the existing `home_html` example at
+    `/tmp/29-9-round1-timeline-80x24.html`, `/tmp/29-9-round1-timeline-120x40.html`,
+    `/tmp/29-9-round1-timeline-214x57.html` (UTC-8). Converted the existing 120x40
+    text/style goldens to `/tmp/29-9-round1-timeline-256.html` and
+    `/tmp/29-9-round1-timeline-nocolor.html` for palette review; the example remains unchanged.
+- Review: superseded by round 2 above. Automated verification is complete; this does not record visual acceptance.
+- Gotchas: Very narrow headers also use compact lanes to preserve link words and status
+  without writing over one another. The six changed timeline goldens replace this part
+  of the original 29.9 output; all other previously uncommitted work remains as received.
+
+### 2026-12-27 — Step 29.9: Terminal look — Codex
+- Did: Read Q1/Q4/Q5 and the HTML/CSS of `docs/boards/board29-quiet.html`. Tests first:
+  updated palette and rendered-status expectations failed on the old blue working role;
+  exact indexed-role, harness-bar, dotted idle-home, padded outline-title, narrow NO_COLOR
+  question and 80-column legend regressions each failed before their implementation.
+  Added a connector assertion that caught `":"` instead of `"╎"` on the child's title row;
+  status text now moves left around that recorded connector. Both connector rows remain visible.
+  Q1's truecolor status/harness roles are exact; other accents, dim harness roles and card tints
+  are muted. Indexed roles use nearest xterm RGB entries 16–255; working 173, Claude 180,
+  needs-you 179 and done 108 remain distinct. Existing contrast tests cover every text role
+  against screen, card, child, selected and graph-selected backgrounds at >= 4.5:1.
+  Idle has the screen background. Home keeps the shared Q4 box-owner rule from 29.8.
+  Timeline keeps the existing three-row lane stride and recorded-time axis: titled outlines,
+  harness-coloured bars, status words at the right, dotted idle, and the original nested links.
+  It drops outlines when the width/height cannot accommodate the lanes; compact rows retain
+  status phrases, and narrow lists retain each nested run's own status and link details.
+  Selection, folds, needs-you marks, completion evidence, now-line priorities and scrolling
+  remain covered by the suite. Legends prioritize status symbols/words before link explanations.
+- Changed:
+  - `crates/tui/src/home.rs`
+  - `crates/tui/src/live.rs`
+  - `crates/tui/src/theme.rs`
+  - `crates/tui/src/timeline.rs`
+  - `crates/tui/tests/graph.rs`
+  - `crates/tui/tests/home.rs`
+  - `crates/tui/tests/loading.rs`
+  - `crates/tui/tests/palette_g.rs`
+  - `crates/tui/tests/started.rs`
+  - `crates/tui/tests/theme.rs`
+  - `crates/tui/tests/timeline.rs`
+  - `PROGRESS.md`
+- Changed/new goldens (each named explicitly; no JSON/history answer keys changed):
+  - `fixtures/expected/tui/home-full.styles.txt` — Muted harness/status colours and faint card tints.
+  - `fixtures/expected/tui/home-hook-full.styles.txt` — Muted harness/status colours and faint card tints.
+  - `fixtures/expected/tui/home-hook.styles.txt` — Muted harness/status colours and faint card tints.
+  - `fixtures/expected/tui/home-phase4.styles.txt` — Muted harness/status colours and faint card tints. Dotted idle-card outlines.
+  - `fixtures/expected/tui/home-phase4.txt` — Dotted outlines on idle repo cards.
+  - `fixtures/expected/tui/home-phase6.styles.txt` — Muted harness/status colours and faint card tints.
+  - `fixtures/expected/tui/home.styles.txt` — Muted harness/status colours and faint card tints.
+  - `fixtures/expected/tui/live-phase14-100.styles.txt` — Added idle to the status legend; link/exit explanations yield first on short/narrow layouts. Muted shared palette and dotted unselected idle cards.
+  - `fixtures/expected/tui/live-phase14-100.txt` — Added idle to the status legend; link/exit explanations yield first on short/narrow layouts.
+  - `fixtures/expected/tui/live-phase14-children.styles.txt` — Added idle to the status legend; link/exit explanations yield first on short/narrow layouts. Muted shared palette and dotted unselected idle cards.
+  - `fixtures/expected/tui/live-phase14-children.txt` — Added idle to the status legend; link/exit explanations yield first on short/narrow layouts.
+  - `fixtures/expected/tui/live-phase14-short.styles.txt` — Added idle to the status legend; link/exit explanations yield first on short/narrow layouts. Muted shared palette and dotted unselected idle cards.
+  - `fixtures/expected/tui/live-phase14-short.txt` — Added idle to the status legend; link/exit explanations yield first on short/narrow layouts.
+  - `fixtures/expected/tui/live-phase14-stale.styles.txt` — Added idle to the status legend; link/exit explanations yield first on short/narrow layouts. Muted shared palette and dotted unselected idle cards.
+  - `fixtures/expected/tui/live-phase14-stale.txt` — Added idle to the status legend; link/exit explanations yield first on short/narrow layouts.
+  - `fixtures/expected/tui/live-phase14-tiny.styles.txt` — Added idle to the status legend; link/exit explanations yield first on short/narrow layouts. Muted shared palette and dotted unselected idle cards.
+  - `fixtures/expected/tui/live-phase14-tiny.txt` — Added idle to the status legend; link/exit explanations yield first on short/narrow layouts.
+  - `fixtures/expected/tui/live-phase14.styles.txt` — Added idle to the status legend; link/exit explanations yield first on short/narrow layouts. Muted shared palette and dotted unselected idle cards.
+  - `fixtures/expected/tui/live-phase14.txt` — Added idle to the status legend; link/exit explanations yield first on short/narrow layouts.
+  - `fixtures/expected/tui/loading-120x40.styles.txt` — Shared muted harness and dim-harness roles only; geometry and text unchanged.
+  - `fixtures/expected/tui/loading-60x16.styles.txt` — Shared muted harness and dim-harness roles only; geometry and text unchanged.
+  - `fixtures/expected/tui/loading-76x22-256.styles.txt` — Nearest xterm indexes for the shared palette; equivalent neighbouring style runs coalesce; text unchanged.
+  - `fixtures/expected/tui/loading-76x22-fade1.styles.txt` — Shared muted harness and dim-harness roles only; geometry and text unchanged.
+  - `fixtures/expected/tui/loading-76x22-linking.styles.txt` — Shared muted harness and dim-harness roles only; geometry and text unchanged.
+  - `fixtures/expected/tui/loading-76x22-ready.styles.txt` — Shared muted harness and dim-harness roles only; geometry and text unchanged.
+  - `fixtures/expected/tui/loading-76x22-zero.styles.txt` — Shared muted harness and dim-harness roles only; geometry and text unchanged.
+  - `fixtures/expected/tui/loading-76x22.styles.txt` — Shared muted harness and dim-harness roles only; geometry and text unchanged.
+  - `fixtures/expected/tui/quiet-home-256.styles.txt` — New styled home regression for nearest-index 256-colour roles.
+  - `fixtures/expected/tui/quiet-home-nocolor.styles.txt` — New styled home regression for NO_COLOR symbols and words with reset colours.
+  - `fixtures/expected/tui/quiet-repo-256.styles.txt` — New styled timeline regression for nearest-index 256-colour roles.
+  - `fixtures/expected/tui/quiet-repo-nocolor.styles.txt` — New styled timeline regression for NO_COLOR symbols, words and selection with reset colours.
+  - `fixtures/expected/tui/repo-now.styles.txt` — Status outlines (dotted idle), right-aligned status phrases avoiding parent links, harness bars and current legend. Muted role colours and now line.
+  - `fixtures/expected/tui/repo-now.txt` — Status outlines (dotted idle), right-aligned status phrases avoiding parent links, harness bars and current legend.
+  - `fixtures/expected/tui/repo-phase6.styles.txt` — Status outlines (dotted idle), right-aligned status phrases avoiding parent links, harness bars and current legend. Muted role colours and now line.
+  - `fixtures/expected/tui/repo-phase6.txt` — Status outlines (dotted idle), right-aligned status phrases avoiding parent links, harness bars and current legend.
+  - `fixtures/expected/tui/step-live.styles.txt` — Shared muted harness/status colours and muted now accent; graph text and geometry unchanged.
+  - `fixtures/expected/tui/step-phase8.styles.txt` — Shared muted harness/status colours; graph text and geometry unchanged.
+- Verify:
+  - `TZ=UTC cargo test --workspace --locked` → exit 0; actual per-target result lines pasted below.
+    Summing these output lines gives 831 passed, 0 failed, 1 ignored.
+
+```text
+test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.57s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.81s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.14s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.48s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.03s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.16s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.67s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 75 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+
+  - `cargo clippy --workspace --all-targets --locked -- -D warnings` → exit 0; actual final output:
+
+```text
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.62s
+```
+
+  - `cargo fmt --all -- --check` → exit 0, no output.
+  - `git diff --check` → exit 0, no output.
+  - Used the repository's `home_html` example to generate synthetic-fixture review renders
+    at `/tmp/29-9-home.html` (160x60, UTC) and `/tmp/29-9-timeline.html` (120x40, UTC-8).
+    The existing example accepts truecolor only; explicit 256-colour and NO_COLOR home/repo
+    styled goldens cover the other modes without changing the example outside this step's scope.
+- Review: superseded by round 2 above. This entry records implementation/verification, not acceptance.
+- Gotchas: The nearest indexed colours for the very faint tints coincide with the screen index 233;
+  keep them faint instead of using a heavier grey fill. Loading and graph style keys change because
+  they consume the shared palette; their text/geometry stays unchanged. The loading test now permits
+  explicit palette snapshot refresh through the existing TUI snapshot helper. No staging or commits.
 
 ### 2026-12-27 — Step 29.8: Box owner fix round 1 — Codex
 - Did: Verified Claude's finding against clarified Q4. Tests first: the original code returned

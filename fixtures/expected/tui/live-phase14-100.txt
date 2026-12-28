@@ -33,7 +33,7 @@
   selected  codex · 14210000 · repo-m · started 1:40pm · active about 17 min in 2 stretches
             asked  “Step 2.3 fix round 1: drop the running word for old hand-offs”
 
- ● working   ◆ needs you   ✓ done   ! stuck   │ confirmed link   ╎ matched by time   ✓ exit 0
+ ● working   ◆ needs you   ✓ done   ! stuck   ◌ idle   │ confirmed link   ╎ matched by time
 
  ──────────────────────────────────────────────────────────────────────────────────────────────────
  ↑↓←→ move   enter repo view   s step graph   o open   f fork   esc back   q quit       times UTC-8
