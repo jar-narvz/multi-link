@@ -4427,6 +4427,38 @@ Decisions (they replace V2-V5 where they differ):
   leaves the ScrollView out. Measure the content and give the list an explicit height, capped by the screen.
 - Verify: `(cd apps/menubar && swift test --disable-sandbox)` all pass; Claude: short and long lists; render over fixtures and the real popover beside the board.
 
+- **Owner's check, 2026-12-28: list fits, look rejected** ("looks generic, keep the terminal feel"). The layout above is
+  replaced by Step 29.10c; the wire decoding, counts and measured height stay. 29.10 is not committed on its own.
+
+### Step 29.10b — Quieter watcher (Codex)
+- Why: the 29.10 build still showed 42.9 energy impact in Activity Monitor. Measured on the live watcher (2026-12-28):
+  5.7 % of a core on average, one 0.15-0.20 s burst every 3 s, ~18,500 syscalls per burst, popover closed. Profile: each
+  tick stats ~1,190 transcripts and then rebuilds links, sessions, overview and rows even when nothing changed, and
+  re-parses a whole transcript (24 MB for this session) after any append.
+- (a) Skip the rebuild when nothing changed: a cheap fingerprint of every input the report reads (file lists and stamps,
+  session and app records, hook records, plan and git inputs, liveness). Unchanged: reuse the last inputs, only
+  re-derive what depends on `now` (minutes, 7 / 60 min limits), at most once per minute or at the next limit.
+- (b) Pace follows the reader: the app tells its watcher over stdin when the popover opens or closes. Closed: one check
+  per 10 s. Open: at once, then the 3 s / 10 s rule of 29.7. No message (a terminal, older app): as 29.7. Closing
+  stdin still ends or keeps the watcher exactly as today. A Codex-done notification may arrive up to 10 s late.
+- (c) Only if (a) + (b) miss the target: parse only the appended bytes of a grown transcript.
+- **Scope, 2026-12-29:** (a) + (b) reached 1.874 % on a synthetic history (before: 4.287 %), so (c) is needed. It belongs
+  in the parsers, which have no resumable API: `crates/{claude,codex}/src/**` and their tests are added to Files. Also
+  close the audit gaps in the PROGRESS.md entry (indirect git config, symlinked cwd ancestors, local-day change); when
+  an input can't be proven covered, rebuild. Review checks the double listing on a changed tick.
+- Files: `crates/core/src/{scanner,scan_cache,probe,repo,live}.rs`, `crates/cli/src/{menubar,rows,web}.rs`,
+  `apps/menubar/Sources/MenubarCore/{AppController,Watcher}.swift`, tests, `docs/{design,output-schema}.md`, `PROGRESS.md`
+- Verify: the report equals a fresh scan after append, truncate, delete, new session, record change, hook change, PLAN.md
+  edit, process exit, and at 7:00 / 7:01 and 60:00 / 60:01; no stale minute words; workspace, Swift and web tests, clippy,
+  fmt, keys. Claude, same Mac and history: closed popover <= 1.5 % of a core while a session works (1.22: 9.0 %).
+
+### Step 29.10c — Menu bar in the terminal's style (Codex)
+- Authority: `docs/boards/board29-menubar-terminal.html`, **variant B** (owner, 2026-12-28): repo name and counts sit in
+  the box's top line, dark and light. Starts after 29.10b, which shares `App.swift`. One monospace size, terminal
+  background, square 1 px lines, one line per session, ended sessions and finished Codex runs folded to one line. A link
+  that is only a time match keeps saying so.
+- Files: as 29.10. Verify: as 29.10, plus the owner's look at the real menu.
+
 ### Step 29.11 — Web page look (Codex)
 - Uses the wire's repo `status` / `statuses`, not its own ranking (Q4).
 - Files: `crates/cli/web/{app.mjs,app.css}`, `crates/cli/web/tests/*`, `docs/boards/board27-mockup-t.html`, `PROGRESS.md`

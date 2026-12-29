@@ -1,7 +1,34 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**Phase 29 round 4 (2026-12-28): Step 29.9 is done. Next: Step 29.10 (menu bar layout).**
+**HANDOFF (Claude, 2026-12-29): Release 1.23 is in progress; resume at Step 29.10b.** Read PLAN.md "Phase 29, round 4".
+- **Where:** worktree `.claude/worktrees/project-status-roadmap-3a41c9`, branch `claude/project-status-roadmap-3a41c9`.
+  The unfinished code exists only there, uncommitted; a new worktree would not have it. Commits after `v1.22` are
+  local only: nothing is pushed or tagged. The owner's installed app is 1.22. Test app and web server are stopped.
+- **Committed and reviewed:** 29.6-29.9, 29.11. One small unreviewed edit: "needs you" before "stuck" in the timeline legend.
+- **Uncommitted, two steps mixed in one tree:** 29.10 (menu bar data, height and sizing are good; its card look was
+  rejected by the owner) and 29.10b (incomplete, not reviewed by Claude). `App.swift` and `PROGRESS.md` hold both.
+- **Next, in order:**
+  1. 29.10b: Codex does (c), append-only parsing, and closes the fingerprint gaps. PLAN.md now allows the parser files.
+     So far 4.287 % -> 1.874 % of a core on synthetic data; target <= 1.5 %. Then Claude reviews, re-runs Verify and
+     measures the real watcher (CPU time over 90 s, popover closed, a session working; 29.10 build: 5.7 %, 1.22: 9.0 %).
+     The benchmark files in `/tmp/29-10b-*` may be gone.
+  2. 29.10c: menu bar in **variant B** of `docs/boards/board29-menubar-terminal.html` (owner's pick). Compare the render
+     with the board, then the owner looks at the real menu; computer use can't reach a menu-bar-only app.
+  3. Commit 29.10, 29.10b, 29.10c in small pieces.
+  4. 29.12: README and reference still describe 1.22 (blue working, green "your turn", no 7 / 60 min rule); version
+     1.23, check doc, before/after power table. The owner sees the menu bar, TUI and web page before the tag.
+  5. Owner publishes, one command at a time. Then Phase 28 (phone, Release 1.24).
+
+**Phase 29 round 4, step notes:**
+- Step 29.11: web uses wire-owned repo outlines/counts, done/idle words and symbols, muted Q1 / shared light
+  colours and board spacing. Node 42/42 (including CSS contrast); web answer key unchanged; workspace
+  843 passed, 0 failed, 1 ignored. Board 27 T updated.
+- Step 29.10: board-sized menu-bar boxes, totals, separate step/status/detail lines, muted colours,
+  wire-owned box status/counts and `ml ◆N`. The shared fixture/live dashboard is measured at 420 pt;
+  the live list requests its content height, capped by visible screen space after measured chrome.
+  Swift 58/58; both requested fixtures rendered and inspected in light/dark under `/tmp/step29-10-*`.
+  Real MenuBarExtra short/long-list behaviour and visual approval remain Claude's check. Nothing staged/committed.
 - Step 29.9 round 2: compact lanes put their one status first on the sub line, reserve
   its width before fitting place/link words, and leave connector/now columns clear.
   Short windows keep the selected lane and status; hidden-session notes use free rows
@@ -44,10 +71,10 @@
 - Step 29.4b: exact `TERM_PROGRAM=Apple_Terminal` ignores inherited `COLORTERM`; nonempty `NO_COLOR` still
   wins. Test-first regression passes; workspace 786 passed, 0 failed, 1 ignored; clippy and fmt pass.
   Web socket tests passed here; no loopback-denied failures to rerun.
-- Web: palette G cards (tint and border by the most urgent row status), status symbols and words, tool-name
-  colours, escaped `detail`, `your_turn` rows kept in folded cards; the header shows `statuses` counts
-  ("◆ 4 need you · ◇ 3 your turn · ● 1 working · ! 1 stuck"). Old JSON keeps the legacy look and pills. Light
-  Claude orange / ended grey sit on an untinted backing to keep 4.5:1 on the tints.
+- Web: quiet-board outlines and spacing in the existing terminal page; wire repo `status` / `statuses`
+  control the box colour and counts. Green ✓ done, grey ◌ idle (dashed outline), orange working,
+  yellow needs-you, red stuck; neutral ended/unknown boxes. Old JSON falls back to the previous ranking.
+  Tool names use muted harness colours. All CSS text roles pass 4.5:1 in both themes.
 - Web visual check: `TZ=UTC target/debug/multi-link web --port 4791 --root fixtures/sessions-phase29 --now
   2026-12-12T20:10:00Z`, then the built-in browser in light and dark.
 - Menu bar: palette G symbols, state words and tool-name colours from row `status` / `needs`; blocks get a 1pt
@@ -1230,6 +1257,330 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-28 — Step 29.10b: Quieter watcher — Codex (incomplete; scope stop)
+- Did: Read AGENTS.md, Q2/Q3/Q6, Steps 29.6/29.7 and their logs. Added report-reuse,
+  reader-cadence and Swift stdin tests before implementation (missing fields/methods failed
+  compilation). Added a same-length rewrite with restored mtime regression; observed `old`
+  instead of `new` before adding ctime/permissions to the parsed-file stamp. Provisional (a)
+  compares sorted dependency identities before/after a rebuild and reuses a stable report between
+  clock deadlines, updating `now`. A newly discovered dependency requires stabilization.
+  Error/notify/clock changes invalidate reuse. Clock deadlines cover relative minutes, 5-minute
+  activity expiry, strict 7/60-minute rules, two-hour windows, future timestamps and 24-hour hooks.
+  Rebuilds still use the full cached-input pipeline, including time-only rebuilds; this does not
+  yet retain/rederive just the time-dependent portions of the report.
+  Provisional (b) adds bounded stdin visibility lines, preserves EOF/parent lifetime, wakes on
+  messages, uses 10-second closed pacing and retains the original cadence without messages.
+  Swift sends initial visibility and later changes/restarts. App.swift has exactly one added
+  `.onDisappear { Task { await controller.popoverClosed() } }` hook; no 29.10 look changes.
+- Changed: `crates/core/src/scanner.rs`, `crates/cli/src/{menubar,rows}.rs`,
+  `apps/menubar/Sources/MenubarCore/{AppController,Watcher}.swift`,
+  `apps/menubar/Sources/MenubarApp/App.swift` (one line only),
+  `apps/menubar/Tests/MenubarCoreTests/CoreTests.swift`, `docs/{design,output-schema}.md`, `PROGRESS.md`.
+  Existing Model/Presentation/App/test/PROGRESS 29.10 changes are retained. PLAN.md was not edited
+  by Codex; an external edit selected variant B for 29.10c during verification and was left intact.
+- Fingerprint input inventory (implemented, provisional):
+  - File lists and both symlink/target metadata for `.claude/projects` (through subagent depth),
+    `.claude/sessions`, recursive `.codex/sessions` (without following directory symlinks),
+    desktop app-record directories (three levels), and the selected hook directory. Metadata:
+    device, inode, size, nanosecond mtime/ctime, permissions/type and uid; missing is explicit;
+    other I/O errors disable report reuse. This includes new, removed, replaced, truncated,
+    rewritten, invalid and compressed files and directory/error recovery.
+  - Every attempted redirected output path, including absent outputs, retained separately from
+    successful parsed-cache entries. Codex completion/said reads are covered by rollout stamps;
+    TurnCache is reset on a rebuild to avoid stale text after same-length replacements.
+  - PLAN.md and PROGRESS.md for all known session repos, and fixture plan folders. The direct
+    PLAN lookup used for a menu-bar step title is included separately.
+  - Known cwd canonicalization, possible ancestor `.git` boundaries, gitdir-file contents,
+    HEAD/commondir/config stamps and common HEAD/config, home/system Git config stamps. Changes
+    invalidate the scanner's memoized repo paths. Global config includes disable reuse.
+  - Recorded pid/start identities with batched liveness results, and process snapshot states
+    plus each recorded process's ancestor chain through the resolver's 64-entry bound.
+  - Clock deadlines, monotonicity, notification mode, reader visibility/cadence, fixed root/mode/state.
+    Runtime root/mode/state are source-owned; source instances are not reused across them.
+  - Deliberately omitted: disk-cache shards (disposable parse acceleration, not report authority),
+    completion-marker contents (claimed separately at event delivery), unrelated process-table
+    rows (cannot affect the resolver), Git object contents/commit changes (mapping/branch labels
+    depend on boundaries/config/HEAD), and immutable process environment (cannot change in an
+    already running watcher).
+  - **Audit gaps, not accepted omissions:** Git local/conditional/indirect config inputs and
+    canonical ancestor boundaries through cwd symlinks need a complete proof or conservative
+    fallback; timezone/local-day transitions are not explicitly fingerprinted. Q6 also needs
+    review: a changed check currently lists/stats before and after reconstruction and samples
+    process evidence again rather than sharing one sample. These are open correctness/power
+    issues; no claim that every input is covered or that (a) is finished.
+- Verify (test-first evidence):
+  ```text
+  TZ=UTC cargo test -p multi-link unchanged_watch --locked
+  error[E0609]: no field `rebuilds` on type `menubar::MenubarSource`
+  error[E0599]: no method named `reader_period` found for struct `rows::WatchState`
+  swift test --disable-sandbox --filter watcherSendsVisibilityOnLaunchAndChanges
+  error: value of type 'Watcher' has no member 'setPopoverOpen'
+  cargo test -p multi-link-core cache_revalidates_same --locked
+  test scanner::tests::cache_revalidates_same_length_rewrite_with_restored_mtime ... FAILED
+    left: "old"
+   right: "new"
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 75 filtered out; finished in 0.00s
+  ```
+  Differential coverage compares a reused source to a fresh source after append/truncate/delete,
+  a new session, session/app/hook records, PLAN/PROGRESS/output changes, a restored-mtime rewrite,
+  process exit/probe recovery, and at 7:00/7:01 and 60:00/60:01. The minute-boundary test compares
+  whole reports, including phrases. This is not yet the required append-parser equivalence proof.
+- Verify (final checks; logs under `/tmp/29-10b-*`):
+  ```text
+  TZ=UTC cargo test --workspace --locked
+  Workspace exit: 0
+  Workspace totals: 848 passed; 0 failed; 1 ignored
+  (cd apps/menubar && swift test --disable-sandbox)
+  Swift exit: 0
+  ✔ Test run with 59 tests in 0 suites passed after 11.956 seconds.
+  node --test crates/cli/web/tests/*.test.mjs
+  # tests 42
+  # pass 42
+  # fail 0
+  cargo clippy --workspace --all-targets --locked -- -D warnings
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.83s
+  Clippy exit: 0
+  cargo fmt --all --check -> exit 0
+  git diff --check -> exit 0
+  ```
+  An earlier full Swift run failed startupWatchesWithoutRequestingAuthorization during concurrent
+  verification (the report was still nil at the timing assertion); its isolated rerun passed in
+  0.213 s and the final entire suite passed. No existing PresentationTests changes were made.
+  Initial clippy reported type_complexity on the cache tuple; replaced it with CachedReport.
+- Verify (answer keys; no key edits):
+  ```text
+bash fixtures/expected/menubar/check.sh -> exit 0
+bash fixtures/expected/open-jump/check.sh -> exit 0
+bash fixtures/expected/phase12/check.sh -> exit 0
+bash fixtures/expected/phase13/check.sh -> exit 0
+bash fixtures/expected/phase14/check.sh -> exit 0
+bash fixtures/expected/phase29/check.sh -> exit 0
+bash fixtures/expected/phase9/check.sh 1 -> exit 0
+bash fixtures/expected/phase9/check.sh 2 -> exit 0
+bash fixtures/expected/phase9/check.sh 3 -> exit 0
+bash fixtures/expected/phase9/check.sh 4 -> exit 0
+bash fixtures/expected/phase9/check.sh 5 -> exit 0
+bash fixtures/expected/phase9/check.sh 6 -> exit 0
+bash fixtures/expected/web/check.sh -> exit 0
+  ```
+- Verify (measurement): release binaries, identical synthetic home under `/tmp/29-10b-history`,
+  1,200 Codex transcripts, one >22 MB transcript appended every 3 seconds, one open working turn.
+  A fixed clock holds the status working; no real agent directory is read or written. After
+  a 15-second warm-up, measure 40 seconds using `proc_pid_rusage` and convert Mach time using
+  `mach_timebase_info` (125/3 here). A separate busy-loop calibration matched `getrusage` CPU.
+  The raw counter is not nanoseconds on this Mac. `ps` itself was denied by the sandbox, so this
+  direct counter replaced it. Aggregate exit CPU includes cold work and is shown separately.
+  ```text
+binary=/tmp/29-10b-before transcripts=1200 large_bytes=22221062 appending_every=3s steady_wall=40.005s steady_watcher_cpu=1.715022s steady_core_percent=4.287% checks=13 total_cpu_with_children=2.790s
+binary=target/release/multi-link transcripts=1200 large_bytes=22221728 appending_every=3s steady_wall=40.005s steady_watcher_cpu=0.749834s steady_core_percent=1.874% checks=4 total_cpu_with_children=1.499s
+  ```
+  The after number is from the final release binary, after the repo-path deduplication and
+  CachedReport cleanup. An earlier intermediate build measured 2.161 %; it is superseded above.
+  The benchmark driver is `/tmp/29-10b-bench.py`; baseline binary `/tmp/29-10b-before`.
+  These are synthetic results, not the required Claude real-home measurement. The (a)+(b)
+  result exceeds 1.5 %, so (c) is required; it was not implemented or measured.
+- Review: Pending Claude. No completion approval or commit requested.
+- Gotchas / exact blocker: `multi_link_claude::parse_file` and Codex's `parse_file` initialize
+  their entire parser state internally; the Codex `parse` function is private, and Claude's
+  invocation/subagent/pending/exit bookkeeping is private to its parser modules. There is no
+  resumable-reader API. A correct append parser should live with those parsers rather than
+  duplicate their state machines in scanner.rs. Their files are absent from 29.10b's Files list.
+  AGENTS.md says "Change only the files the step names" and "If another file must change,
+  stop and say why." Stopped (c) for that scope extension. No partial-last-line/truncate/rewrite
+  equivalence claim is made for append parsing. All provisional changes remain unstaged;
+  no commits, no changes under the actual agent home directories, no dependencies, no keys changed.
+
+### 2026-12-28 — Step 29.11: Web page look — Codex
+- Did: test first, then switched repo outlines and per-repo counts to wire `status` / `statuses`.
+  Retained the previous ranking only for absent/null repo status. Added green ✓ done, grey ◌ idle,
+  orange working, yellow needs-you, red stuck, grey ended; old generated completion phrases also say done.
+  Totals and repo counts omit zeros without recounting rows or children. Boxes use neutral fills,
+  status outlines, dashed grey idle outlines, 12px box/session gaps and muted harness names.
+  Light text roles match the current menubar BoardPalette; dark status/harness roles use Q1 values.
+  The node contrast test reads app.css and checks every text role on all page/card/child backgrounds
+  in light, system dark and explicit dark, with no backing-colour exception. Counts wrap within narrow cards.
+  Synced the standalone board stylesheet, renderer and current fixture report, with a labelled synthetic done example.
+- Changed: `crates/cli/web/app.mjs`, `crates/cli/web/app.css`, `crates/cli/web/tests/render.test.mjs`,
+  `docs/boards/board27-mockup-t.html`, `PROGRESS.md`.
+- Verify: initial node red run: 32 passed / 10 failed (done/idle glyphs and wording, wire ownership/counts,
+  CSS palette/contrast); neutral-outline regression failed on `outline`; legacy tool-colour regressions:
+  37 passed / 5 failed. All passed after implementation. Final commands and actual output below.
+  `node --test crates/cli/web/tests/*.mjs` → exit 0:
+```text
+1..42
+# tests 42
+# suites 0
+# pass 42
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 83.843833
+```
+  `sh fixtures/expected/web/check.sh` → exit 0 (keys unchanged):
+```text
+ok   GET / status
+ok   GET / type
+ok   GET /api/menubar status
+ok   /api/menubar = multi-repo key
+ok   GET /nope
+ok   POST /
+ok   Host evil.test
+ok   Host suffix trick
+ok   Host localhost
+ok   Origin foreign
+ok   Origin own
+ok   header cache-control: no-store
+ok   header x-content-type-options: nosniff
+ok   header referrer-policy: no-referrer
+ok   header content-security-policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'
+ok   no CORS headers
+ok   SSE snapshot = multi-repo key
+```
+  `TZ=UTC cargo test --workspace --locked` → exit 0; 843 passed, 0 failed, 1 ignored,
+  summed from the actual test-result lines. This final run includes the latest embedded web assets.
+  Actual nonempty suite result lines (zero-test suites omitted):
+```text
+test result: ok. 69 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.00s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.12s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.28s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.07s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.82s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.13s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.68s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 75 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 26.45s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+  Embedded-web suite within that workspace run:
+```text
+running 4 tests
+test served_icon_matches_app_icon ... ok
+test routes_guards_and_snapshot_match_contract ... ok
+test occupied_port_fails_and_sigterm_exits_zero ... ok
+test fixture_change_reaches_sse_while_sixteen_clients_leave_gets_and_scans_live ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.13s
+```
+  `git diff --check` → no output, exit 0.
+- Review: Claude, 2026-12-28, 0 findings. Re-ran: web tests 42 pass, web key exit 0, workspace 843 passed, 0 failed,
+  1 ignored; clippy 0, fmt 0. Opened in a browser over the phase29 fixture (dark, light, 375 px) and over real `~`
+  (dark): outlines, counts and words follow Q1 / Q4, "N recent" opens, no sideways scroll at 375 px, no console errors.
+- Gotchas: browser refresh/focus/selection code and CSP are unchanged; existing browser regressions and web
+  route/header/SSE checks pass. Visibility continues to come from Rust; no browser age/ranking rule was added.
+  Existing Step 29.10 menubar edits and its log entry are untouched; tracked menubar diff compared byte-for-byte
+  with the starting diff. Nothing staged or committed.
+
+### 2026-12-28 — Step 29.10: Menu bar layout — Codex
+- Did: Read AGENTS.md, Step 29.10, Q1/Q3/Q4, Current state and the left-column board CSS.
+  Tests first: added wire/count/detail/contrast/height expectations before implementation; the first
+  run failed to compile on the missing APIs. The first executable run exposed six contrast failures
+  plus four obsolete neutral-outline expectations. A later header-height regression failed with
+  17 pt versus the board's 20.3 pt line box; the implementation now reserves 20.3 pt (AppKit fitting
+  size rounds to 21 pt, asserted exactly).
+  Optional repo status/counts, report counts and row/child details decode missing/null fields.
+  RepoBlock trusts the wire, including unknown statuses, and uses the prior ranking only if absent;
+  counts include the wire's children once. Names retain normal case, plan steps have their own
+  dim line; 14 pt semibold headers, 13 pt titles, 12 pt status/detail/counts, 1.5 pt outlines,
+  radius 10, 12/14 pt padding, 12 pt box/session gaps, 8 pt child gaps and 24 pt child indentation.
+  Idle boxes are dashed grey; ended/unknown neutral. Done is green ✓; idle grey ◌. Quoted details
+  use at most two lines; exact/likely child words, actions, hover, help and accessibility remain.
+  Setup, notifications and footer code paths remain in place; empty content shows one calm line.
+  Found the cutoff before changing it: `.frame(maxHeight: 440)` set only a ceiling on a flexible
+  ScrollView, allowing the MenuBarExtra host to propose less; the renderer bypassed that list and
+  omitted totals. Both now use Dashboard. Live content is measured unconstrained at 420 pt and
+  requests an explicit height through the tested pure rule, capped by the selected screen's
+  visibleFrame minus measured header/footer and 24 pt host allowance. The outer stack preserves
+  its intrinsic height; only overflowing content scrolls. Fixture rendering uses Dashboard directly,
+  including totals and without a ScrollView. Screen-configuration changes refresh the cap.
+- Changed: `apps/menubar/Sources/MenubarCore/{Model,Presentation}.swift`,
+  `apps/menubar/Sources/MenubarApp/App.swift`,
+  `apps/menubar/Tests/MenubarCoreTests/{PresentationTests,QuietBoardTests}.swift`, `PROGRESS.md`.
+- Verify: `(cd apps/menubar && swift test --disable-sandbox)` → actual final output excerpt:
+  ```text
+  ✔ Test moreWatchersThanCoresAllReportAndQuit() passed after 2.135 seconds.
+  ✔ Test notificationDeliveryRequiresAuthorizedStatusAndEnabledAlerts() passed after 3.028 seconds.
+  ✔ Test watcherRecognizesOldBinaryAndUnknownVersion() passed after 3.247 seconds.
+  ✔ Test quietWatcherKeepsNotifyPastFormerHealthDeadline() passed after 11.404 seconds.
+  ✔ Test run with 58 tests in 0 suites passed after 11.405 seconds.
+  ```
+  `apps/menubar/.build/debug/multi-link-menubar --render-popover fixtures/expected/phase29/menubar.json /tmp/step29-10-phase29`
+  and `apps/menubar/.build/debug/multi-link-menubar --render-popover fixtures/expected/menubar/multi-repo.json /tmp/step29-10-multi-repo`
+  → each exited 0 and printed:
+  ```text
+  popover-light.png
+  popover-dark.png
+  ```
+  Both modes of both final renders opened and visually inspected: totals, orange owner with yellow
+  row/count, step line, full final repo, child exact/likely, dashed idle border and two-line detail.
+  `sips -g pixelWidth -g pixelHeight` → phase29 dark 840 × 1683; multi-repo dark 840 × 2664.
+  Additional synthetic short/all-five-totals and empty JSONs under `/tmp` rendered and inspected:
+  green done box/check, all five totals fit, empty content is a single calm line.
+  `git diff --check` → exit 0, no output.
+- Review: Ready for Claude; no independent review or live MenuBarExtra host check performed here.
+  Claude still needs to compare the real short/long popover beside the board and confirm screen-capped
+  scrolling with setup/notification/footer chrome. No files outside this step changed, staged or committed.
+- Gotchas: Q1's exact dark idle #8b9099 is 4.4613:1 on the board's #2a2a2d. Kept all seven Q1
+  colours exactly; used #29292c (one RGB level darker) behind totals, and #28282b on hover, to meet
+  >=4.5:1 in both modes. The test computes WCAG luminance/contrast for every text role on background,
+  card and hover fills, including dim/detail. Light colours are muted, darker equivalents.
+  SwiftPM emitted inaccessible user-cache warnings; render processes emitted LaunchServices/XPC
+  connection diagnostics in this sandbox, but wrote both PNGs and exited 0. Full test/render logs
+  are `/tmp/step29-10-final-tests.log` and `/tmp/step29-10-{phase29,multi-repo}-render.log`.
 
 ### 2026-12-28 — Step 29.9: Terminal look fix round 2 — Codex
 - Did: Read AGENTS.md, Step 29.9 and Current state; reviewed the received `draw_lane`

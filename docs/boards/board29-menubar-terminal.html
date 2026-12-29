@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board 29c: the menu bar in the terminal's style</title>
+<!-- Owner, 2026-12-28: the 29b menu bar looked generic; it must keep the terminal feel (text, colours, formatting).
+     Rules: one monospace size, terminal background, square 1 px lines, one line per session, columns that line up,
+     finished work folded like the terminal home. Synthetic sessions only. -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#3a3d44;padding:24px;display:grid;grid-template-columns:repeat(3,432px);gap:28px;align-items:start;
+  font:12px/19px ui-monospace,"SF Mono",Menlo,monospace}
+.lab{color:#e6e8ec;margin:0 0 8px}
+.d{--bg:#0e1014;--fg:#d7dae0;--dim:#8b9099;--line:#2a2f3a;--claude:#d3a283;--codex:#8fabcf;--work:#cb7f45;--turn:#76b08a;--needs:#d4bb6a;--idle:#8b9099;--dash:#5b616b}
+.l{--bg:#fbfbfa;--fg:#242428;--dim:#606570;--line:#d5d9e0;--claude:#925737;--codex:#47658b;--work:#945523;--turn:#467451;--needs:#79621f;--idle:#626771;--dash:#9398a1}
+.m{background:var(--bg);color:var(--fg);padding:10px 12px;width:432px;border-radius:8px;white-space:pre;overflow:hidden}
+.work{--c:var(--work)}.turn{--c:var(--turn)}.needs{--c:var(--needs)}.idle{--c:var(--idle)}.end{--c:var(--dim)}
+i{font-style:normal;color:var(--c)}b{font-weight:600}.claude{color:var(--claude)}.codex{color:var(--codex)}.dim{color:var(--dim)}
+.ln{display:flex;justify-content:space-between;gap:8px}.ln>:first-child{overflow:hidden;text-overflow:ellipsis}
+.rule{border-top:1px solid var(--line);margin:12px 0 8px}
+.box{position:relative;border:1px solid var(--c);padding:8px 10px 9px;margin-top:12px}.box .r{margin-top:6px}.box.idle{border-style:dashed;border-color:var(--dash)}
+.r{display:grid;grid-template-columns:16px 56px 1fr auto;column-gap:0}.r .t{overflow:hidden;text-overflow:ellipsis;padding-right:8px}
+.r.idle .t{color:var(--dim)}.sub{padding-left:16px;color:var(--dim);overflow:hidden;text-overflow:ellipsis}
+.B .box{margin-top:20px;padding-top:9px}.B .hd{position:absolute;top:-10px;left:8px;right:8px;display:flex;justify-content:space-between}
+.B .hd>span{background:var(--bg);padding:0 6px}
+.C .box{border:0;border-left:2px solid var(--c);padding:0 0 0 10px;margin-top:16px}.C .box.idle{border-left:2px dashed var(--dash)}
+</style></head><body>
+<script>
+const I={work:"●",turn:"✓",needs:"◆",idle:"◌",end:"○"};
+const c=(s,t)=>`<span class="${s}"><i>${t}</i></span>`;
+const r=(s,h,t,p)=>`<div class="r ${s}"><i>${I[s]}</i><span class="${h}">${h}</span><span class="t">${t}</span><i>${p}</i></div>`;
+const kid=(s,t,p)=>`<div class="r ${s}"><span></span><span class="dim">└ <span class="codex">codex</span></span><span class="t" style="padding-left:8px">${t}</span><i>${p}</i></div>`;
+const sub=t=>`<div class="sub">${t}</div>`;
+const box=(s,n,st,k,x)=>`<div class="box ${s}"><div class="ln hd"><span><b>${n}</b>${st?` <span class="dim">${st}</span>`:""}</span><span>${k}</span></div>${x}</div>`;
+const dot=' <span class="dim">·</span> ';
+const body=`<div class="ln"><span><b>multi-link</b>  ${c("needs","◆ 1 needs you")}  ${c("work","● 1 working")}  ${c("turn","✓ 1 done")}</span><span class="dim">2s ago</span></div>`
++box("work","multi-link","step 29.10",c("needs","1 needs you")+dot+c("work","1 working"),
+  r("needs","claude","Write release notes","approve · 2 min")+sub("“Bash: rm -rf build/”")
+ +r("work","claude","Project status and roadmap","working · 5 min")+kid("work","step 29.10","working · 4 min")
+ +sub("3 codex runs finished, last 1:32am"))
++box("turn","jarednarvaez-app","",c("turn","1 done"),r("turn","claude","Personal website","done · 3 min")+sub("3 other sessions ended"))
++box("idle","repo-d","",c("idle","1 idle"),r("idle","claude","Clean up the tests","idle · 31 min"))
++`<div class="rule"></div><div class="ln"><span class="dim">[x] open at login   <i class="needs" style="color:var(--needs)">! setup: 1 left</i></span><span><b>open tui</b>   <span class="dim">quit</span></span></div>`;
+document.body.innerHTML=[["A","d","A · same as your terminal home screen"],["B","d","B · repo name set into the line"],["C","d","C · no boxes, coloured edge"],["A","l","A · light mode"]]
+ .map(([k,m,t])=>`<div><p class="lab">${t}</p><div class="m ${k} ${m}">${body}</div></div>`).join("");
+</script></body></html>

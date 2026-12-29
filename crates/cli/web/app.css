@@ -1,28 +1,28 @@
-/* Board 27 mockup T: palette G from board-states.html, Phase 29. */
+/* Terminal structure, with the muted colours and spacing of board29-quiet. */
 :root {
-  --bg: #f7f7f5; --card: #ffffff; --card-wait: #fdf8ea; --card-busy: #fcf6f1; --child: #f4f5f7;
-  --fg: #1f2329; --dim: #5d6573; --line: #d5d9e0; --track: #e8ebef;
-  --claude: #b4582a; --claude-dim: #c99a7a; --codex: #2c64c4; --codex-dim: #8fb0e3;
-  --warn: #8c6400; --stale: #c03d3d; --ok: #2f7d45;
-  --working: #1659d6; --your_turn: #1b7d3e; --needs_you: #8c6400; --stuck: #c03d3d; --ended: #6b7380;
-  --working-bg: #f1f5fe; --your_turn-bg: #f1f9f3; --needs_you-bg: #fdf8ea; --stuck-bg: #fdf2f2;
+  --bg: #f5f5f7; --card: #ffffff; --card-wait: #ffffff; --card-busy: #ffffff; --child: #ededf0;
+  --fg: #242428; --dim: #606570; --line: #d5d9e0; --outline: #9398a1; --track: #e8ebef;
+  --claude: #925737; --claude-dim: #c99a7a; --codex: #47658b; --codex-dim: #8fb0e3;
+  --warn: #79621f; --stale: #994d49; --ok: #467451;
+  --working: #945523; --your_turn: #467451; --needs_you: #79621f; --stuck: #994d49; --idle: #626771; --detail: #606570; --ended: #626771;
+  --working-bg: #ffffff; --your_turn-bg: #ffffff; --needs_you-bg: #ffffff; --stuck-bg: #ffffff;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #0e1014; --card: #0e1014; --card-wait: #17150e; --card-busy: #17130f; --child: #12151b;
-  --fg: #d7dae0; --dim: #9aa1ae; --line: #2a2f3a; --track: #22262f;
-  --claude: #f2a36b; --claude-dim: #8a6448; --codex: #7db3ff; --codex-dim: #4f79b3;
-  --working: #4f9bff; --your_turn: #5fd38a; --needs_you: #e8c468; --stuck: #e86f6f; --ended: #8a919c;
-  --working-bg: #0f1522; --your_turn-bg: #0f1712; --needs_you-bg: #17150e; --stuck-bg: #1a1111;
-  --warn: #e8c468; --stale: #e86f6f; --ok: #7ccb8e; color-scheme: dark } }
+  --bg: #0e1014; --card: #0e1014; --card-wait: #0e1014; --card-busy: #0e1014; --child: #12151b;
+  --fg: #d7dae0; --dim: #9aa1ae; --line: #2a2f3a; --outline: #5b616b; --track: #22262f;
+  --claude: #d3a283; --claude-dim: #8a6448; --codex: #8fabcf; --codex-dim: #4f79b3;
+  --working: #cb7f45; --your_turn: #76b08a; --needs_you: #d4bb6a; --stuck: #d17f7a; --idle: #8b9099; --detail: #c9ccd3; --ended: #8b9099;
+  --working-bg: #0e1014; --your_turn-bg: #0e1014; --needs_you-bg: #0e1014; --stuck-bg: #0e1014;
+  --warn: #d4bb6a; --stale: #d17f7a; --ok: #76b08a; color-scheme: dark } }
 :root[data-theme="dark"] {
-  --bg: #0e1014; --card: #0e1014; --card-wait: #17150e; --card-busy: #17130f; --child: #12151b;
-  --fg: #d7dae0; --dim: #9aa1ae; --line: #2a2f3a; --track: #22262f;
-  --claude: #f2a36b; --claude-dim: #8a6448; --codex: #7db3ff; --codex-dim: #4f79b3;
-  --working: #4f9bff; --your_turn: #5fd38a; --needs_you: #e8c468; --stuck: #e86f6f; --ended: #8a919c;
-  --working-bg: #0f1522; --your_turn-bg: #0f1712; --needs_you-bg: #17150e; --stuck-bg: #1a1111;
-  --warn: #e8c468; --stale: #e86f6f; --ok: #7ccb8e; color-scheme: dark }
+  --bg: #0e1014; --card: #0e1014; --card-wait: #0e1014; --card-busy: #0e1014; --child: #12151b;
+  --fg: #d7dae0; --dim: #9aa1ae; --line: #2a2f3a; --outline: #5b616b; --track: #22262f;
+  --claude: #d3a283; --claude-dim: #8a6448; --codex: #8fabcf; --codex-dim: #4f79b3;
+  --working: #cb7f45; --your_turn: #76b08a; --needs_you: #d4bb6a; --stuck: #d17f7a; --idle: #8b9099; --detail: #c9ccd3; --ended: #8b9099;
+  --working-bg: #0e1014; --your_turn-bg: #0e1014; --needs_you-bg: #0e1014; --stuck-bg: #0e1014;
+  --warn: #d4bb6a; --stale: #d17f7a; --ok: #76b08a; color-scheme: dark }
 
 * { box-sizing: border-box; }
 html { background: var(--bg); }
@@ -53,9 +53,9 @@ button { font: inherit; color: inherit; }
 .status.err { color: var(--stale); } .status.err .dot::before { color: var(--stale); }
 
 /* Grid of boxed repo panels, like the TUI home cards. */
-.b-grid { --n: 1; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 14px; align-items: start; }
-.b-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.b-card { background: var(--card); border: 1px solid var(--line); border-radius: 2px; padding: 4px 10px 6px; min-width: 0; }
+.b-grid { --n: 1; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 12px; align-items: start; }
+.b-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.b-card { background: var(--card); border: 1px solid var(--line); border-radius: 2px; padding: 12px 14px 14px; min-width: 0; }
 .b-card.waiting { background: var(--card-wait); border-color: var(--warn); }
 .b-card.busy { background: var(--card-busy); border-color: var(--claude-dim); }
 .b-card h3, .qhead { margin: 0; padding: 2px 0 6px; font-size: 13px; font-weight: 400; display: flex; gap: 10px; align-items: baseline; min-width: 0; }
@@ -121,7 +121,7 @@ button { font: inherit; color: inherit; }
 .b-card h3 + .b-row { border-top: 0; }
 @media (max-width: 480px) { .status { flex-basis: auto; margin-left: auto; } .top .pill.run { margin-right: auto; } }
 
-/* Status presentation; legacy cards above retain their original appearance. */
+/* Wire status sets the outline; rows and counts keep their own status colours. */
 .s-working { --state-fg: var(--working); }
 .b-card.s-working { background: var(--working-bg); border-color: var(--working); }
 .s-your_turn { --state-fg: var(--your_turn); }
@@ -130,6 +130,8 @@ button { font: inherit; color: inherit; }
 .b-card.s-needs_you { background: var(--needs_you-bg); border-color: var(--needs_you); }
 .s-stuck { --state-fg: var(--stuck); }
 .b-card.s-stuck { background: var(--stuck-bg); border-color: var(--stuck); }
+.s-idle { --state-fg: var(--idle); }
+.b-card.s-idle { border-style: dashed; border-color: var(--outline); }
 .s-ended { --state-fg: var(--ended); }
 .s-unknown { --state-fg: var(--ended); }
 .sym[class*="s-"], .tier[class*="s-"], .b-row[class*="s-"] .ph { color: var(--state-fg); }
@@ -138,8 +140,15 @@ button { font: inherit; color: inherit; }
 .b-card[class*="s-"] h3 .repo-name::before { content: none; }
 .b-row[class*="s-"].child { background: transparent; }
 .h-claude { color: var(--claude); } .h-codex { color: var(--codex); }
-.detail { grid-column: 2 / 4; color: var(--dim); overflow-wrap: anywhere; min-width: 0; }
+.detail { grid-column: 2 / 4; color: var(--detail); overflow-wrap: anywhere; min-width: 0; }
 
-/* Exact palette text needs an untinted backing on light cards to meet 4.5:1. */
-.h-claude, .sym.s-ended, .sym.s-unknown,
-.b-row.s-ended .ph, .b-row.s-unknown .ph { background: var(--card); }
+/* Quiet board spacing within the existing terminal cards. */
+.b-card[class*="s-"] { background: var(--card); }
+.b-card.s-ended, .b-card.s-unknown { border-color: var(--outline); }
+.b-card[class*="s-"] h3 { border-bottom: 0; margin-bottom: 0; padding: 0; flex-wrap: wrap; }
+.b-card[class*="s-"].quiet { padding: 8px 14px; }
+.b-card[class*="s-"] .qhead { flex-wrap: wrap; padding: 0; }
+.b-row[class*="s-"] { border-top: 0; padding: 0; margin-top: 12px; }
+.b-row[class*="s-"].child { margin-top: 8px; }
+.b-row.s-idle .ph { font-weight: 400; }
+.repo-counts { display: flex; flex-wrap: wrap; min-width: 0; max-width: 100%; justify-content: flex-end; gap: 4px 12px; }

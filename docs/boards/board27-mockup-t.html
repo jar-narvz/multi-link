@@ -1,33 +1,34 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Board 27 mockup T</title>
-<!-- Step 27.2b target: the W-B page in the terminal style of crates/tui/src/theme.rs. Same markup and rules as the
-     shipped page (render code copied from crates/cli/web/app.mjs at 27.2); only the stylesheet differs. Owner approved 2026-12-01. -->
-<style>/* Board 27 mockup T: palette G from board-states.html, Phase 29. */
+<!-- Step 29.11: the existing terminal page with board29-quiet spacing, outlines, counts and muted colours.
+     Stylesheet and renderer match the shipped page; controls are board-only. Fixture sessions plus one synthetic
+     recent completion show the done role. Light/dark comparison awaits Claude review. -->
+<style>/* Terminal structure, with the muted colours and spacing of board29-quiet. */
 :root {
-  --bg: #f7f7f5; --card: #ffffff; --card-wait: #fdf8ea; --card-busy: #fcf6f1; --child: #f4f5f7;
-  --fg: #1f2329; --dim: #5d6573; --line: #d5d9e0; --track: #e8ebef;
-  --claude: #b4582a; --claude-dim: #c99a7a; --codex: #2c64c4; --codex-dim: #8fb0e3;
-  --warn: #8c6400; --stale: #c03d3d; --ok: #2f7d45;
-  --working: #1659d6; --your_turn: #1b7d3e; --needs_you: #8c6400; --stuck: #c03d3d; --ended: #6b7380;
-  --working-bg: #f1f5fe; --your_turn-bg: #f1f9f3; --needs_you-bg: #fdf8ea; --stuck-bg: #fdf2f2;
+  --bg: #f5f5f7; --card: #ffffff; --card-wait: #ffffff; --card-busy: #ffffff; --child: #ededf0;
+  --fg: #242428; --dim: #606570; --line: #d5d9e0; --outline: #9398a1; --track: #e8ebef;
+  --claude: #925737; --claude-dim: #c99a7a; --codex: #47658b; --codex-dim: #8fb0e3;
+  --warn: #79621f; --stale: #994d49; --ok: #467451;
+  --working: #945523; --your_turn: #467451; --needs_you: #79621f; --stuck: #994d49; --idle: #626771; --detail: #606570; --ended: #626771;
+  --working-bg: #ffffff; --your_turn-bg: #ffffff; --needs_you-bg: #ffffff; --stuck-bg: #ffffff;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #0e1014; --card: #0e1014; --card-wait: #17150e; --card-busy: #17130f; --child: #12151b;
-  --fg: #d7dae0; --dim: #9aa1ae; --line: #2a2f3a; --track: #22262f;
-  --claude: #f2a36b; --claude-dim: #8a6448; --codex: #7db3ff; --codex-dim: #4f79b3;
-  --working: #4f9bff; --your_turn: #5fd38a; --needs_you: #e8c468; --stuck: #e86f6f; --ended: #8a919c;
-  --working-bg: #0f1522; --your_turn-bg: #0f1712; --needs_you-bg: #17150e; --stuck-bg: #1a1111;
-  --warn: #e8c468; --stale: #e86f6f; --ok: #7ccb8e; color-scheme: dark } }
+  --bg: #0e1014; --card: #0e1014; --card-wait: #0e1014; --card-busy: #0e1014; --child: #12151b;
+  --fg: #d7dae0; --dim: #9aa1ae; --line: #2a2f3a; --outline: #5b616b; --track: #22262f;
+  --claude: #d3a283; --claude-dim: #8a6448; --codex: #8fabcf; --codex-dim: #4f79b3;
+  --working: #cb7f45; --your_turn: #76b08a; --needs_you: #d4bb6a; --stuck: #d17f7a; --idle: #8b9099; --detail: #c9ccd3; --ended: #8b9099;
+  --working-bg: #0e1014; --your_turn-bg: #0e1014; --needs_you-bg: #0e1014; --stuck-bg: #0e1014;
+  --warn: #d4bb6a; --stale: #d17f7a; --ok: #76b08a; color-scheme: dark } }
 :root[data-theme="dark"] {
-  --bg: #0e1014; --card: #0e1014; --card-wait: #17150e; --card-busy: #17130f; --child: #12151b;
-  --fg: #d7dae0; --dim: #9aa1ae; --line: #2a2f3a; --track: #22262f;
-  --claude: #f2a36b; --claude-dim: #8a6448; --codex: #7db3ff; --codex-dim: #4f79b3;
-  --working: #4f9bff; --your_turn: #5fd38a; --needs_you: #e8c468; --stuck: #e86f6f; --ended: #8a919c;
-  --working-bg: #0f1522; --your_turn-bg: #0f1712; --needs_you-bg: #17150e; --stuck-bg: #1a1111;
-  --warn: #e8c468; --stale: #e86f6f; --ok: #7ccb8e; color-scheme: dark }
+  --bg: #0e1014; --card: #0e1014; --card-wait: #0e1014; --card-busy: #0e1014; --child: #12151b;
+  --fg: #d7dae0; --dim: #9aa1ae; --line: #2a2f3a; --outline: #5b616b; --track: #22262f;
+  --claude: #d3a283; --claude-dim: #8a6448; --codex: #8fabcf; --codex-dim: #4f79b3;
+  --working: #cb7f45; --your_turn: #76b08a; --needs_you: #d4bb6a; --stuck: #d17f7a; --idle: #8b9099; --detail: #c9ccd3; --ended: #8b9099;
+  --working-bg: #0e1014; --your_turn-bg: #0e1014; --needs_you-bg: #0e1014; --stuck-bg: #0e1014;
+  --warn: #d4bb6a; --stale: #d17f7a; --ok: #76b08a; color-scheme: dark }
 
 * { box-sizing: border-box; }
 html { background: var(--bg); }
@@ -58,9 +59,9 @@ button { font: inherit; color: inherit; }
 .status.err { color: var(--stale); } .status.err .dot::before { color: var(--stale); }
 
 /* Grid of boxed repo panels, like the TUI home cards. */
-.b-grid { --n: 1; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 14px; align-items: start; }
-.b-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.b-card { background: var(--card); border: 1px solid var(--line); border-radius: 2px; padding: 4px 10px 6px; min-width: 0; }
+.b-grid { --n: 1; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 12px; align-items: start; }
+.b-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.b-card { background: var(--card); border: 1px solid var(--line); border-radius: 2px; padding: 12px 14px 14px; min-width: 0; }
 .b-card.waiting { background: var(--card-wait); border-color: var(--warn); }
 .b-card.busy { background: var(--card-busy); border-color: var(--claude-dim); }
 .b-card h3, .qhead { margin: 0; padding: 2px 0 6px; font-size: 13px; font-weight: 400; display: flex; gap: 10px; align-items: baseline; min-width: 0; }
@@ -126,7 +127,7 @@ button { font: inherit; color: inherit; }
 .b-card h3 + .b-row { border-top: 0; }
 @media (max-width: 480px) { .status { flex-basis: auto; margin-left: auto; } .top .pill.run { margin-right: auto; } }
 
-/* Status presentation; legacy cards above retain their original appearance. */
+/* Wire status sets the outline; rows and counts keep their own status colours. */
 .s-working { --state-fg: var(--working); }
 .b-card.s-working { background: var(--working-bg); border-color: var(--working); }
 .s-your_turn { --state-fg: var(--your_turn); }
@@ -135,6 +136,8 @@ button { font: inherit; color: inherit; }
 .b-card.s-needs_you { background: var(--needs_you-bg); border-color: var(--needs_you); }
 .s-stuck { --state-fg: var(--stuck); }
 .b-card.s-stuck { background: var(--stuck-bg); border-color: var(--stuck); }
+.s-idle { --state-fg: var(--idle); }
+.b-card.s-idle { border-style: dashed; border-color: var(--outline); }
 .s-ended { --state-fg: var(--ended); }
 .s-unknown { --state-fg: var(--ended); }
 .sym[class*="s-"], .tier[class*="s-"], .b-row[class*="s-"] .ph { color: var(--state-fg); }
@@ -143,11 +146,18 @@ button { font: inherit; color: inherit; }
 .b-card[class*="s-"] h3 .repo-name::before { content: none; }
 .b-row[class*="s-"].child { background: transparent; }
 .h-claude { color: var(--claude); } .h-codex { color: var(--codex); }
-.detail { grid-column: 2 / 4; color: var(--dim); overflow-wrap: anywhere; min-width: 0; }
+.detail { grid-column: 2 / 4; color: var(--detail); overflow-wrap: anywhere; min-width: 0; }
 
-/* Exact palette text needs an untinted backing on light cards to meet 4.5:1. */
-.h-claude, .sym.s-ended, .sym.s-unknown,
-.b-row.s-ended .ph, .b-row.s-unknown .ph { background: var(--card); }
+/* Quiet board spacing within the existing terminal cards. */
+.b-card[class*="s-"] { background: var(--card); }
+.b-card.s-ended, .b-card.s-unknown { border-color: var(--outline); }
+.b-card[class*="s-"] h3 { border-bottom: 0; margin-bottom: 0; padding: 0; flex-wrap: wrap; }
+.b-card[class*="s-"].quiet { padding: 8px 14px; }
+.b-card[class*="s-"] .qhead { flex-wrap: wrap; padding: 0; }
+.b-row[class*="s-"] { border-top: 0; padding: 0; margin-top: 12px; }
+.b-row[class*="s-"].child { margin-top: 8px; }
+.b-row.s-idle .ph { font-weight: 400; }
+.repo-counts { display: flex; flex-wrap: wrap; min-width: 0; max-width: 100%; justify-content: flex-end; gap: 4px 12px; }
 
 .bar { display:flex; gap:8px 16px; flex-wrap:wrap; align-items:center; padding:8px 18px; font:12px/1.4 var(--mono); color:var(--dim); border-bottom:1px solid var(--line); }
 .bar button { background:none; border:1px solid var(--line); padding:1px 8px; cursor:pointer; color:var(--dim); }
@@ -168,14 +178,26 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({
 }[character]));
 const active = row => ['busy', 'waiting', 'stale'].includes(row.state) || pinned(row);
 const pinned = row => ['needs_you', 'your_turn', 'stuck'].includes(row.status);
-const statuses = ['needs_you', 'stuck', 'your_turn', 'working', 'unknown', 'ended'];
+const statuses = ['needs_you', 'stuck', 'your_turn', 'working', 'idle', 'unknown', 'ended'];
 const presentationStatus = row => row.status == null ? null : statuses.includes(row.status) ? row.status : 'unknown';
-const statusMark = { needs_you: '◆', your_turn: '◇', working: '●', stuck: '!', ended: '○', unknown: '?' };
-const statusWord = { needs_you: 'needs you', your_turn: 'your turn', working: 'working', stuck: 'stuck', ended: '', unknown: '' };
+const statusMark = { needs_you: '◆', your_turn: '✓', idle: '◌', working: '●', stuck: '!', ended: '○', unknown: '?' };
+const statusWord = { needs_you: 'needs you', your_turn: 'done', idle: 'idle', working: 'working', stuck: 'stuck', ended: 'ended', unknown: 'unknown' };
 
 function cardStatus(rows) {
   return statuses.find(status => rows.some(row => presentationStatus(row) === status)) ?? null;
 }
+// Counts include children and folded rows; the wire is the only source of totals.
+function statusCounts(counts) {
+  return ['needs_you', 'working', 'your_turn', 'idle', 'stuck', 'ended', 'unknown']
+    .filter(status => counts[status] > 0)
+    .map(status => `<span class="status-count s-${status}">${statusMark[status]} ${esc(counts[status])} ${statusWord[status]}</span>`).join('');
+}
+
+// Old reports used the previous completion wording in their generated phrase.
+function phrase(row) {
+  return String(row.phrase ?? '').replace(/done · your turn/g, 'done').replace(/\byour turn\b/g, 'done');
+}
+
 function statusSymbol(status) {
   return `<span class="sym s-${status}" aria-hidden="true">${statusMark[status]}</span>`;
 }
@@ -231,26 +253,26 @@ function stepText(step) {
 
 function rowHtml(row, child, hidePrompts) {
   const status = presentationStatus(row);
-  const tool = status == null ? esc(row.harness)
-    : `<span class="h-${row.harness === 'claude' ? 'claude' : row.harness === 'codex' ? 'codex' : 'unknown'}">${esc(row.harness)}</span>`;
+  const tool = `<span class="h-${row.harness === 'claude' ? 'claude' : row.harness === 'codex' ? 'codex' : 'unknown'}">${esc(row.harness)}</span>`;
   const detail = !hidePrompts && status != null && row.detail ? `<span class="detail">“${esc(row.detail)}”</span>` : '';
   const label = child ? `└ ${tool} · ${esc(row.match === 'heuristic' ? 'likely' : row.match)}`
     : `${tool} · ${esc(row.label)}`;
   const prompt = hidePrompts ? '' : row.harness === 'codex' && row.said != null
     ? `<span class="said">said: ${esc(row.said)}</span>`
     : `<span class="ask">“${esc(row.asked)}”</span>`;
-  return `<div class="b-row${child ? ' child' : ''}${status == null ? '' : ` s-${status}`}" data-id="${esc(row.id)}">${status == null ? symbol(row.state, row.harness) : statusSymbol(status)}<span class="lab${child ? ' t-dim' : ''}">${label}</span><button type="button" class="copy" data-copy="${esc(row.id)}" title="${esc(row.id)}">Copy id</button><span class="ph">${esc(row.phrase)}</span>${detail}${prompt}</div>`;
+  return `<div class="b-row${child ? ' child' : ''}${status == null ? '' : ` s-${status}`}" data-id="${esc(row.id)}">${status == null ? symbol(row.state, row.harness) : statusSymbol(status)}<span class="lab${child ? ' t-dim' : ''}">${label}</span><button type="button" class="copy" data-copy="${esc(row.id)}" title="${esc(row.id)}">Copy id</button><span class="ph">${esc(phrase(row))}</span>${detail}${prompt}</div>`;
 }
 
 function card(repo, open, hidePrompts) {
   const isOpen = open.has(repo.repo);
-  const status = cardStatus(repo.rows);
+  const status = repo.status == null ? cardStatus(repo.rows) : presentationStatus(repo);
+  const counts = repo.statuses == null ? '' : `<span class="tier repo-counts">${statusCounts(repo.statuses)}</span>`;
   const appearance = status == null ? null : `s-${status}`;
   const hasActive = repo.rows.some(active);
   const toggle = `data-repo="${esc(repo.repo)}" aria-expanded="${isOpen}"`;
   if (!hasActive && !isOpen) {
     const count = repo.rows.length;
-    return { lines: 1, html: `<section class="b-card ${appearance ?? 'other'} quiet" data-card="${esc(repo.repo)}"><button type="button" class="qhead" ${toggle}><span class="chev">▸</span><span class="repo-name">${status == null ? '' : statusSymbol(status) + ' '}${esc(repo.name)}</span><span class="stp">${count} ${count === 1 ? 'session' : 'sessions'} · ${esc(repo.rows[0]?.phrase)}</span></button></section>` };
+    return { lines: 1, html: `<section class="b-card ${appearance ?? 'other'} quiet" data-card="${esc(repo.repo)}"><button type="button" class="qhead" ${toggle}><span class="chev">▸</span><span class="repo-name">${status == null ? '' : statusSymbol(status) + ' '}${esc(repo.name)}</span><span class="stp">${count} ${count === 1 ? 'session' : 'sessions'} · ${esc(phrase(repo.rows[0] ?? {}))}</span>${counts}</button></section>` };
   }
   const working = repo.rows.filter(row => row.state === 'busy');
   const kept = new Set(working.slice(0, 2));
@@ -261,12 +283,12 @@ function card(repo, open, hidePrompts) {
   const button = !hasActive ? '' : isOpen
     ? `<button type="button" class="more" ${toggle}>Show less</button>`
     : label ? `<button type="button" class="more${moreWorking ? ' running' : ''}" ${toggle}>${moreWorking ? (status == null ? symbol('busy', 'claude') : statusSymbol('working')) : ''}${label}</button>` : '';
-  const tier = status != null ? `<span class="tier s-${status}">${statusWord[status]}</span>` : repo.tier === 'waiting' ? '<span class="tier t-warn">◆ waiting</span>'
+  const tier = repo.statuses != null ? counts : status != null ? `<span class="tier s-${status}">${statusWord[status]}</span>` : repo.tier === 'waiting' ? '<span class="tier t-warn">◆ waiting</span>'
     : !working.length && repo.rows.some(row => row.state === 'stale')
       ? '<span class="tier t-stale">◆ stale</span>'
       : '<span class="tier t-dim">working</span>';
   const header = hasActive ? `<h3><span class="repo-name">${status == null ? '' : statusSymbol(status) + ' '}${esc(repo.name)}</span><span class="stp">${stepText(repo.step)}</span>${tier}</h3>`
-    : `<button type="button" class="qhead" ${toggle}><span class="chev">▾</span><span class="repo-name">${status == null ? '' : statusSymbol(status) + ' '}${esc(repo.name)}</span></button>`;
+    : `<button type="button" class="qhead" ${toggle}><span class="chev">▾</span><span class="repo-name">${status == null ? '' : statusSymbol(status) + ' '}${esc(repo.name)}</span>${counts}</button>`;
   let lines = 1 + (button ? 1 : 0);
   const rows = shown.map(row => {
     const children = row.children || [];
@@ -290,9 +312,7 @@ function render(report, { open = new Set(), hidePrompts = false, columns = 1, no
   const body = cards.length ? grid : report.repos
     ? '<div class="empty"><b>No sessions in the last 2 hours</b>Waiting and stale sessions show here at any age.</div>'
     : '<div class="empty">Starting…</div>';
-  return `<header class="top"><h1 class="brand">multi-link</h1>${report.statuses != null ? ['needs_you', 'your_turn', 'working', 'stuck']
-    .filter(status => report.statuses[status] > 0)
-    .map(status => `<span class="status-count s-${status}">${statusMark[status]} ${esc(report.statuses[status])} ${status === 'needs_you' ? 'need you' : statusWord[status]}</span>`).join('')
+  return `<header class="top"><h1 class="brand">multi-link</h1>${report.statuses != null ? statusCounts(report.statuses)
     : `${report.waiting ? `<span class="pill warn">${esc(report.waiting)} waiting</span>` : ''}<span class="pill ${report.running ? 'run' : 't-dim'}">${report.running ? 'running' : 'nothing running'}</span>`}<button type="button" class="sw" id="hide-prompts" role="switch" aria-checked="${hidePrompts}"><span class="knob" aria-hidden="true"></span>Hide prompts</button><span class="status ${connection}" role="status"><span class="dot" aria-hidden="true"></span><span id="status-text">${esc(statusText(report, now))}</span></span></header>${banner}${body}<footer class="footer"><span>${repos.length} repos · last 2 h</span><span>read-only</span></footer>`;
 }
 
@@ -300,9 +320,24 @@ const SNAP = {
   "v": 1,
   "now": "2026-11-10T22:20:00.000Z",
   "waiting": 1,
+  "statuses": {
+    "needs_you": 1,
+    "your_turn": 1,
+    "working": 5,
+    "stuck": 1,
+    "idle": 2
+  },
   "running": true,
   "repos": [
     {
+      "status": "needs_you",
+      "statuses": {
+        "needs_you": 1,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-n",
       "name": "repo-n",
       "tier": "waiting",
@@ -315,42 +350,50 @@ const SNAP = {
       "rows": [
         {
           "section": "waiting",
+          "status": "needs_you",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T22:12:00.000Z",
           "id": "14130000-0000-4000-8000-000000001413",
           "harness": "claude",
           "label": "step 4.1",
           "step": "4.1",
           "state": "waiting",
-          "phrase": "approve \u00b7 since 2:12pm",
+          "phrase": "needs you \u00b7 8 min",
           "asked": "Finish step 4.1 and hand the tests to codex",
           "said": null,
           "openable": false,
           "opens": null,
           "children": [
             {
+              "status": "ended",
+              "needs": null,
+              "detail": null,
+              "status_since": "2026-11-10T21:49:30.000Z",
               "id": "14230000-0000-4000-8000-000000001423",
               "harness": "codex",
               "state": "unknown",
-              "phrase": "done 2:02pm",
+              "phrase": "done 9:49pm",
               "asked": "Read AGENTS.md, then do Step 4.1 in PLAN.md. Write the parser tests.",
               "said": "<said>",
               "openable": false,
               "opens": null,
-              "match": "exact",
-              "status": "ended",
-              "needs": null,
-              "detail": null,
-              "status_since": null
+              "match": "exact"
             }
           ],
-          "handoffs": [],
-          "status": "needs_you",
-          "needs": "approve",
-          "detail": "Bash: make",
-          "status_since": null
+          "handoffs": []
         }
       ]
     },
     {
+      "status": "working",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 3,
+        "stuck": 0,
+        "idle": 1
+      },
       "repo": "/home/dev/repo-m",
       "name": "repo-m",
       "tier": "busy",
@@ -363,6 +406,10 @@ const SNAP = {
       "rows": [
         {
           "section": "working",
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T21:52:00.000Z",
           "id": "14120000-0000-4000-8000-000000001412",
           "harness": "claude",
           "label": "step 2.4",
@@ -375,153 +422,157 @@ const SNAP = {
           "opens": null,
           "children": [
             {
+              "status": "working",
+              "needs": null,
+              "detail": null,
+              "status_since": "2026-11-10T22:07:06.000Z",
               "id": "14220000-0000-4000-8000-000000001422",
               "harness": "codex",
               "state": "busy",
-              "phrase": "working \u00b7 28 min",
+              "phrase": "working \u00b7 12 min",
               "asked": "Read AGENTS.md, then do Step 2.4 in PLAN.md.",
               "said": null,
               "openable": false,
               "opens": null,
-              "match": "likely",
-              "status": "working",
-              "needs": null,
-              "detail": null,
-              "status_since": null
+              "match": "likely"
             }
           ],
-          "handoffs": [],
-          "status": "working",
-          "needs": null,
-          "detail": null,
-          "status_since": null
+          "handoffs": []
         },
         {
           "section": "working",
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T21:45:00.000Z",
           "id": "14110000-0000-4000-8000-000000001411",
           "harness": "claude",
           "label": "step 2.3",
           "step": "2.3",
           "state": "busy",
-          "phrase": "working \u00b7 28 min",
+          "phrase": "working \u00b7 35 min",
           "asked": "pick up step 2.3 where the last session stopped",
           "said": null,
           "openable": false,
           "opens": null,
           "children": [
             {
+              "status": "working",
+              "needs": null,
+              "detail": null,
+              "status_since": "2026-11-10T22:10:03.000Z",
               "id": "14210000-0000-4000-8000-000000001421",
               "harness": "codex",
               "state": "busy",
-              "phrase": "working \u00b7 28 min",
+              "phrase": "working \u00b7 9 min",
               "asked": "Read AGENTS.md, then do Step 2.3 in PLAN.md.",
               "said": "<said>",
               "openable": false,
               "opens": null,
-              "match": "exact",
-              "status": "working",
-              "needs": null,
-              "detail": null,
-              "status_since": null
+              "match": "exact"
             }
           ],
-          "handoffs": [],
-          "status": "working",
-          "needs": null,
-          "detail": null,
-          "status_since": null
+          "handoffs": []
         },
         {
           "section": "working",
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T22:00:00.000Z",
           "id": "14160000-0000-4000-8000-000000001416",
           "harness": "claude",
           "label": "step 2.5",
           "step": "2.5",
           "state": "busy",
-          "phrase": "working \u00b7 28 min",
+          "phrase": "working \u00b7 20 min",
           "asked": "split step 2.5 and 2.6 between two codex runs",
           "said": null,
           "openable": false,
           "opens": null,
           "children": [
             {
+              "status": "working",
+              "needs": null,
+              "detail": null,
+              "status_since": "2026-11-10T21:30:04.000Z",
               "id": "14280000-0000-4000-8000-000000001428",
               "harness": "codex",
               "state": "busy",
-              "phrase": "working \u00b7 28 min",
+              "phrase": "working \u00b7 49 min",
               "asked": "Step 2.6: \u8868\u793a\u5e45\u3067\u5207\u308b \u2014 cut every card line by display width, never by bytes",
               "said": null,
               "openable": false,
               "opens": null,
-              "match": "exact",
+              "match": "exact"
+            },
+            {
               "status": "working",
               "needs": null,
               "detail": null,
-              "status_since": null
-            },
-            {
+              "status_since": "2026-11-10T21:32:03.000Z",
               "id": "14290000-0000-4000-8000-000000001429",
               "harness": "codex",
               "state": "busy",
-              "phrase": "working \u00b7 28 min",
+              "phrase": "working \u00b7 47 min",
               "asked": "Read AGENTS.md, then do Step 2.5 in PLAN.md.",
               "said": "<said>",
               "openable": false,
               "opens": null,
-              "match": "exact",
-              "status": "working",
-              "needs": null,
-              "detail": null,
-              "status_since": null
+              "match": "exact"
             }
           ],
-          "handoffs": [],
-          "status": "working",
-          "needs": null,
-          "detail": null,
-          "status_since": null
+          "handoffs": []
         },
         {
           "section": "recent",
+          "status": "unknown",
+          "needs": null,
+          "detail": null,
+          "status_since": null,
           "id": "14170000-0000-4000-8000-000000001417",
           "harness": "claude",
           "label": "step 2.3",
           "step": "2.3",
           "state": "unknown",
-          "phrase": "question \u00b7 since 2:16pm",
+          "phrase": "state unknown",
           "asked": "start step 2.3 with codex",
           "said": null,
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "needs_you",
-          "needs": "question",
-          "detail": "Tailscale, plain HTTP, or self-signed?",
-          "status_since": null
+          "handoffs": []
         },
         {
           "section": "recent",
+          "status": "idle",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T21:33:10.000Z",
           "id": "14180000-0000-4000-8000-000000001418",
           "harness": "claude",
           "label": "step 2.5",
           "step": "2.5",
           "state": "idle",
-          "phrase": "done \u00b7 your turn \u00b7 47 min",
+          "phrase": "idle \u00b7 46 min",
           "asked": "nudge the step 2.5 run",
           "said": null,
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "your_turn",
-          "needs": null,
-          "detail": null,
-          "status_since": null
+          "handoffs": []
         }
       ]
     },
     {
+      "status": "working",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 1,
+        "stuck": 0,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-q",
       "name": "repo-q",
       "tier": "busy",
@@ -534,26 +585,34 @@ const SNAP = {
       "rows": [
         {
           "section": "working",
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T21:25:04.000Z",
           "id": "14270000-0000-4000-8000-000000001427",
           "harness": "codex",
           "label": "step 3.2",
           "step": "3.2",
           "state": "busy",
-          "phrase": "working \u00b7 28 min",
+          "phrase": "working \u00b7 54 min",
           "asked": "Read AGENTS.md, then do Step 3.2 in PLAN.md.",
           "said": null,
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "working",
-          "needs": null,
-          "detail": null,
-          "status_since": null
+          "handoffs": []
         }
       ]
     },
     {
+      "status": "working",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 1,
+        "stuck": 1,
+        "idle": 0
+      },
       "repo": "/home/dev/repo-p",
       "name": "repo-p",
       "tier": "busy",
@@ -566,76 +625,84 @@ const SNAP = {
       "rows": [
         {
           "section": "working",
+          "status": "working",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T21:58:00.000Z",
           "id": "14150000-0000-4000-8000-000000001415",
           "harness": "claude",
           "label": "step 3.2",
           "step": "3.2",
           "state": "busy",
-          "phrase": "working \u00b7 28 min",
+          "phrase": "working \u00b7 22 min",
           "asked": "run the three road checks in parallel with codex",
           "said": null,
           "openable": false,
           "opens": null,
           "children": [
             {
+              "status": "working",
+              "needs": null,
+              "detail": null,
+              "status_since": "2026-11-10T21:20:04.000Z",
               "id": "14260000-0000-4000-8000-000000001426",
               "harness": "codex",
               "state": "busy",
-              "phrase": "working \u00b7 28 min",
+              "phrase": "working \u00b7 59 min",
               "asked": "Read AGENTS.md, then do Step 3.1 in PLAN.md.",
               "said": null,
               "openable": false,
               "opens": null,
-              "match": "exact",
+              "match": "exact"
+            },
+            {
               "status": "working",
               "needs": null,
               "detail": null,
-              "status_since": null
-            },
-            {
+              "status_since": "2026-11-10T20:20:00.000Z",
               "id": "14250000-0000-4000-8000-000000001425",
               "harness": "codex",
               "state": "busy",
-              "phrase": "working \u00b7 28 min",
+              "phrase": "working \u00b7 2 h",
               "asked": "Read AGENTS.md, then do Step 3.0 in PLAN.md.",
               "said": null,
               "openable": false,
               "opens": null,
-              "match": "exact",
-              "status": "working",
-              "needs": null,
-              "detail": null,
-              "status_since": null
+              "match": "exact"
             }
           ],
-          "handoffs": [],
-          "status": "working",
-          "needs": null,
-          "detail": null,
-          "status_since": null
+          "handoffs": []
         },
         {
           "section": "waiting",
+          "status": "stuck",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T21:50:00.000Z",
           "id": "14240000-0000-4000-8000-000000001424",
           "harness": "codex",
           "label": "\u201crun the roads checks by hand\u201d",
           "step": null,
           "state": "stale",
-          "phrase": "stuck \u00b7 quiet since 1:50pm",
+          "phrase": "stuck \u00b7 quiet since 9:50pm",
           "asked": "run the roads checks by hand",
           "said": null,
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "stuck",
-          "needs": null,
-          "detail": null,
-          "status_since": null
+          "handoffs": []
         }
       ]
     },
     {
+      "status": "idle",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 1
+      },
       "repo": "/home/dev/repo-r",
       "name": "repo-r",
       "tier": "other",
@@ -644,44 +711,48 @@ const SNAP = {
       "rows": [
         {
           "section": "recent",
+          "status": "idle",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T22:02:00.000Z",
           "id": "142e0000-0000-4000-8000-00000000142e",
           "harness": "codex",
           "label": "\u201ccheck the bridge script\u201d",
           "step": null,
           "state": "unknown",
-          "phrase": "done 2:02pm",
+          "phrase": "idle \u00b7 18 min",
           "asked": "check the bridge script",
           "said": "<said>",
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "ended",
-          "needs": null,
-          "detail": null,
-          "status_since": null
+          "handoffs": []
         },
         {
           "section": "recent",
+          "status": "ended",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-10T22:01:00.000Z",
           "id": "142d0000-0000-4000-8000-00000000142d",
           "harness": "codex",
           "label": "\u201ctry the bridge check again\u201d",
           "step": null,
           "state": "unknown",
-          "phrase": "done 2:02pm",
+          "phrase": "done 10:01pm",
           "asked": "try the bridge check again",
           "said": "<said>",
           "openable": false,
           "opens": null,
           "children": [],
-          "handoffs": [],
-          "status": "ended",
-          "needs": null,
-          "detail": null,
-          "status_since": null
+          "handoffs": []
         },
         {
           "section": "recent",
+          "status": "unknown",
+          "needs": null,
+          "detail": null,
+          "status_since": null,
           "id": "141a0000-0000-4000-8000-00000000141a",
           "harness": "claude",
           "label": "step 5.1",
@@ -702,49 +773,34 @@ const SNAP = {
                 "142e0000-0000-4000-8000-00000000142e"
               ]
             }
-          ],
-          "status": "unknown",
-          "needs": null,
-          "detail": null,
-          "status_since": null
+          ]
         }
       ]
     },
     {
-      "repo": "/home/dev/repo-s",
-      "name": "repo-s",
+      "repo": "/example/done",
+      "name": "done-example",
       "tier": "other",
-      "last_activity": "2026-11-10T21:10:00.000Z",
+      "status": "your_turn",
+      "statuses": {
+        "your_turn": 1
+      },
       "step": null,
       "rows": [
         {
-          "section": "recent",
-          "id": "142a0000-0000-4000-8000-00000000142a",
-          "harness": "codex",
-          "label": "\u201csummarise the survey notes\u201d",
-          "step": null,
-          "state": "unknown",
-          "phrase": "done 2:02pm",
-          "asked": "summarise the survey notes",
-          "said": "<said>",
-          "openable": false,
-          "opens": null,
+          "id": "synthetic-done",
+          "harness": "claude",
+          "label": "Polish the homepage",
+          "status": "your_turn",
+          "state": "idle",
+          "phrase": "done \u00b7 3 min",
+          "asked": "Polish the homepage",
           "children": [],
-          "handoffs": [],
-          "status": "ended",
-          "needs": null,
-          "detail": null,
-          "status_since": null
+          "handoffs": []
         }
       ]
     }
-  ],
-  "statuses": {
-    "needs_you": 2,
-    "your_turn": 1,
-    "working": 5,
-    "stuck": 1
-  }
+  ]
 }
 ;
 const page = document.querySelector('#report'), stage = document.querySelector('#stage');
