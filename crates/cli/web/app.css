@@ -159,3 +159,6 @@ button { font: inherit; color: inherit; }
 .nest-3 { margin-left: 6ch !important; }
 .b-row:is(.nest-1, .nest-2, .nest-3) { position: relative; }
 .b-row .ancestry { position: absolute; left: -2ch; color: var(--dim); }
+
+/* Rust owns the idle pick; its summary is a non-actionable final line. */
+.idle-fold { color: var(--dim); padding: 2px 0 2px 3ch; }

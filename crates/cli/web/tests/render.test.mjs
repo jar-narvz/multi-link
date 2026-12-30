@@ -521,3 +521,83 @@ test('B7-B8 runs use nested session labels and idle runs fold without actions', 
   assert.doesNotMatch(html, /data-id="folded-run"/);
   assert.match(html, /data-id="working-run"/);
 });
+
+test('Rust idle folds are consumed verbatim, last and non-actionable; open shows all', () => {
+  const report = current('multi-repo');
+  const repo = report.repos[0];
+  report.repos = [repo];
+  const base = repo.rows[0];
+  repo.rows = Array.from({length: 8}, (_, i) => ({...base, id: `idle-${i}`, children: [], handoffs: [], status: 'idle', state: 'idle', folded: i >= 3 ? true : undefined}));
+  const lead = {...base, id: 'lead', children: [], handoffs: [], status: 'working', state: 'busy'};
+  repo.rows.unshift(lead);
+  repo.status = 'working'; repo.statuses = {working: 1, idle: 8};
+  const closed = render(report);
+  for (let i = 0; i < 8; i++) assert.equal(closed.includes(`data-id="idle-${i}"`), i < 3);
+  assert.match(closed, /class="idle-fold">5 more idle<\/div><button[^>]*>Show all<\/button><\/section>/);
+  assert.match(closed, /8 idle/);
+  assert.doesNotMatch(closed, /style=/);
+  const opened = render(report, {open: allOpen(report)});
+  for (let i = 0; i < 8; i++) assert.ok(opened.includes(`data-id="idle-${i}"`));
+  assert.doesNotMatch(opened, /more idle/);
+  // The renderer never re-picks, even if Rust marks a different set or none.
+  repo.rows.forEach(row => { delete row.folded; });
+  assert.equal((render(report).match(/data-id="idle-/g) || []).length, 8);
+  for (const count of [0, 3, 4, 8]) {
+    repo.rows = Array.from({length: count}, (_, i) => ({...base, id: `idle-${i}`, status: 'idle', state: 'idle', children: [], folded: i >= 3 ? true : undefined}));
+    repo.rows.unshift(lead);
+    const html = render(report);
+    assert.equal((html.match(/data-id="idle-/g) || []).length, Math.min(3, count));
+    assert.equal(html.includes('more idle'), count > 3);
+  }
+});
+
+test('idle summary contributes one line to column placement and board renderer matches', () => {
+  const report = current('multi-repo');
+  const base = report.repos[0];
+  const row = (id, extra) => ({...base.rows[0], id, children: [], handoffs: [], detail: null, ...extra});
+  const make = (repo, count) => ({...base, repo, name: repo, status: 'working', statuses: {working: 1, idle: count}, rows: [
+    row(`${repo}-lead`, {status: 'working', state: 'busy'}),
+    ...Array.from({length: count}, (_, i) => row(`${repo}-${i}`, {status: 'idle', state: 'idle', folded: i >= 3 ? true : undefined})),
+  ]});
+  report.repos = [make('with-fold', 4), make('without-fold', 3), {...make('third', 0), status: null}];
+  const columns = render(report, {columns: 2}).split('<div class="b-col">').slice(1);
+  assert.ok(columns[0].includes('data-card="with-fold"'));
+  assert.ok(!columns[0].includes('data-card="third"'));
+  assert.ok(columns[1].includes('data-card="without-fold"'));
+  assert.ok(columns[1].includes('data-card="third"'));
+  const source = readFileSync(new URL('../app.mjs', import.meta.url), 'utf8').replaceAll('export ', '').trim();
+  assert.ok(board.includes(source));
+});
+
+test('a repo with only idle sessions stays one closed line and opens to every row', () => {
+  const report = current('multi-repo');
+  const repo = report.repos[0];
+  const base = repo.rows[0];
+  report.repos = [repo];
+  repo.status = 'idle'; repo.statuses = {idle: 4};
+  repo.rows = Array.from({length: 4}, (_, i) => ({...base, id: `idle-${i}`, children: [], handoffs: [], status: 'idle', state: 'idle', folded: i >= 3 ? true : undefined}));
+  const closed = render(report);
+  assert.match(closed, /b-card s-idle quiet/);
+  assert.match(closed, /aria-expanded="false"><span class="chev">▸/);
+  assert.match(closed, /4 idle/);
+  assert.doesNotMatch(closed, /data-id=|more idle/);
+  const opened = render(report, {open: allOpen(report)});
+  assert.equal((opened.match(/data-id="idle-/g) || []).length, 4);
+});
+
+test('the closed card names other hidden rows and Show less appears only when it hides something', () => {
+  const report = current('multi-repo');
+  const repo = report.repos[0];
+  const base = repo.rows[0];
+  const row = (id, status, state, extra) => ({...base, id, status, state, children: [], handoffs: [], ...extra});
+  report.repos = [repo];
+  repo.status = 'working'; repo.statuses = {working: 1, idle: 2};
+  repo.rows = [row('w', 'working', 'busy'), row('i0', 'idle', 'idle'), row('i1', 'idle', 'idle')];
+  assert.doesNotMatch(render(report), /class="more/);
+  assert.doesNotMatch(render(report, {open: allOpen(report)}), /Show less/);
+  repo.rows.push(row('i2', 'idle', 'idle'), row('i3', 'idle', 'idle', {folded: true}), row('e', 'ended', 'finished'));
+  const closed = render(report);
+  assert.match(closed, /1 more idle<\/div><button[^>]*>1 recent<\/button>/);
+  assert.doesNotMatch(closed, /data-id="(i3|e)"/);
+  assert.match(render(report, {open: allOpen(report)}), /Show less/);
+});

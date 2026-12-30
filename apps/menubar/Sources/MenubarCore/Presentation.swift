@@ -273,6 +273,7 @@ public struct RepoBlock: Identifiable, Sendable {
     private static func displayItems(_ repo: Repository) -> [RepoItem] {
         var result: [RepoItem] = []
         var ended = 0
+        var idle = 0
         // Filter the Rust preorder without rebuilding or sorting a tree. A shown
         // row keeps the preceding ancestors described by its wire depth.
         var shown = Set<String>()
@@ -280,13 +281,17 @@ public struct RepoBlock: Identifiable, Sendable {
         for row in repo.rows {
             let depth = max(0, row.depth ?? 0)
             ancestors = Array(ancestors.prefix(depth))
-            if row.status != "ended" || row.children.contains(where: { $0.status != "ended" }) {
+            if row.folded != true && (row.status != "ended" || row.children.contains(where: { $0.status != "ended" })) {
                 shown.insert(row.id)
                 shown.formUnion(ancestors)
             }
             ancestors.append(row.id)
         }
         for row in repo.rows {
+            if row.folded == true {
+                idle += 1
+                continue
+            }
             if !shown.contains(row.id) {
                 // Count the parent session once, including all of its ended runs.
                 ended += 1
@@ -310,6 +315,9 @@ public struct RepoBlock: Identifiable, Sendable {
         if ended > 0 {
             result.append(RepoItem(id: repo.repo + ":ended", text:
                 "\(ended) other session\(ended == 1 ? "" : "s") ended", session: nil))
+        }
+        if idle > 0 {
+            result.append(RepoItem(id: repo.repo + ":idle", text: "\(idle) more idle", session: nil))
         }
         return result
     }

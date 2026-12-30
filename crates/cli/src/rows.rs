@@ -26,6 +26,8 @@ struct Section {
 #[derive(Debug, Serialize)]
 struct Row {
     #[serde(skip_serializing_if = "Option::is_none")]
+    folded: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     started_by: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     depth: Option<usize>,
@@ -219,6 +221,7 @@ fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
     let Some(group) = refresh.overview.repos.iter().find(|g| g.repo == repo) else {
         return rows;
     };
+    let folded = view::idle_folds(group, now);
     let sessions: Vec<_> = view::sessions(group).collect();
     // Overview already chose the placing parent (T11). Preserve it even when hidden,
     // for the Codex label/step; only visible Claude parents receive nested children.
@@ -309,6 +312,7 @@ fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
             _ => 2,
         };
         rows.sections[section].rows.push(Row {
+            folded: folded.contains(&row.id).then_some(true),
             started_by: row.started_by.clone(),
             depth: None,
             status: row.status,
@@ -771,6 +775,97 @@ mod tests {
     use multi_link_core::{FixtureProcessProbe, Options, Scanner};
     use multi_link_model::Row;
     use std::fs;
+
+    #[test]
+    fn idle_pick_ignores_folded_codex_runs_and_retains_deep_working_family() {
+        use multi_link_model::Status;
+        let mut refresh = fixture();
+        let mut base = sample(&refresh);
+        base.children.clear();
+        base.started_by = None;
+        base.status = Status::Idle;
+        base.status_since = Some(refresh.overview.now);
+        let mut rows: Vec<_> = (0..4)
+            .map(|i| {
+                let mut r = base.clone();
+                r.id = format!("idle-{i}");
+                r
+            })
+            .collect();
+        let mut run = base.clone();
+        run.id = "folded-run".into();
+        run.harness = Harness::Codex;
+        rows[3].children = vec![run];
+        set_rows(&mut refresh, rows.clone());
+        let folded = view::idle_folds(
+            refresh
+                .overview
+                .repos
+                .iter()
+                .find(|g| g.repo == REPO)
+                .unwrap(),
+            refresh.overview.now,
+        );
+        assert_eq!(folded, HashSet::from(["idle-3".to_string()]));
+        // C2 must close through two idle ancestors and leave three standalone picks.
+        rows[3].started_by = Some("root".into());
+        rows[3].children[0].status = Status::Working;
+        let mut root = base;
+        root.id = "root".into();
+        root.children = vec![rows.pop().unwrap()];
+        rows.push(root);
+        set_rows(&mut refresh, rows);
+        let projected = serde_json::to_value(projected(&refresh)).unwrap();
+        assert!(
+            projected["sections"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|s| s["rows"].as_array().unwrap())
+                .all(|r| r.get("folded").is_none())
+        );
+    }
+
+    #[test]
+    fn idle_wire_keeps_all_rows_and_only_marks_extra_idle() {
+        let mut refresh = fixture();
+        let base = sample(&refresh);
+        let rows = (0..8)
+            .map(|i| {
+                let mut row = base.clone();
+                row.id = format!("idle-{i}");
+                row.children.clear();
+                row.started_by = None;
+                row.status = multi_link_model::Status::Idle;
+                row.status_since = Some(
+                    Timestamp::from_epoch_ms(refresh.overview.now.epoch_ms() - i * 60_000).unwrap(),
+                );
+                row
+            })
+            .collect();
+        set_rows(&mut refresh, rows);
+        let value = serde_json::to_value(projected(&refresh)).unwrap();
+        let rows: Vec<_> = value["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|s| s["rows"].as_array().unwrap())
+            .collect();
+        assert_eq!(rows.len(), 8);
+        for row in rows {
+            let i: usize = row["id"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("idle-")
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert_eq!(
+                row.get("folded"),
+                (i >= 3).then_some(&serde_json::Value::Bool(true))
+            );
+        }
+    }
 
     #[test]
     fn reader_pacing_keeps_old_readers_and_checks_closed_work_every_ten_seconds() {

@@ -222,3 +222,92 @@ fn box_rows_count_nested_work_and_done_but_exclude_folded_runs() {
         assert_eq!(box_rows([(status, at(1), false)]), vec![(status, at(1))]);
     }
 }
+
+#[test]
+fn idle_pick_caps_flat_rows_and_breaks_clock_ties_by_id() {
+    use multi_link_model::rules::fold_idle;
+    for count in [0, 3, 4, 8] {
+        let ids: Vec<_> = (0..count).map(|i| format!("s{i}")).collect();
+        let rows: Vec<_> = ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| (id.as_str(), None, Status::Idle, Some(at(i as i64)), at(100)))
+            .collect();
+        assert_eq!(
+            fold_idle(&rows),
+            (0..count).map(|i| i + 3 < count).collect::<Vec<_>>()
+        );
+    }
+    let rows = ["d", "b", "c", "a"].map(|id| (id, None, Status::Idle, None, at(1)));
+    assert_eq!(fold_idle(&rows), [true, false, false, false]);
+}
+
+#[test]
+fn idle_pick_retains_ancestors_bottom_up_without_spending_slots() {
+    use multi_link_model::rules::fold_idle;
+    let mut rows = vec![
+        ("root", None, Status::Idle, Some(at(0)), at(0)),
+        ("mid", Some("root"), Status::Idle, Some(at(0)), at(0)),
+        ("leaf", Some("mid"), Status::Working, None, at(0)),
+        ("a", None, Status::Idle, Some(at(4)), at(0)),
+        ("b", None, Status::Idle, Some(at(3)), at(0)),
+        ("c", None, Status::Idle, Some(at(2)), at(0)),
+        ("d", None, Status::Idle, Some(at(1)), at(0)),
+    ];
+    assert_eq!(
+        fold_idle(&rows),
+        [false, false, false, false, false, false, true]
+    );
+    rows[2].2 = Status::Idle;
+    rows[2].3 = Some(at(5));
+    assert_eq!(
+        fold_idle(&rows),
+        [false, false, false, false, false, true, true]
+    );
+    rows[6].2 = Status::NeedsYou;
+    assert_eq!(
+        fold_idle(&rows),
+        [false, false, false, false, false, true, false]
+    );
+    // Parent selected before its child becomes free when the child is picked.
+    rows[0].3 = Some(at(6));
+    assert_eq!(
+        fold_idle(&rows),
+        [false, false, false, false, false, true, false]
+    );
+}
+
+#[test]
+fn an_ended_child_does_not_keep_its_idle_parent_for_free() {
+    use multi_link_model::rules::fold_idle;
+    let ids: Vec<_> = (0..5).map(|i| (format!("p{i}"), format!("c{i}"))).collect();
+    let family = |child: Status| {
+        ids.iter()
+            .enumerate()
+            .flat_map(|(i, (parent, id))| {
+                [
+                    (
+                        parent.as_str(),
+                        None,
+                        Status::Idle,
+                        Some(at(i as i64)),
+                        at(0),
+                    ),
+                    (id.as_str(), Some(parent.as_str()), child, None, at(0)),
+                ]
+            })
+            .collect::<Vec<_>>()
+    };
+    // Only the parents fold; an ended row is never marked as an idle fold.
+    assert_eq!(
+        fold_idle(&family(Status::Ended)),
+        [
+            true, false, true, false, false, false, false, false, false, false
+        ]
+    );
+    assert_eq!(fold_idle(&family(Status::Working)), [false; 10]);
+    // An ended row that itself leads to a shown one still holds the chain.
+    let mut rows = family(Status::Ended);
+    rows.push(("run", Some("c0"), Status::Working, None, at(0)));
+    assert!(!fold_idle(&rows)[0]);
+}

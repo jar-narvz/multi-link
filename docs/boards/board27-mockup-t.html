@@ -4,8 +4,7 @@
 <!-- Step 29.11: the existing terminal page with board29-quiet spacing, outlines, counts and muted colours.
      Stylesheet and renderer match the shipped page; controls are board-only. Fixture sessions plus one synthetic
      recent completion show the done role. Light/dark comparison awaits Claude review. -->
-<style>
-/* Terminal structure, with the muted colours and spacing of board29-quiet. */
+<style>/* Terminal structure, with the muted colours and spacing of board29-quiet. */
 :root {
   --bg: #f5f5f7; --card: #ffffff; --card-wait: #ffffff; --card-busy: #ffffff; --child: #ededf0;
   --fg: #242428; --dim: #606570; --line: #d5d9e0; --outline: #9398a1; --track: #e8ebef;
@@ -167,6 +166,9 @@ button { font: inherit; color: inherit; }
 .b-row:is(.nest-1, .nest-2, .nest-3) { position: relative; }
 .b-row .ancestry { position: absolute; left: -2ch; color: var(--dim); }
 
+/* Rust owns the idle pick; its summary is a non-actionable final line. */
+.idle-fold { color: var(--dim); padding: 2px 0 2px 3ch; }
+
 .bar { display:flex; gap:8px 16px; flex-wrap:wrap; align-items:center; padding:8px 18px; font:12px/1.4 var(--mono); color:var(--dim); border-bottom:1px solid var(--line); }
 .bar button { background:none; border:1px solid var(--line); padding:1px 8px; cursor:pointer; color:var(--dim); }
 .bar button[aria-pressed="true"] { color:var(--fg); border-color:var(--codex); }
@@ -194,7 +196,7 @@ const statusWord = { needs_you: 'needs you', your_turn: 'done', idle: 'idle', wo
 function cardStatus(rows) {
   return statuses.find(status => rows.some(row => presentationStatus(row) === status)) ?? null;
 }
-// Rust counts shown rows, excluding folded runs; the wire owns totals.
+// Rust counts the full box list, including folded idle sessions but excluding folded runs.
 function statusCounts(counts) {
   return ['needs_you', 'working', 'your_turn', 'idle', 'stuck', 'ended', 'unknown']
     .filter(status => counts[status] > 0)
@@ -289,27 +291,30 @@ function card(repo, open, hidePrompts) {
   const kept = new Set(working.slice(0, 2));
   // The wire supplies preorder and depth. Retain the preceding ancestor stack
   // when a collapsed card shows a descendant; never sort or build a tree here.
-  const selected = new Set(repo.rows.filter(row => isOpen || row.state === 'waiting' || row.state === 'stale' || pinned(row) || kept.has(row) || (row.children || []).some(child => child.status != null && active(child))));
+  const selected = new Set(repo.rows.filter(row => (row.status != null && row.status !== 'ended' ? row.folded !== true : row.state === 'waiting' || row.state === 'stale' || pinned(row) || kept.has(row) || (row.children || []).some(child => child.status != null && active(child)))));
   const ancestors = [];
   for (const row of repo.rows) {
     ancestors.length = Math.min(ancestors.length, row.depth ?? 0);
     if (selected.has(row)) for (const ancestor of ancestors) selected.add(ancestor);
     ancestors.push(row);
   }
-  const shown = repo.rows.filter(row => selected.has(row));
+  // `selected` is the closed card; an open one shows every row.
+  const shown = isOpen ? repo.rows : repo.rows.filter(row => selected.has(row));
   const moreWorking = working.filter(row => !selected.has(row)).length;
-  const recent = repo.rows.filter(row => !active(row) && !(selected.has(row) && (row.depth > 0 || repo.rows.some(child => child.started_by === row.id)))).length;
+  const recent = repo.rows.filter(row => row.folded !== true && !active(row) && !selected.has(row)).length;
   const label = [moreWorking ? `+${moreWorking} more working` : '', recent ? `${recent} recent` : ''].filter(Boolean).join(' · ');
+  const idleCount = isOpen ? 0 : repo.rows.filter(row => row.folded === true).length;
+  const idleFold = idleCount ? `<div class="idle-fold">${idleCount} more idle</div>` : '';
   const button = !hasActive ? '' : isOpen
-    ? `<button type="button" class="more" ${toggle}>Show less</button>`
-    : label ? `<button type="button" class="more${moreWorking ? ' running' : ''}" ${toggle}>${moreWorking ? (status == null ? symbol('busy', 'claude') : statusSymbol('working')) : ''}${label}</button>` : '';
+    ? repo.rows.length === selected.size ? '' : `<button type="button" class="more" ${toggle}>Show less</button>`
+    : label || idleCount ? `<button type="button" class="more${moreWorking ? ' running' : ''}" ${toggle}>${moreWorking ? (status == null ? symbol('busy', 'claude') : statusSymbol('working')) : ''}${label || 'Show all'}</button>` : '';
   const tier = repo.statuses != null ? counts : status != null ? `<span class="tier s-${status}">${statusWord[status]}</span>` : repo.tier === 'waiting' ? '<span class="tier t-warn">◆ waiting</span>'
     : !working.length && repo.rows.some(row => row.state === 'stale')
       ? '<span class="tier t-stale">◆ stale</span>'
       : '<span class="tier t-dim">working</span>';
   const header = hasActive ? `<h3><span class="repo-name">${status == null ? '' : statusSymbol(status) + ' '}${esc(repo.name)}</span><span class="stp">${stepText(repo.step)}</span>${tier}</h3>`
     : `<button type="button" class="qhead" ${toggle}><span class="chev">▾</span><span class="repo-name">${status == null ? '' : statusSymbol(status) + ' '}${esc(repo.name)}</span>${counts}</button>`;
-  let lines = 1 + (button ? 1 : 0);
+  let lines = 1 + (button ? 1 : 0) + (idleFold ? 1 : 0);
   const rows = shown.map(row => {
     const finished = (row.children || []).filter(child => child.status === 'ended' && child.harness === 'codex');
     const children = (row.children || []).filter(child => !finished.includes(child));
@@ -327,7 +332,7 @@ function card(repo, open, hidePrompts) {
       + handoffs.map(hand => `<div class="hand${row.depth > 0 ? ` nest-${Math.min(3, row.depth)}` : ''}">⚠ hand-off: ${esc(hand.outcome)}</div>`).join('');
   }).join('');
   const tierClass = repo.tier === 'waiting' ? 'waiting' : hasActive ? 'busy' : 'other';
-  return { lines, html: `<section class="b-card ${appearance ?? tierClass}" data-card="${esc(repo.repo)}">${header}${rows}${button}</section>` };
+  return { lines, html: `<section class="b-card ${appearance ?? tierClass}" data-card="${esc(repo.repo)}">${header}${rows}${idleFold}${button}</section>` };
 }
 
 function render(report, { open = new Set(), hidePrompts = false, columns = 1, now = report.receivedAt } = {}) {

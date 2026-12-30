@@ -132,6 +132,43 @@ pub fn folded_run(group: &RepoGroup, row: &SessionRow, now: Timestamp) -> bool {
         })
 }
 
+/// Rust-owned idle pick, shared by the wire and home. Folded runs never compete.
+pub fn idle_folds(group: &RepoGroup, now: Timestamp) -> std::collections::HashSet<String> {
+    let rows: Vec<_> = sessions(group)
+        .filter(|r| multi_link_model::rules::row_visible(r, now) && !folded_run(group, r, now))
+        .collect();
+    let inputs: Vec<_> = rows
+        .iter()
+        .map(|r| {
+            let parent = r.started_by.as_deref().or_else(|| {
+                (r.harness == Harness::Codex)
+                    .then(|| {
+                        rows.iter()
+                            .find(|p| {
+                                p.harness == Harness::Claude
+                                    && p.children.iter().any(|c| c.id == r.id)
+                            })
+                            .map(|p| p.id.as_str())
+                    })
+                    .flatten()
+            });
+            (
+                r.id.as_str(),
+                parent,
+                r.status,
+                r.status_since,
+                r.last_activity,
+            )
+        })
+        .collect();
+    multi_link_model::rules::fold_idle(&inputs)
+        .into_iter()
+        .enumerate()
+        .filter(|(_, folded)| *folded)
+        .map(|(i, _)| rows[i].id.clone())
+        .collect()
+}
+
 /// The same pure list as the wire owns both the box and its words.
 pub fn box_rows(group: &RepoGroup, now: Timestamp) -> Vec<(multi_link_model::Status, Timestamp)> {
     multi_link_model::rules::box_rows(

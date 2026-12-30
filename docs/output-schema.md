@@ -1430,9 +1430,23 @@ box status/counts, notifications and row actions are unchanged by Step 29.11b. A
 part of the watch fingerprint: a changed `spawnedFrom` relationship rebuilds the report, even when
 transcripts and process records are unchanged; subsequent unchanged checks can reuse it again.
 
+**Idle row folding (Step 29.11e, C1–C5).** The wire retains every session row and adds
+`folded: true` only to extra idle sessions (omitted otherwise). One pure Rust pick per repo uses the
+latest `status_since`, falling back to `last_activity`, then id ascending. Three idle rows keep their
+own row. A retained descendant keeps every idle ancestor, at every depth, without consuming a slot.
+Nested Codex runs already folded by `fold_run` do not compete or retain an idle ancestor. N1 order
+and depth are unchanged. The menu and closed web card consume the flags without another pick; home
+uses the same Rust rule. Each ends the box with a dim, non-actionable `N more idle` line, included in
+its measured/estimated height. An opened web card shows every row. Home selection skips folded rows;
+if its session folds on refresh, it moves to the nearest shown row in home order (earlier on a tie).
+Folded rows do not enter home's other-session summary. Box colour and counts still use the full
+`box_rows` list, including these idle sessions. The repo timeline and `sessions` remain complete;
+the 15-minute idle and 60-minute hide boundaries are unchanged. Unchanged-file cache refreshes
+reapply the pick as statuses cross those boundaries. Older payloads without the flag remain valid.
+
 A row contains `section`, `id`, `harness`, `label`, `step`, `state`, `phrase`,
 `asked`, `said`, `openable`, `opens`, `children`, `handoffs`. Every field is present; absent
-optional values are null and empty collections are `[]`, except the depth-zero omissions above.
+optional values are null and empty collections are `[]`, except the depth-zero omissions and the optional `folded` flag above.
 - `id`, `harness`, `state`: session id and the shared report enum values.
 - `label`: the repo view's home label (session title when present, otherwise its
   step or fallback label). `step`: Claude's first `made` step; for Codex, the placing

@@ -55,6 +55,77 @@ pub fn box_rows(
         .collect()
 }
 
+/// Maximum idle sessions that keep their own row, excluding retained ancestors.
+pub const IDLE_ROW_LIMIT: usize = 3;
+
+/// Id, parent id, own status, status clock and activity clock of a visible row.
+pub type IdleRow<'a> = (
+    &'a str,
+    Option<&'a str>,
+    Status,
+    Option<Timestamp>,
+    Timestamp,
+);
+
+/// Pick over a repo's visible rows, excluding runs already folded by fold_run.
+/// Return a flag per input; neither order nor depth changes. N1 normalizes missing
+/// parents and cycles. Closing each pick bottom-up makes ancestors free at every depth.
+pub fn fold_idle(rows: &[IdleRow<'_>]) -> Vec<bool> {
+    let family: Vec<_> = rows.iter().map(|r| (r.0, r.1)).collect();
+    let order = nesting(&family);
+    let mut parents = vec![None; rows.len()];
+    let mut stack = Vec::new();
+    for &(i, depth) in &order {
+        stack.truncate(depth);
+        parents[i] = stack.last().copied();
+        stack.push(i);
+    }
+    let close = |shown: &mut [bool]| {
+        for &(i, _) in order.iter().rev() {
+            if shown[i]
+                && let Some(parent) = parents[i]
+            {
+                shown[parent] = true;
+            }
+        }
+    };
+    // An ended row has no line of its own, so alone it must not keep an idle parent.
+    let mut shown: Vec<_> = rows
+        .iter()
+        .map(|r| !matches!(r.2, Status::Idle | Status::Ended))
+        .collect();
+    close(&mut shown);
+    let mut candidates: Vec<_> = (0..rows.len())
+        .filter(|&i| rows[i].2 == Status::Idle)
+        .collect();
+    candidates.sort_by_key(|&i| (std::cmp::Reverse(rows[i].3.unwrap_or(rows[i].4)), rows[i].0));
+    for i in candidates {
+        if shown[i] {
+            continue;
+        }
+        let mut has_shown_child = vec![false; rows.len()];
+        for (child, parent) in parents.iter().enumerate() {
+            if shown[child]
+                && let Some(parent) = parent
+            {
+                has_shown_child[*parent] = true;
+            }
+        }
+        let used = (0..rows.len())
+            .filter(|&j| shown[j] && rows[j].2 == Status::Idle && !has_shown_child[j])
+            .count();
+        if used == IDLE_ROW_LIMIT {
+            break;
+        }
+        shown[i] = true;
+        close(&mut shown);
+    }
+    rows.iter()
+        .zip(shown)
+        .map(|(row, shown)| row.2 == Status::Idle && !shown)
+        .collect()
+}
+
 /// Quiet is measured from the later clock; future clocks have zero age.
 pub fn visible(
     status: Status,

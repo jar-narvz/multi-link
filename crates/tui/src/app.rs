@@ -315,7 +315,17 @@ impl App {
         if let Some(view) = self.view() {
             let targets = self.targets(&view);
             self.selection = selected
-                .and_then(|identity| identity.restore(&targets))
+                .and_then(|identity| {
+                    if self.timeline.is_none()
+                        && let Some(id) = identity.id.as_deref()
+                        && let Some(nearest) = crate::home::nearest_shown(&view, &identity.repo, id)
+                    {
+                        return targets.iter().position(
+                            |(_, target)| matches!(target, Target::Session(r) if r.id == nearest),
+                        );
+                    }
+                    identity.restore(&targets)
+                })
                 .unwrap_or(fallback)
                 .min(targets.len().saturating_sub(1));
         }

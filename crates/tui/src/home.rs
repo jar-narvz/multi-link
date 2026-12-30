@@ -60,7 +60,7 @@ impl Default for HomeOptions<'_> {
 }
 /// Home keeps each session's own Codex rows together before its started-session
 /// families. Both drawing and navigation consume this order; folds add no target.
-fn home_rows(group: &RepoGroup, now: multi_link_model::Timestamp) -> Vec<(&SessionRow, usize)> {
+fn all_home_rows(group: &RepoGroup, now: multi_link_model::Timestamp) -> Vec<(&SessionRow, usize)> {
     let rows = view::attention_depth(group, now);
     let owns = |parent: &SessionRow, child: &SessionRow| {
         parent.harness == Harness::Claude
@@ -78,6 +78,47 @@ fn home_rows(group: &RepoGroup, now: multi_link_model::Timestamp) -> Vec<(&Sessi
     ordered
 }
 
+fn home_rows<'a>(
+    group: &'a RepoGroup,
+    now: multi_link_model::Timestamp,
+    folded: &HashSet<String>,
+) -> Vec<(&'a SessionRow, usize)> {
+    // A folded row takes everything under it along: only folded or ended rows can be
+    // there, and an ended one left behind would look like another session's child.
+    let mut under = None;
+    all_home_rows(group, now)
+        .into_iter()
+        .filter(|(r, depth)| {
+            if under.is_some_and(|top| *depth > top) {
+                return false;
+            }
+            under = folded.contains(&r.id).then_some(*depth);
+            under.is_none()
+        })
+        .collect()
+}
+
+/// Restore a folded selection to the nearest retained row in the same home order.
+pub(crate) fn nearest_shown<'a>(
+    report: &'a OverviewReport,
+    repo: &str,
+    id: &str,
+) -> Option<&'a str> {
+    let group = report.repos.iter().find(|g| g.repo == repo)?;
+    let folded = view::idle_folds(group, report.now);
+    if !folded.contains(id) {
+        return None;
+    }
+    let rows = all_home_rows(group, report.now);
+    let from = rows.iter().position(|(r, _)| r.id == id)?;
+    let shown = home_rows(group, report.now, &folded);
+    rows.iter()
+        .enumerate()
+        .filter(|(_, (r, _))| shown.iter().any(|(s, _)| s.id == r.id))
+        .min_by_key(|(i, _)| (i.abs_diff(from), *i))
+        .map(|(_, (r, _))| r.id.as_str())
+}
+
 /// Targets follow the rendered blocks: cards, idle sentences, then quiet repos.
 pub fn home_targets<'a>(
     report: &'a OverviewReport,
@@ -85,7 +126,8 @@ pub fn home_targets<'a>(
 ) -> Vec<(&'a str, Target<'a>)> {
     let mut out = Vec::new();
     for group in ordered_groups(report) {
-        let rows = home_rows(group, report.now);
+        let folded = view::idle_folds(group, report.now);
+        let rows = home_rows(group, report.now, &folded);
         if rows.is_empty() {
             out.push((group.repo.as_str(), Target::Repo(group)));
         } else {
@@ -93,8 +135,12 @@ pub fn home_targets<'a>(
                 rows.iter()
                     .map(|(r, _)| (group.repo.as_str(), Target::Session(r))),
             );
+            // Family links are read from every row, so a folded child still ties its parent.
+            let family = all_home_rows(group, report.now);
             if view::sessions(group).any(|r| {
-                !view::folded_run(group, r, report.now) && other_session(r, &rows, report.now)
+                !folded.contains(&r.id)
+                    && !view::folded_run(group, r, report.now)
+                    && other_session(r, &family, report.now)
             }) {
                 out.push((group.repo.as_str(), Target::Hidden(group)));
             }
@@ -404,7 +450,8 @@ fn draw_group(
     cursor: &mut SelectionCursor,
 ) -> u16 {
     let (w, t) = (body.area.width, o.theme);
-    let nested = home_rows(g, report.now);
+    let folded = view::idle_folds(g, report.now);
+    let nested = home_rows(g, report.now, &folded);
     let rows: Vec<_> = nested.iter().map(|(row, _)| *row).collect();
     let card = !rows.is_empty();
     let counted = view::box_rows(g, report.now);
@@ -417,6 +464,7 @@ fn draw_group(
     };
     let inside = if card {
         3 + rows.len()
+            + usize::from(!folded.is_empty())
             + rows
                 .iter()
                 .filter(|r| !view::finished_runs(r, report.now).is_empty())
@@ -503,9 +551,12 @@ fn draw_group(
             );
             y += 1;
         }
+        let family = all_home_rows(g, report.now);
         let rest: Vec<_> = view::sessions(g)
             .filter(|r| {
-                !view::folded_run(g, r, report.now) && other_session(r, &nested, report.now)
+                !folded.contains(&r.id)
+                    && !view::folded_run(g, r, report.now)
+                    && other_session(r, &family, report.now)
             })
             .collect();
         if !rest.is_empty() {
@@ -525,6 +576,18 @@ fn draw_group(
                 view::outcome(link, report)
             );
             write(body, 5, y, &words, w - 9, t.secondary, bg);
+            y += 1;
+        }
+        if !folded.is_empty() {
+            write(
+                body,
+                5,
+                y,
+                &format!("{} more idle", folded.len()),
+                w - 9,
+                t.secondary,
+                bg,
+            );
             y += 1;
         }
     } else {

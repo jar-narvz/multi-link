@@ -1142,6 +1142,51 @@ mod tests {
     }
 
     #[test]
+    fn cached_report_repicks_idle_without_file_changes() {
+        let root = tempfile::tempdir().unwrap();
+        let project = root.path().join(".codex/sessions");
+        std::fs::create_dir_all(&project).unwrap();
+        let start = Timestamp::parse("2026-12-28T20:00:00Z").unwrap();
+        for i in 0..4 {
+            let at = Timestamp::from_epoch_ms(start.epoch_ms() + i * 60_000).unwrap();
+            let records = [
+                json!({"type":"session_meta","timestamp":at,"payload":{"id":format!("idle-{i}"),"cwd":"/synthetic","originator":"codex_exec"}}),
+                json!({"type":"event_msg","timestamp":at,"payload":{"type":"task_started","turn_id":"turn"}}),
+                json!({"type":"event_msg","timestamp":at,"payload":{"type":"task_complete","turn_id":"turn"}}),
+            ];
+            std::fs::write(
+                project.join(format!("rollout-{i}.jsonl")),
+                records.iter().map(|r| format!("{r}\n")).collect::<String>(),
+            )
+            .unwrap();
+        }
+        let mut source = MenubarSource::new(Some(root.path().into())).unwrap();
+        for (seconds, folded) in [
+            (1080, vec![]),
+            (1081, vec!["idle-0"]),
+            (1082, vec!["idle-0"]),
+            (3601, vec![]),
+        ] {
+            let now = Timestamp::from_epoch_ms(start.epoch_ms() + seconds * 1000).unwrap();
+            let actual = source.pass(now, false).unwrap();
+            let fresh = MenubarSource::new(Some(root.path().into()))
+                .unwrap()
+                .pass(now, false)
+                .unwrap();
+            assert_eq!(actual, fresh);
+            let rows = actual.0["repos"][0]["rows"].as_array().unwrap();
+            assert_eq!(
+                rows.iter()
+                    .filter(|r| r["folded"] == true)
+                    .map(|r| r["id"].as_str().unwrap())
+                    .collect::<Vec<_>>(),
+                folded
+            );
+            assert_eq!(rows.len(), if seconds == 3601 { 3 } else { 4 });
+        }
+    }
+
+    #[test]
     fn unchanged_watch_reuses_report_but_refreshes_minutes_and_limits() {
         let root = tempfile::tempdir().unwrap();
         let project = root.path().join(".codex/sessions");

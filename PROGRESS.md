@@ -1,9 +1,9 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**29.11c done (2026-12-30):** implemented, reviewed and committed. Open: one Swift test failed once in 9 runs, name not kept.
+**29.11e done (2026-12-30):** at most three idle rows per repo. Open: one Swift test failed once during 29.11c, name not kept.
 
-**HANDOFF (Claude, 2026-12-30): Release 1.23 is in progress; 29.10-29.10c, 29.11b (nested sessions) and 29.11c (box colour, 15 min idle, Codex rows) are committed. Next: 29.11e (three idle rows), 29.11d (edge-case review), the owner's checklist, 29.12.**
+**HANDOFF (Claude, 2026-12-30): Release 1.23 is in progress; 29.10-29.10c, 29.11b (nested sessions), 29.11c (box colour, 15 min idle, Codex rows) and 29.11e (three idle rows) are committed. Next: 29.11f (one row for running subagents), 29.11d (edge-case review), the owner's checklist, 29.12.**
 - **Where:** worktree `.claude/worktrees/project-status-roadmap-3a41c9`, branch `claude/project-status-roadmap-3a41c9`.
   Commits after `v1.22` are local only: nothing is pushed or tagged. The owner's installed app is 1.22. Test app and web server are stopped.
 - **Committed and reviewed:** 29.6-29.9, 29.11. One small unreviewed edit: "needs you" before "stuck" in the timeline legend.
@@ -1264,6 +1264,182 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-30 — Step 29.11e: At most three idle rows per repo — Codex
+
+- Did: Read AGENTS.md, Current state and the 29.11c entry before implementing. Followed the requested
+  order: failing pure-rule tests, Rust pick, wire, home, web, Swift. One constant and pure pick in
+  `rules.rs`; the shared Rust adapter excludes runs already folded by `fold_run`, normalizes N1
+  parent edges, and closes shown descendants bottom-up at every depth. Picked ancestors become free
+  before another slot is filled. Clock ordering is status_since, else last_activity; id breaks ties.
+  The wire keeps all rows and only adds `folded: true` to extras. Swift and web consume this flag
+  without picking. Home uses the same Rust decision, skips folded targets, and restores a folded
+  selection to the nearest retained row in its full home order (earlier on an equal distance).
+  All surfaces put `N more idle` last, dim and without an action. Menu uses its existing measured
+  item layout; home adds one box line; web adds one estimated line and a CSS class, with no inline
+  styles. Full box_rows colour/count ownership, timelines, sessions and age boundaries are unchanged.
+  Home's existing other-session summary only counts retained eligible rows, never folded ids.
+- Changed (complete file list and reason):
+  - `crates/model/src/rules.rs` — pure C1/C2 pick, one limit, N1-normalized parent closure.
+  - `crates/model/tests/rules.rs` — test-first 0/3/4/8, clocks/ties, deep working/idle descendants,
+    exempt ancestors, parent selected before its child, and waking non-idle rows.
+  - `crates/cli/src/rows.rs` — optional omitted-unless-true wire field; tests for all retained wire
+    rows, already-folded Codex runs and two idle ancestors above a working run.
+  - `crates/cli/src/menubar.rs` — unchanged-file cache regression crossing idle/hide boundaries;
+    each cached result equals a fresh scan, exact folded ids and row totals asserted.
+  - `crates/tui/src/view.rs` — shared adapter from visible repo sessions to the pure pick.
+  - `crates/tui/src/home.rs` — filter drawing/targets, final dim line and its box height,
+    exclude folded ids from other sessions, nearest retained row lookup.
+  - `crates/tui/src/app.rs` — apply the nearest-row lookup when a home selection folds on refresh.
+  - `crates/tui/tests/home.rs` — 0/3/4/8 totals/targets, 80/120-column final line, dim style and
+    border placement; selected row folds then another wakes, exact open target preserved.
+  - `crates/cli/web/app.mjs` — closed cards consume flags; opened cards show all; idle summary
+    is last and included in line estimates. Modern cards show retained idle/non-ended rows;
+    the existing ended-session behavior and old-payload regressions are preserved.
+  - `crates/cli/web/app.css` — dim non-actionable idle-fold class.
+  - `crates/cli/web/tests/render.test.mjs` — 0/3/4/8, no local cap, opened/closed visibility,
+    exact last line, full counts, CSP, column placement with the extra line and board parity.
+  - `apps/menubar/Sources/MenubarCore/Model.swift` — optional backward-compatible folded flag.
+  - `apps/menubar/Sources/MenubarCore/Presentation.swift` — consume flag and append one actionless item.
+  - `apps/menubar/Tests/MenubarCoreTests/TerminalBoardTests.swift` — test-first 0/3/4/8 flags,
+    no local cap on older payloads, complete backing rows and no action on the final item.
+  - `docs/output-schema.md` — C1–C5 wire contract, clocks, free ancestors, client behavior and selection.
+  - `docs/boards/board27-mockup-t.html` — embedded renderer and CSS match production exactly.
+  - `PROGRESS.md` — Current state and this evidence/changed-file record.
+- Answer keys / goldens changed: **none**. No C1–C5 change requires an existing fixture key or golden
+  to move. Every existing byte comparison is run without update flags; new cases are synthetic tests.
+- Verify (test-first):
+  - `cargo test -p multi-link-model --test rules idle_pick` failed with unresolved import
+    `multi_link_model::rules::fold_idle` before implementation (`/tmp/step29-11e-rules-red.log`).
+    Model suite after implementation (`/tmp/step29-11e-rules-green.log`):
+    ```text
+    test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    ```
+  - `cargo test -p multi-link idle_wire` failed before wiring with actual `None` versus
+    `Some(Bool(true))` (`/tmp/step29-11e-wire-red.log`), then the regression passed.
+  - `cargo test -p multi-link-tui --test home idle_cap` failed before home filtering with
+    9 targets versus 3 in the initial assertion (`/tmp/step29-11e-home-red.log`). The final test also
+    preserves the existing separate summary target for three retained older sessions (4 targets).
+  - `node --test crates/cli/web/tests/render.test.mjs` failed before renderer changes: the new
+    closed-card assertion expected retained idle rows (`/tmp/step29-11e-web-red.log`).
+- Verify (full, final): Rust commands use
+  `export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"` first.
+  `RUST_TEST_THREADS=1 cargo test --workspace` → exit 0 (`/tmp/step29-11e-workspace-serial.log`).
+  Actual summary over its completed raw `test result` groups:
+  ```text
+  Workspace exit: 0
+  Workspace: 897 passed; 0 failed; 2 ignored; 78 completed test groups
+  ```
+  `cargo clippy --workspace --all-targets -- -D warnings` → exit 0
+  (`/tmp/step29-11e-clippy-final.log`), actual final output:
+  ```text
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 21.92s
+  ```
+  `cargo fmt --all -- --check`, `git diff --check`, `git diff --exit-code -- PLAN.md`,
+  `git diff --cached --quiet` → exit 0, no output. `git diff --name-only -- fixtures` → no output:
+  every answer key and golden is unchanged. Final scope audit: exactly the 17 files listed above.
+  Includes all eight added Rust regressions, all original text/style/JSON goldens without update
+  flags, and the existing notification marker tests. The final home group reports:
+  ```text
+  test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.04s
+  ```
+  `node --test crates/cli/web/tests/*.mjs` → exit 0 (`/tmp/step29-11e-web-final.log`):
+  ```text
+  1..48
+  # tests 48
+  # suites 0
+  # pass 48
+  # fail 0
+  # cancelled 0
+  # skipped 0
+  # todo 0
+  # duration_ms 90.355458
+  ```
+  Swift full command (exit 0, output below):
+  ```sh
+  env HOME=/tmp/step29-11e-swift-home CFFIXED_USER_HOME=/tmp/step29-11e-swift-home CLANG_MODULE_CACHE_PATH=/tmp/step29-11e-modules swift test --package-path apps/menubar --disable-sandbox --scratch-path /tmp/multi-link-step29-11e-swift --cache-path /tmp/step29-11e-swift-cache --config-path /tmp/step29-11e-swift-config --security-path /tmp/step29-11e-swift-security --no-parallel
+  ```
+  Answer-key driver output (`/tmp/step29-11e-answer-keys.log`):
+  ```text
+bash fixtures/expected/menubar/check.sh -> exit 0
+bash fixtures/expected/open-jump/check.sh -> exit 0
+bash fixtures/expected/phase12/check.sh -> exit 0
+bash fixtures/expected/phase13/check.sh -> exit 0
+bash fixtures/expected/phase14/check.sh -> exit 0
+bash fixtures/expected/phase29/check.sh -> exit 0
+bash fixtures/expected/web/check.sh -> exit 0
+bash fixtures/expected/phase9/check.sh 1 -> exit 0
+bash fixtures/expected/phase9/check.sh 2 -> exit 0
+bash fixtures/expected/phase9/check.sh 3 -> exit 0
+bash fixtures/expected/phase9/check.sh 4 -> exit 0
+bash fixtures/expected/phase9/check.sh 5 -> exit 0
+bash fixtures/expected/phase9/check.sh 6 -> exit 0
+13 of 13 answer-key invocations passed.
+  ```
+- Swift failures retained, including intentional red (no names/messages dropped): the filtered
+  `terminalConsumesRustIdleFoldWithoutPickingAndKeepsCounts` run failed with 9 issues before the
+  implementation, `/tmp/step29-11e-swift-red.log`. Exact failure messages:
+  ```text
+✘ Test terminalConsumesRustIdleFoldWithoutPickingAndKeepsCounts() recorded an issue at TerminalBoardTests.swift:234:9: Expectation failed: (block.items.compactMap(\.session).map(\.id) → ["idle-0", "idle-1", "idle-2", "idle-3"]) == ((0..<min(3, count)).map { "idle-\($0)" } → ["idle-0", "idle-1", "idle-2"])
+✘ Test terminalConsumesRustIdleFoldWithoutPickingAndKeepsCounts() recorded an issue at TerminalBoardTests.swift:237:13: Expectation failed: (block.items.last?.text → "Full title idle-3") == ("\(count - 3) more idle" → "1 more idle")
+✘ Test terminalConsumesRustIdleFoldWithoutPickingAndKeepsCounts() recorded an issue at TerminalBoardTests.swift:238:13: Expectation failed: (block.items.last?.session → RowPresentation(id: "idle-3", label: "claude · Full title idle-3", phrase: "done 1:32am", symbol: "◌", tint: MenubarCore.BoardTint.idle, isChild: false, depth: 0, ancestry: nil, action: MenubarCore.RowAction.open("Open in app"), opens: Optional("app"), status: Optional("idle"), needs: nil, detail: nil, labelPrefix: "", toolName: Optional("claude"), labelSuffix: " · Full title idle-3")) == nil
+✘ Test terminalConsumesRustIdleFoldWithoutPickingAndKeepsCounts() recorded an issue at TerminalBoardTests.swift:239:13: Expectation failed: (block.items.last?.action → .open("Open in app")) == nil
+✘ Test terminalConsumesRustIdleFoldWithoutPickingAndKeepsCounts() recorded an issue at TerminalBoardTests.swift:234:9: Expectation failed: (block.items.compactMap(\.session).map(\.id) → ["idle-0", "idle-1", "idle-2", "idle-3", "idle-4", "idle-5", "idle-6", "idle-7"]) == ((0..<min(3, count)).map { "idle-\($0)" } → ["idle-0", "idle-1", "idle-2"])
+✘ Test terminalConsumesRustIdleFoldWithoutPickingAndKeepsCounts() recorded an issue at TerminalBoardTests.swift:237:13: Expectation failed: (block.items.last?.text → "Full title idle-7") == ("\(count - 3) more idle" → "5 more idle")
+✘ Test terminalConsumesRustIdleFoldWithoutPickingAndKeepsCounts() recorded an issue at TerminalBoardTests.swift:238:13: Expectation failed: (block.items.last?.session → RowPresentation(id: "idle-7", label: "claude · Full title idle-7", phrase: "done 1:32am", symbol: "◌", tint: MenubarCore.BoardTint.idle, isChild: false, depth: 0, ancestry: nil, action: MenubarCore.RowAction.open("Open in app"), opens: Optional("app"), status: Optional("idle"), needs: nil, detail: nil, labelPrefix: "", toolName: Optional("claude"), labelSuffix: " · Full title idle-7")) == nil
+✘ Test terminalConsumesRustIdleFoldWithoutPickingAndKeepsCounts() recorded an issue at TerminalBoardTests.swift:239:13: Expectation failed: (block.items.last?.action → .open("Open in app")) == nil
+✘ Test terminalConsumesRustIdleFoldWithoutPickingAndKeepsCounts() recorded an issue at TerminalBoardTests.swift:240:13: Expectation failed: (block.items.count → 8) == 4
+  ```
+  Full Swift run after implementation, `/tmp/step29-11e-swift-final.log`, exit 0:
+  ```text
+  ✔ Test run with 73 tests in 0 suites passed after 16.882 seconds.
+  ```
+  All Swift invocations use isolated HOME/CFFIXED_USER_HOME, module/cache/config/security/scratch
+  paths under `/tmp`; no user agent-data or user-Library path is used for writes.
+- Renders: generated both reports from synthetic Claude transcripts/process records under `/tmp`
+  using the Rust CLI (8 sessions: 1 working, 1 done, 6 idle; flat: 4 idle), then rendered the
+  shared complete popover with the new Swift binary. Inspected all four images: final dim line
+  fully inside the box, full header totals, unchanged orange/dashed outline roles, no clipping.
+  N1's existing state-section order is preserved (working before done).
+  - `/tmp/step29-11e-owner/popover-dark.png`
+  - `/tmp/step29-11e-owner/popover-light.png`
+  - `/tmp/step29-11e-flat/popover-dark.png`
+  - `/tmp/step29-11e-flat/popover-light.png`
+  Inputs: `/tmp/step29-11e-owner.json`, `/tmp/step29-11e-flat.json` (no real session data).
+- Review (Claude, 2026-12-30): **accepted after fixes.** Codex quota was LOW (92 %, then 96 %), so the fix rounds ran in
+  Claude-only mode: Claude wrote them, a separate Claude reviewer that wrote none of the code attacked them (2 rounds).
+  - Claude: an idle-only repo on the web page had opened from one line into rows with an "open" arrow; back to one line.
+  - Round 1: an ended child kept its idle parent for free, past the limit of 3; TUI counted a drawn parent as an older session
+    once its child folded; `Show less` did nothing when nothing was hidden; `Show all` hid the count of other hidden rows.
+  - Round 2: with an ended row in between, TUI drew it under the wrong parent after its own folded. Fixed with a failing test
+    first; this last fix (`home_rows`, `nearest_shown`) is covered by tests but had no third review round.
+  - The web's closed card now shows every working row instead of two (owner: "show them all"); recorded in PLAN.md.
+  - Changed in the fix rounds: `crates/model/{src,tests}/rules.rs`, `crates/tui/{src,tests}/home.rs`, `crates/cli/web/app.mjs`,
+    `crates/cli/web/tests/render.test.mjs`, `docs/boards/board27-mockup-t.html`, `PLAN.md`. No answer key or golden changed.
+  - Verify re-run: workspace 900 passed, 0 failed, 2 ignored; web 50/50; Swift 73/73; 13 key runs exit 0; clippy, fmt, diff clean; closed popover
+    1.07 % own + 0.06 % children over 60 s. Real sessions had no more than three idle rows left to fold, so the fold was seen on the
+    synthetic owner example (menu render, web in a browser), not on live data.
+- Additional verification failure retained: workspace retry (`/tmp/step29-11e-workspace-final.log`)
+  stopped in existing `jump_tests::hung_child_is_killed_and_reaped_at_injected_deadline`:
+  ```text
+  thread 'jump_tests::hung_child_is_killed_and_reaped_at_injected_deadline' (61671679) panicked at crates/cli/src/../tests/support/jump_runner.rs:34:65:
+  called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+  test result: FAILED. 83 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.98s
+  ```
+  Its fake child did not leave the PID file before the injected 500 ms deadline. No related code was
+  changed. An isolated rerun (`/tmp/step29-11e-jump-rerun.log`) produced:
+  ```text
+  test jump_tests::hung_child_is_killed_and_reaped_at_injected_deadline ... ok
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 0.51s
+  ```
+  Full serial workspace rerun passed (897 / 0 / 2); the one-off failure remains recorded.
+- Gotchas: First workspace run reached doctests, then rustdoc failed because a referenced
+  `libmulti_link_model-*.rlib` no longer existed while other Cargo build checks were running
+  (`/tmp/step29-11e-workspace-initial.log`). The final serial rerun passed without overlapping build checks.
+  Initial clippy reported `clippy::type_complexity` for the five-field input tuple; a documented
+  type alias resolves it (no allow attribute). The refresh regression initially attempted a second
+  open while the first open was still pending; it now sends `Opened`, matching the app lifecycle.
+  PLAN.md unchanged; nothing staged or committed; no new dependencies.
 
 ### 2026-12-30 — Step 29.11c: Shared box rows, family aging and Codex run presentation — Codex
 

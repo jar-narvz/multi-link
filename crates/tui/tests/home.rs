@@ -940,3 +940,260 @@ fn finished_run_lines_follow_own_runs_before_started_sessions_at_every_depth() {
         }
     }
 }
+
+#[test]
+fn idle_cap_draws_one_last_dim_line_and_skips_selection_and_other_sessions() {
+    use multi_link_model::{Row, Status};
+    let mut report = load("fixtures/expected/overview.json");
+    report.repos.truncate(1);
+    let base = multi_link_tui::view::sessions(&report.repos[0])
+        .next()
+        .unwrap()
+        .clone();
+    report.repos[0].rows = (0..8)
+        .map(|i| {
+            let mut row = base.clone();
+            row.id = format!("idle-{i}");
+            row.children.clear();
+            row.started_by = None;
+            row.state = multi_link_model::State::Idle;
+            row.status = Status::Idle;
+            row.status_since = Some(
+                multi_link_model::Timestamp::from_epoch_ms(report.now.epoch_ms() - i * 60_000)
+                    .unwrap(),
+            );
+            Row::Session(row)
+        })
+        .collect();
+    let targets = multi_link_tui::selectable_home(&report, &Default::default());
+    assert_eq!(targets.len(), 4);
+    for width in [80, 120] {
+        let buf = render(&report, width, 30, Some(2));
+        let rendered = text(&buf);
+        assert!(rendered.contains("8 idle"), "{rendered}");
+        assert!(rendered.contains("5 more idle"), "{rendered}");
+        assert!(rendered.contains("3 older sessions"), "{rendered}");
+        let line = rendered
+            .lines()
+            .position(|line| line.contains("5 more idle"))
+            .unwrap() as u16;
+        assert_eq!(buf[(5, line)].fg, HomeOptions::default().theme.secondary);
+        assert!(
+            rendered
+                .lines()
+                .nth(line as usize + 1)
+                .unwrap()
+                .contains('╰')
+        );
+    }
+}
+
+#[test]
+fn folding_selected_idle_on_refresh_moves_to_nearest_shown_row() {
+    use crossterm::event::KeyCode;
+    use multi_link_model::{Row, Status};
+    use multi_link_tui::{App, Effect, Event, Refresh};
+    let mut report = load("fixtures/expected/overview.json");
+    report.repos.truncate(1);
+    let base = multi_link_tui::view::sessions(&report.repos[0])
+        .next()
+        .unwrap()
+        .clone();
+    report.repos[0].rows = (0..4)
+        .map(|i| {
+            let mut row = base.clone();
+            row.id = format!("idle-{i}");
+            row.children.clear();
+            row.started_by = None;
+            row.status = Status::Idle;
+            row.state = multi_link_model::State::Idle;
+            row.status_since = Some(
+                multi_link_model::Timestamp::from_epoch_ms(report.now.epoch_ms() - i * 60_000)
+                    .unwrap(),
+            );
+            Row::Session(row)
+        })
+        .collect();
+    let event = |overview| {
+        Event::Refresh(Ok(Box::new(Refresh {
+            overview,
+            links: multi_link_model::LinksReport {
+                links: vec![],
+                unparented: vec![],
+            },
+            diagnostics: String::new(),
+            live: None,
+            graph: None,
+            graph_live: vec![],
+            graph_steps: vec![],
+            codex_steps: Default::default(),
+            started_steps: Default::default(),
+        })))
+    };
+    let mut before = report.clone();
+    if let Row::Session(row) = &mut before.repos[0].rows[3] {
+        row.status = Status::YourTurn;
+    }
+    let mut app = App::default();
+    app.update(event(before));
+    app.selection = 3;
+    app.update(event(report.clone()));
+    assert_eq!(app.selection, 2);
+    assert_eq!(
+        app.update(Event::Key(KeyCode::Char('o'))),
+        [Effect::FreshOpen {
+            id: "idle-2".into(),
+            fork: false
+        }]
+    );
+    app.update(Event::Opened(String::new()));
+    // Waking up removes the fold and preserves the retained selection by id.
+    if let Row::Session(row) = &mut report.repos[0].rows[3] {
+        row.status = Status::Working;
+    }
+    app.update(event(report));
+    assert_eq!(
+        app.update(Event::Key(KeyCode::Char('o'))),
+        [Effect::FreshOpen {
+            id: "idle-2".into(),
+            fork: false
+        }]
+    );
+}
+
+#[test]
+fn idle_cap_zero_three_four_eight_keeps_working_and_full_totals() {
+    use multi_link_model::{Row, Status};
+    let original = load("fixtures/expected/overview.json");
+    let base = multi_link_tui::view::sessions(&original.repos[0])
+        .next()
+        .unwrap()
+        .clone();
+    for count in [0, 3, 4, 8] {
+        let mut report = original.clone();
+        report.repos.truncate(1);
+        report.repos[0].rows = (0..=count)
+            .map(|i| {
+                let mut row = base.clone();
+                row.id = format!("row-{i}");
+                row.children.clear();
+                row.started_by = None;
+                row.status = if i == 0 {
+                    Status::Working
+                } else {
+                    Status::Idle
+                };
+                row.state = if i == 0 {
+                    multi_link_model::State::Busy
+                } else {
+                    multi_link_model::State::Idle
+                };
+                row.status_since = Some(report.now);
+                Row::Session(row)
+            })
+            .collect();
+        let targets = multi_link_tui::selectable_home(&report, &Default::default());
+        assert_eq!(
+            targets
+                .iter()
+                .filter(|(_, t)| matches!(t, multi_link_tui::Target::Session(_)))
+                .count(),
+            1 + count.min(3)
+        );
+        let rendered = text(&render(&report, 120, 30, None));
+        assert!(rendered.contains("1 working"));
+        assert_eq!(rendered.contains("more idle"), count > 3);
+        if count > 0 {
+            assert!(rendered.contains(&format!("{count} idle")));
+        }
+        if count > 3 {
+            assert!(rendered.contains(&format!("{} more idle", count - 3)));
+        }
+    }
+}
+
+#[test]
+fn a_drawn_parent_is_not_an_older_session_once_its_child_folds() {
+    use multi_link_model::{Row, Status};
+    let mut report = load("fixtures/expected/overview.json");
+    report.repos.truncate(1);
+    let base = multi_link_tui::view::sessions(&report.repos[0])
+        .next()
+        .unwrap()
+        .clone();
+    let row = |id: &str, minutes: i64, parent: Option<&str>| {
+        let mut row = base.clone();
+        row.id = id.into();
+        row.children.clear();
+        row.started_by = parent.map(Into::into);
+        row.state = multi_link_model::State::Idle;
+        row.status = Status::Idle;
+        row.status_since = Some(
+            multi_link_model::Timestamp::from_epoch_ms(report.now.epoch_ms() - minutes * 60_000)
+                .unwrap(),
+        );
+        row
+    };
+    let mut parent = row("parent", 16, None);
+    parent.children = vec![row("child", 40, Some("parent"))];
+    report.repos[0].rows = vec![
+        Row::Session(parent),
+        Row::Session(row("a", 20, None)),
+        Row::Session(row("b", 21, None)),
+    ];
+    let rendered = text(&render(&report, 120, 30, None));
+    assert!(rendered.contains("1 more idle"), "{rendered}");
+    assert!(rendered.contains("2 older sessions"), "{rendered}");
+}
+
+#[test]
+fn an_ended_session_is_not_drawn_under_another_parent_when_its_own_folds() {
+    use multi_link_model::{Harness, Row, Status};
+    let mut report = load("fixtures/expected/overview.json");
+    report.repos.truncate(1);
+    let base = multi_link_tui::view::sessions(&report.repos[0])
+        .next()
+        .unwrap()
+        .clone();
+    let row = |id: &str, status: Status, minutes: i64, parent: Option<&str>| {
+        let mut row = base.clone();
+        row.id = id.into();
+        row.harness = Harness::Claude;
+        row.title = Some(id.into());
+        row.children.clear();
+        row.started_by = parent.map(Into::into);
+        row.state = match status {
+            Status::Working => multi_link_model::State::Busy,
+            Status::Ended => multi_link_model::State::Finished,
+            _ => multi_link_model::State::Idle,
+        };
+        row.status = status;
+        let at =
+            multi_link_model::Timestamp::from_epoch_ms(report.now.epoch_ms() - minutes * 60_000)
+                .unwrap();
+        row.status_since = Some(at);
+        row.last_activity = at;
+        row
+    };
+    let mut ended = row("ended-one", Status::Ended, 40, Some("old-parent"));
+    ended.children = vec![row("old-child", Status::Idle, 40, Some("ended-one"))];
+    let mut parent = row("old-parent", Status::Idle, 40, None);
+    parent.children = vec![ended];
+    report.repos[0].rows = vec![
+        Row::Session(row("busy", Status::Working, 1, None)),
+        Row::Session(row("a0", Status::Idle, 16, None)),
+        Row::Session(row("a1", Status::Idle, 17, None)),
+        Row::Session(row("a2", Status::Idle, 18, None)),
+        Row::Session(parent),
+    ];
+    let rendered = text(&render(&report, 120, 30, None));
+    assert!(rendered.contains("2 more idle"), "{rendered}");
+    for hidden in ["old-parent", "ended-one", "old-child"] {
+        assert!(!rendered.contains(hidden), "{rendered}");
+    }
+    let sessions = multi_link_tui::selectable_home(&report, &Default::default())
+        .into_iter()
+        .filter(|(_, t)| matches!(t, multi_link_tui::Target::Session(_)))
+        .count();
+    assert_eq!(sessions, 4);
+}

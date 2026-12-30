@@ -222,3 +222,25 @@ private func terminalRow(_ id: String, status: String, tool: String = "claude",
     #expect(widths.indent == 14)
     #expect(widths.branch == 14)
 }
+
+@Test func terminalConsumesRustIdleFoldWithoutPickingAndKeepsCounts() throws {
+    for count in [0, 3, 4, 8] {
+        let rows = (0..<count).map { i -> [String: Any] in
+            var row = terminalRow("idle-\(i)", status: "idle")
+            if i >= 3 { row["folded"] = true }
+            return row
+        }
+        let block = RepoBlock(try terminalRepo(rows))
+        #expect(block.items.compactMap(\.session).map(\.id) == (0..<min(3, count)).map { "idle-\($0)" })
+        #expect(block.rows.count == count)
+        if count > 3 {
+            #expect(block.items.last?.text == "\(count - 3) more idle")
+            #expect(block.items.last?.session == nil)
+            #expect(block.items.last?.action == nil)
+            #expect(block.items.count == 4)
+        }
+    }
+    // Older reports, and any Rust pick, are accepted without a local cap.
+    let block = RepoBlock(try terminalRepo((0..<8).map { terminalRow("idle-\($0)", status: "idle") }))
+    #expect(block.items.compactMap(\.session).count == 8)
+}

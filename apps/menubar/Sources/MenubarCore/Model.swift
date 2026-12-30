@@ -28,6 +28,7 @@ public struct RepoStep: Decodable, Equatable, Sendable {
 }
 
 public struct Row: Decodable, Equatable, Sendable {
+    public var folded: Bool? = nil
     public var depth: Int? = nil
     public var started_by: String? = nil
     public let section: String
