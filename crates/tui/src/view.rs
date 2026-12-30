@@ -111,6 +111,36 @@ pub fn link_words(link: &Link) -> String {
         Match::Unlinked => "no run found".into(),
     }
 }
+pub fn finished_runs(row: &SessionRow, now: Timestamp) -> Vec<&SessionRow> {
+    row.children
+        .iter()
+        .filter(|c| {
+            c.harness == Harness::Codex
+                && multi_link_model::rules::fold_run(c.status)
+                && multi_link_model::rules::row_visible(c, now)
+        })
+        .collect()
+}
+
+/// A folded run belongs to a visible parent, never to the standalone idle list.
+pub fn folded_run(group: &RepoGroup, row: &SessionRow, now: Timestamp) -> bool {
+    row.harness == Harness::Codex
+        && multi_link_model::rules::fold_run(row.status)
+        && sessions(group).any(|p| {
+            multi_link_model::rules::row_visible(p, now)
+                && p.children.iter().any(|c| c.id == row.id)
+        })
+}
+
+/// The same pure list as the wire owns both the box and its words.
+pub fn box_rows(group: &RepoGroup, now: Timestamp) -> Vec<(multi_link_model::Status, Timestamp)> {
+    multi_link_model::rules::box_rows(
+        sessions(group)
+            .filter(|r| multi_link_model::rules::row_visible(r, now))
+            .map(|r| (r.status, r.last_activity, folded_run(group, r, now))),
+    )
+}
+
 /// Home attention rows are individual sessions; imports never affect presentation counts.
 pub fn attention(group: &RepoGroup, now: Timestamp) -> Vec<&SessionRow> {
     attention_depth(group, now)
@@ -124,6 +154,7 @@ pub fn attention_depth(group: &RepoGroup, now: Timestamp) -> Vec<(&SessionRow, u
     let mut rows: Vec<_> = sessions(group)
         .filter(|r| {
             multi_link_model::rules::row_visible(r, now)
+                && !folded_run(group, r, now)
                 && (rank(r.state) < 3
                     || matches!(
                         r.status,
@@ -138,22 +169,12 @@ pub fn attention_depth(group: &RepoGroup, now: Timestamp) -> Vec<(&SessionRow, u
     let inputs: Vec<_> = rows
         .iter()
         .map(|r| {
-            // Codex keeps its existing flat home appearance without started families.
-            // Within a family, supply its placing parent to the same N1 rule.
             let parent = r.started_by.as_deref().or_else(|| {
                 (r.harness == Harness::Codex)
                     .then(|| {
                         rows.iter()
                             .copied()
-                            .find(|p| {
-                                p.children.iter().any(|c| c.id == r.id)
-                                    && (rows
-                                        .iter()
-                                        .any(|c| c.started_by.as_deref() == Some(p.id.as_str()))
-                                        || p.started_by
-                                            .as_deref()
-                                            .is_some_and(|id| rows.iter().any(|r| r.id == id)))
-                            })
+                            .find(|p| p.children.iter().any(|c| c.id == r.id))
                             .map(|p| p.id.as_str())
                     })
                     .flatten()

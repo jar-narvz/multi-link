@@ -170,7 +170,7 @@
       "state_since": null
     },
     {
-      "status": "ended",
+      "status": "idle",
       "needs": null,
       "detail": null,
       "status_since": "2026-11-08T09:28:00.000Z",

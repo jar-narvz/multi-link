@@ -1,13 +1,16 @@
- All repos · last 2h   ● 2 working   ⚠ 1 shared checkouts   ✓ 1 done                   ◆ 1 need you
+ All repos · last 2h   ● 2 working   ⚠ 1 shared checkouts   ✓ 6 done                   ◆ 1 need you
  ──────────────────────────────────────────────────────────────────────────────────────────────────
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ◆ repo-a  step 0.4 Parse sample records                                           1 needs you  │
+ │ ◆ repo-a  step 0.4 Parse sample records                                  1 needs you · 2 done  │
  │                                                                                                │
  │ ◆ claude    claude · no prompt                       approve · 1 min                           │
- │ ○ claude    “CASE-resume: <prompt>”                  ended                               main  │
  │ ○ claude    “CASE-par-main: <prompt>”                ended                               main  │
- │   6 other sessions, 6 active in the last 2h · enter shows all                                  │
+ │   └ ✓ codex     “CASE-par-main: <prompt>”            done · 14 min                       main  │
+ │ ✓ codex     “CASE-manual: <prompt>”                  done · 13 min                       main  │
+ │ ○ claude    “CASE-resume: <prompt>”                  ended                               main  │
+ │   1 codex run finished, last 10:58pm                                                           │
+ │   4 other sessions, 4 active in the last 2h · enter shows all                                  │
  │   last hand-off  11:00pm · claude handed work to codex · codex done                            │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -29,31 +32,28 @@
  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ○ repo-b  step 3 Parse sample records                                                  1 idle  │
+ │ ✓ repo-b  step 3 Parse sample records                                                  2 done  │
  │                                                                                                │
- │ ◌ codex     codex · no prompt                        idle · 15 min                       main  │
- │ ○ claude    “CASE-plugin: <prompt>”                  ended                               main  │
- │ ○ claude    “CASE-bg: <prompt>”                      ended                               main  │
  │ ○ claude    “CASE-amb-1: <prompt>”                   ended                               main  │
+ │   └ ✓ codex     “CASE-amb-1: <prompt>”               done · 14 min                       main  │
  │ ○ claude    “CASE-amb-2: <prompt>”                   ended                               main  │
- │   9 other sessions, 9 active in the last 2h · enter shows all                                  │
+ │   └ ✓ codex     “CASE-amb-2: <prompt>”               done · 14 min                       main  │
+ │ ○ claude    “CASE-plugin: <prompt>”                  ended                               main  │
+ │   1 codex run finished, last 10:59pm                                                           │
+ │ ○ claude    “CASE-bg: <prompt>”                      ended                               main  │
+ │   1 codex run finished, last 10:59pm                                                           │
+ │   5 other sessions, 5 active in the last 2h · enter shows all                                  │
  │   last hand-off  11:00pm · claude handed work to codex · codex done                            │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ○ repo-a-wt  no PLAN.md                                                                        │
+ │ ✓ repo-a-wt  no PLAN.md                                                                1 done  │
  │                                                                                                │
  │ ○ claude    “CASE-par-wt: <prompt>”                  ended                                 wt  │
- │   2 other sessions, 2 active in the last 2h · enter shows all                                  │
+ │   └ ✓ codex     “CASE-par-wt: <prompt>”              done · 14 min                         wt  │
+ │   1 other session, 1 active in the last 2h · enter shows all                                   │
  │   last hand-off  11:00pm · claude handed work to codex · codex done                            │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
 
 
 

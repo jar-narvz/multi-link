@@ -15,7 +15,7 @@ fn status_phrases_use_evidence_and_whole_minutes() {
     let row = |id: &str| *rows.iter().find(|r| r.id.ends_with(id)).unwrap();
     assert_eq!(view::status(row("6001"), r.now, offset), "approve · 29 h");
     assert_eq!(view::status(row("6002"), r.now, offset), "working · 5 min");
-    assert_eq!(view::status(row("6021"), r.now, offset), "done 9:31pm");
+    assert_eq!(view::status(row("6021"), r.now, offset), "idle · 54 min");
     assert_eq!(view::status(row("6011"), r.now, offset), "done · 1 min");
     let mut s = row("6002").clone();
     s.status = Status::Stuck;
@@ -124,6 +124,7 @@ fn home_attention_includes_children_and_merged_members_but_hides_imports() {
         panic!("session")
     };
     parent.children[0].state = State::Stale;
+    parent.children[0].status = Status::Stuck;
     let mut later = parent.children[0].handoffs[0].clone();
     later.parent = "another-parent".into();
     later.step = Some("9.9".into());

@@ -106,7 +106,7 @@
           "imported": false,
           "state_since": null,
           "children": [],
-          "status": "idle",
+          "status": "your_turn",
           "needs": null,
           "detail": null,
           "status_since": "2026-12-12T20:01:00.000Z"
@@ -136,7 +136,7 @@
           "imported": false,
           "state_since": "2026-12-12T19:55:00.000Z",
           "children": [],
-          "status": "idle",
+          "status": "your_turn",
           "needs": null,
           "detail": null,
           "status_since": "2026-12-12T19:55:00.000Z"
@@ -378,7 +378,7 @@
           "imported": false,
           "state_since": "2026-12-12T19:40:00.000Z",
           "children": [],
-          "status": "ended",
+          "status": "idle",
           "needs": null,
           "detail": null,
           "status_since": "2026-12-12T19:40:00.000Z"

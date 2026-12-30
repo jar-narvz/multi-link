@@ -5,9 +5,9 @@
   "statuses": {
     "needs_you": 1,
     "your_turn": 0,
-    "working": 5,
+    "working": 11,
     "stuck": 1,
-    "idle": 2
+    "idle": 3
   },
   "running": true,
   "repos": [
@@ -48,6 +48,7 @@
           "opens": null,
           "children": [
             {
+              "label": "step 4.1",
               "status": "ended",
               "needs": null,
               "detail": null,
@@ -72,7 +73,7 @@
       "statuses": {
         "needs_you": 0,
         "your_turn": 0,
-        "working": 3,
+        "working": 7,
         "stuck": 0,
         "idle": 1
       },
@@ -104,6 +105,7 @@
           "opens": null,
           "children": [
             {
+              "label": "step 2.4",
               "status": "working",
               "needs": null,
               "detail": null,
@@ -139,6 +141,7 @@
           "opens": null,
           "children": [
             {
+              "label": "step 2.3",
               "status": "working",
               "needs": null,
               "detail": null,
@@ -174,6 +177,7 @@
           "opens": null,
           "children": [
             {
+              "label": "step 2.6",
               "status": "working",
               "needs": null,
               "detail": null,
@@ -189,6 +193,7 @@
               "match": "exact"
             },
             {
+              "label": "step 2.5",
               "status": "working",
               "needs": null,
               "detail": null,
@@ -291,7 +296,7 @@
       "statuses": {
         "needs_you": 0,
         "your_turn": 0,
-        "working": 1,
+        "working": 3,
         "stuck": 1,
         "idle": 0
       },
@@ -323,6 +328,7 @@
           "opens": null,
           "children": [
             {
+              "label": "step 3.1",
               "status": "working",
               "needs": null,
               "detail": null,
@@ -338,6 +344,7 @@
               "match": "exact"
             },
             {
+              "label": "step 3.0",
               "status": "working",
               "needs": null,
               "detail": null,
@@ -383,7 +390,7 @@
         "your_turn": 0,
         "working": 0,
         "stuck": 0,
-        "idle": 1
+        "idle": 2
       },
       "repo": "/home/dev/repo-r",
       "name": "repo-r",
@@ -412,7 +419,7 @@
         },
         {
           "section": "recent",
-          "status": "ended",
+          "status": "idle",
           "needs": null,
           "detail": null,
           "status_since": "2026-11-10T22:01:00.000Z",
@@ -421,7 +428,7 @@
           "label": "“try the bridge check again”",
           "step": null,
           "state": "unknown",
-          "phrase": "done 10:01pm",
+          "phrase": "idle · 19 min",
           "asked": "try the bridge check again",
           "said": "<said>",
           "openable": false,

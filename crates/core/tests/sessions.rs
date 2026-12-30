@@ -580,7 +580,7 @@ fn several_records_for_one_id_follow_the_not_gone_record() {
 }
 
 #[test]
-fn phase29_status_rows_use_liveness_and_codex_originator() {
+fn phase29_status_rows_use_liveness_and_completion_evidence() {
     use multi_link_core::state::status;
     use multi_link_model::{Harness, Status};
     for (raw, live, expected) in [
@@ -595,63 +595,32 @@ fn phase29_status_rows_use_liveness_and_codex_originator() {
     ] {
         let (state, evidence) = claude_state(now(), Some(&record(raw)), live);
         assert_eq!(
-            status(state, evidence, Harness::Claude, None, live),
+            status(state, evidence, Harness::Claude, live),
             expected,
             "{raw} {live:?}"
         );
     }
     let (state, evidence) = claude_state(now(), None, Liveness::Unavailable);
     assert_eq!(
-        status(
-            state,
-            evidence,
-            Harness::Claude,
-            None,
-            Liveness::Unavailable
-        ),
+        status(state, evidence, Harness::Claude, Liveness::Unavailable),
         Status::Unknown
     );
-    for (state, evidence, originator, expected) in [
-        (State::Stale, StateEvidence::OpenTurn, None, Status::Stuck),
+    for (state, evidence, expected) in [
+        (State::Stale, StateEvidence::OpenTurn, Status::Stuck),
         (
             State::Finished,
             StateEvidence::TranscriptExit,
-            None,
             Status::Ended,
         ),
         (
             State::Unknown,
             StateEvidence::TurnsComplete,
-            Some("codex_exec"),
-            Status::Ended,
-        ),
-        (
-            State::Unknown,
-            StateEvidence::TurnsComplete,
-            Some("Codex Desktop"),
             Status::YourTurn,
         ),
-        (
-            State::Unknown,
-            StateEvidence::TurnsComplete,
-            None,
-            Status::YourTurn,
-        ),
-        (
-            State::Unknown,
-            StateEvidence::NoSignal,
-            Some("codex_exec"),
-            Status::Unknown,
-        ),
+        (State::Unknown, StateEvidence::NoSignal, Status::Unknown),
     ] {
         assert_eq!(
-            status(
-                state,
-                evidence,
-                Harness::Codex,
-                originator,
-                Liveness::Unavailable
-            ),
+            status(state, evidence, Harness::Codex, Liveness::Unavailable),
             expected
         );
     }
@@ -815,19 +784,19 @@ fn phase29_question_clears_on_answer_cancel_interrupt_and_resume() {
 }
 
 #[test]
-fn cached_record_only_done_crosses_seven_minutes_without_history_loss() {
+fn cached_record_only_done_crosses_fifteen_minutes_without_history_loss() {
     use multi_link_core::Scanner;
     use multi_link_model::Status;
     let temp = tempfile::tempdir().unwrap();
     write_record(temp.path(), 42, 1793315700000, "idle");
     let mut scanner = Scanner::default();
     let mut opts = options(None);
-    opts.now = stamp("2026-10-29T23:22:00Z");
+    opts.now = stamp("2026-10-29T23:30:00Z");
     let before = scanner.sessions(temp.path(), &opts).unwrap().report;
     assert_eq!(before.sessions.len(), 1);
     assert_eq!(before.sessions[0].status, Status::YourTurn);
     assert!(before.sessions[0].activity.is_empty());
-    opts.now = stamp("2026-10-29T23:22:01Z");
+    opts.now = stamp("2026-10-29T23:30:01Z");
     let after = scanner.sessions(temp.path(), &opts).unwrap().report;
     assert_eq!(after.sessions[0].status, Status::Idle);
     let mut expected = before;
@@ -840,7 +809,7 @@ fn cached_record_only_done_crosses_seven_minutes_without_history_loss() {
 fn idle_codex_keeps_completion_evidence_for_repo_history() {
     use multi_link_model::Status;
     let mut opts = options(None);
-    opts.now = stamp("2026-12-12T20:10:00Z");
+    opts.now = stamp("2026-12-12T20:10:01Z");
     let report = sessions_report(&fixtures().join("sessions-phase29"), &opts)
         .unwrap()
         .report;

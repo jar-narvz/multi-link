@@ -35,21 +35,17 @@ pub fn plan_folder(root: &Path, repo_mode: RepoMode, repo: &str) -> Option<PathB
     }
 }
 
-/// Build the overview. `plans` maps a plan folder to its steps report (the
-/// `steps` rules); the caller supplies it so core stays free of the plan parser.
-pub fn build(
-    root: &Path,
-    repo_mode: RepoMode,
+/// Shared placement for tree construction and the post-link aging pass.
+pub(crate) fn placing_links<'a>(
     sessions: &SessionsReport,
-    links: &LinksReport,
-    plans: &mut dyn FnMut(&Path) -> RepoSteps,
-) -> OverviewReport {
+    links: &'a LinksReport,
+) -> HashMap<&'a str, &'a Link> {
+    let key = |link: &Link| (link.at, link.invocation.clone());
     let by_id: HashMap<&str, &Session> = sessions
         .sessions
         .iter()
         .map(|session| (session.id.as_str(), session))
         .collect();
-    let key = |link: &Link| (link.at, link.invocation.clone());
 
     // Codex placement (T11): the latest hand-off whose parent is a listed
     // Claude session in the child's own repo.
@@ -73,9 +69,29 @@ pub fn build(
             })
             .max_by_key(|link| key(link));
         if let Some(link) = placing {
-            placed.insert(session.id.as_str(), link);
+            placed.insert(link.child.as_deref().expect("placing child"), link);
         }
     }
+
+    placed
+}
+
+/// Build the overview. `plans` maps a plan folder to its steps report (the
+/// `steps` rules); the caller supplies it so core stays free of the plan parser.
+pub fn build(
+    root: &Path,
+    repo_mode: RepoMode,
+    sessions: &SessionsReport,
+    links: &LinksReport,
+    plans: &mut dyn FnMut(&Path) -> RepoSteps,
+) -> OverviewReport {
+    let by_id: HashMap<&str, &Session> = sessions
+        .sessions
+        .iter()
+        .map(|s| (s.id.as_str(), s))
+        .collect();
+    let key = |link: &Link| (link.at, link.invocation.clone());
+    let placed = placing_links(sessions, links);
 
     let session_row = |session: &Session, children: Vec<SessionRow>| {
         let mut handoffs: Vec<Link> = match session.harness {

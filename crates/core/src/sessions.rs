@@ -1,4 +1,4 @@
-//! Session assembly without hand-off discovery or linking.
+//! Session assembly and the single presentation-aging pass after linking.
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -112,7 +112,6 @@ pub(crate) fn assemble(
             state,
             state_evidence,
             Harness::Claude,
-            None,
             record
                 .as_ref()
                 .map_or(Liveness::Unavailable, |(_, live)| *live),
@@ -159,7 +158,7 @@ pub(crate) fn assemble(
     }
     for (record, liveness) in records.into_values() {
         let (state, state_evidence) = claude_state(options.now, Some(&record), liveness);
-        let status = crate::state::status(state, state_evidence, Harness::Claude, None, liveness);
+        let status = crate::state::status(state, state_evidence, Harness::Claude, liveness);
         let (needs, detail) = crate::state::needs(state, Some(&record), &[]);
         sessions.push(Session {
             status,
@@ -196,13 +195,8 @@ pub(crate) fn assemble(
     }
     for rollout in codex.rollouts {
         let (state, state_evidence) = codex_state(options.now, &rollout);
-        let status = crate::state::status(
-            state,
-            state_evidence,
-            Harness::Codex,
-            rollout.originator.as_deref(),
-            Liveness::Unavailable,
-        );
+        let status =
+            crate::state::status(state, state_evidence, Harness::Codex, Liveness::Unavailable);
         sessions.push(Session {
             status,
             needs: None,
@@ -249,12 +243,6 @@ pub(crate) fn assemble(
             multi_link_model::Status::Unknown => None,
             _ => session.status_since,
         };
-        session.status = multi_link_model::rules::aged_status(
-            session.status,
-            session.status_since,
-            session.last_activity,
-            options.now,
-        );
     }
     // S1: only transcript-backed Claude sessions can be either end of a started-by link,
     // judged before the window so a cycle with a member outside it still counts.
@@ -646,5 +634,105 @@ mod started_by_tests {
         assert_eq!(links_in(&records, &["a"], &["a", "b"]), []);
         // `a` is only a record: a child of it gets no link.
         assert_eq!(links_in(&records, &["b"], &["a", "b"]), []);
+    }
+}
+
+/// Apply the pure family rule once, after both started-by and Codex placement are known.
+pub(crate) fn apply_ages(report: &mut SessionsReport, links: &multi_link_model::LinksReport) {
+    let placed = crate::overview::placing_links(report, links);
+    let parents: Vec<_> = report
+        .sessions
+        .iter()
+        .map(|session| {
+            let id = if session.harness == Harness::Codex {
+                placed
+                    .get(session.id.as_str())
+                    .map(|link| link.parent.as_str())
+            } else {
+                session.started_by.as_deref()
+            };
+            id.and_then(|id| {
+                report.sessions.iter().position(|p| {
+                    p.id == id && p.repo == session.repo && p.harness == Harness::Claude
+                })
+            })
+        })
+        .collect();
+    let mut descendants = vec![Vec::new(); report.sessions.len()];
+    for (i, session) in report.sessions.iter().enumerate() {
+        if session.imported {
+            continue;
+        }
+        let mut at = parents[i];
+        let mut visited = std::collections::HashSet::new();
+        visited.insert(i);
+        while let Some(parent) = at {
+            if !visited.insert(parent) {
+                break;
+            }
+            descendants[parent].push((session.status, session.last_activity));
+            at = parents[parent];
+        }
+    }
+    for (session, children) in report.sessions.iter_mut().zip(descendants) {
+        session.status = multi_link_model::rules::family_status(
+            session.status,
+            session.status_since,
+            session.last_activity,
+            children,
+            report.now,
+        );
+    }
+}
+
+#[cfg(test)]
+mod aging_tests {
+    use super::*;
+    use multi_link_model::{LinksReport, Status};
+
+    #[test]
+    fn aging_sees_three_levels_and_codex_placement_before_changing_status() {
+        let mut report: SessionsReport =
+            serde_json::from_str(include_str!("../../../fixtures/expected/sessions.json")).unwrap();
+        let mut links: LinksReport =
+            serde_json::from_str(include_str!("../../../fixtures/expected/links.json")).unwrap();
+        let mut parent = report.sessions.remove(0);
+        parent.id = "parent".into();
+        parent.harness = Harness::Claude;
+        parent.status = Status::YourTurn;
+        parent.last_activity = Timestamp::from_epoch_ms(0).unwrap();
+        parent.status_since = Some(parent.last_activity);
+        parent.started_by = None;
+        parent.imported = false;
+        let mut child = parent.clone();
+        child.id = "child".into();
+        child.started_by = Some("parent".into());
+        let mut run = child.clone();
+        run.id = "run".into();
+        run.harness = Harness::Codex;
+        run.started_by = None;
+        run.status = Status::Working;
+        run.last_activity = Timestamp::from_epoch_ms(1_200_000).unwrap();
+        let mut link = links.links.remove(0);
+        link.parent = "child".into();
+        link.child = Some("run".into());
+        links.links = vec![link];
+        report.sessions = vec![parent, child, run];
+        report.now = Timestamp::from_epoch_ms(1_200_000).unwrap();
+        let raw = report.clone();
+        apply_ages(&mut report, &links);
+        assert_eq!(
+            report.sessions.iter().map(|s| s.status).collect::<Vec<_>>(),
+            [Status::YourTurn, Status::YourTurn, Status::Working]
+        );
+        assert_eq!(report.sessions[0].status_since.unwrap().epoch_ms(), 0);
+        for (now, expected) in [(2_100_000, Status::YourTurn), (2_100_001, Status::Idle)] {
+            report = raw.clone();
+            report.now = Timestamp::from_epoch_ms(now).unwrap();
+            report.sessions[2].status = Status::YourTurn;
+            apply_ages(&mut report, &links);
+            assert_eq!(report.sessions[0].status, expected);
+            assert_eq!(report.sessions[1].status, expected);
+        }
     }
 }

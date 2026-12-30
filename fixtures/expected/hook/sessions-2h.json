@@ -177,7 +177,7 @@
       "state_since": null
     },
     {
-      "status": "ended",
+      "status": "idle",
       "needs": null,
       "detail": null,
       "status_since": "2026-10-29T22:58:58.954Z",
@@ -354,7 +354,7 @@
       "state_since": null
     },
     {
-      "status": "ended",
+      "status": "idle",
       "needs": null,
       "detail": null,
       "status_since": "2026-10-29T22:59:47.841Z",
@@ -494,7 +494,7 @@
       "state_since": null
     },
     {
-      "status": "ended",
+      "status": "your_turn",
       "needs": null,
       "detail": null,
       "status_since": "2026-10-29T23:00:25.273Z",
@@ -529,7 +529,7 @@
       "state_since": "2026-10-29T23:00:25.273Z"
     },
     {
-      "status": "ended",
+      "status": "your_turn",
       "needs": null,
       "detail": null,
       "status_since": "2026-10-29T23:00:24.795Z",
@@ -634,7 +634,7 @@
       "state_since": null
     },
     {
-      "status": "ended",
+      "status": "your_turn",
       "needs": null,
       "detail": null,
       "status_since": "2026-10-29T23:00:45.703Z",
@@ -669,7 +669,7 @@
       "state_since": "2026-10-29T23:00:45.703Z"
     },
     {
-      "status": "ended",
+      "status": "your_turn",
       "needs": null,
       "detail": null,
       "status_since": "2026-10-29T23:00:46.985Z",
@@ -704,7 +704,7 @@
       "state_since": "2026-10-29T23:00:46.985Z"
     },
     {
-      "status": "ended",
+      "status": "your_turn",
       "needs": null,
       "detail": null,
       "status_since": "2026-10-29T23:01:21.437Z",

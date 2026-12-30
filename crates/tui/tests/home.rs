@@ -303,7 +303,7 @@ fn imports_yesterday_waiting_and_rest_counts() {
     assert!(screen.contains("2 other sessions, 2 active in the last 2h"));
     assert!(!screen.contains("repo-t (only Codex Desktop imports)"));
     assert!(screen.contains("2 Codex Desktop imports hidden"));
-    assert!(screen.contains("✓ 1 done · ◌ 2 idle · 2 done or unknown"));
+    assert!(screen.contains("✓ 2 done · ◌ 2 idle · 0 done or unknown"));
 }
 #[test]
 fn no_color_preserves_every_word_and_glyph() {
@@ -366,7 +366,7 @@ fn small_and_offset_areas_are_safe() {
 fn every_target_scrolls_into_view_and_quiet_selection_identifies_one_repo() {
     let report = phase6();
     let targets = multi_link_tui::selectable_home(&report, &Default::default());
-    assert_eq!(targets.len(), 8);
+    assert_eq!(targets.len(), 9);
     for width in [120, 100, 80, 60] {
         for i in 0..targets.len() {
             let buf = render(&report, width, 10, Some(i));
@@ -604,7 +604,11 @@ fn home_names_the_window_in_header_counts_and_activity_summary() {
         area,
         &mut buf,
     );
-    assert!(text(&buf).contains("2 older sessions, none active in the last 16h · enter shows all"));
+    assert!(
+        text(&buf).contains("1 older session, none active in the last 16h · enter shows all"),
+        "{}",
+        text(&buf)
+    );
 }
 
 #[test]
@@ -741,6 +745,198 @@ fn home_started_family_uses_shared_order_depth_and_single_selection() {
         assert!(rendered.contains("└ ● claude"), "{rendered}");
         assert!(rendered.contains("└ ● codex"), "{rendered}");
         assert!(rendered.contains("working"));
+        assert_eq!(
+            buf[(1, 3)].fg,
+            HomeOptions::default().theme.working,
+            "nested work owns the border"
+        );
+        assert!(rendered.contains("2 working"), "{rendered}");
         assert!(!rendered.contains("other session"));
+    }
+}
+
+#[test]
+fn nested_codex_runs_share_counts_labels_and_fold_only_after_done() {
+    use multi_link_model::{State, Status};
+    for (status, words, glyph) in [
+        (Status::Working, "1 working", "●"),
+        (Status::NeedsYou, "1 needs you", "◆"),
+        (Status::YourTurn, "2 done", "✓"),
+        (Status::Idle, "1 done", "◌"),
+        (Status::Ended, "1 done", "○"),
+    ] {
+        let mut report = phase6();
+        report.repos.retain(|g| g.repo.ends_with("repo-r"));
+        let group = &mut report.repos[0];
+        let mut parent = multi_link_tui::view::sessions(group)
+            .find(|r| r.id.ends_with("6011"))
+            .unwrap()
+            .clone();
+        let mut run = parent.children.remove(0);
+        parent.status = Status::YourTurn;
+        parent.state = State::Idle;
+        run.status = status;
+        run.state = match status {
+            Status::Working => State::Busy,
+            Status::NeedsYou => State::Waiting,
+            _ => State::Unknown,
+        };
+        group.rows = vec![multi_link_model::Row::Session(parent)];
+        if let multi_link_model::Row::Session(parent) = &mut group.rows[0] {
+            parent.children = vec![run];
+        }
+        for width in [80, 120] {
+            let buf = render(&report, width, 24, None);
+            let screen = text(&buf);
+            assert!(screen.contains(words), "{screen}");
+            if matches!(status, Status::Idle | Status::Ended) {
+                assert!(screen.contains("1 codex run finished"), "{screen}");
+                assert!(!screen.contains("└"), "{screen}");
+            } else {
+                assert!(screen.contains(&format!("└ {glyph} codex")), "{screen}");
+                assert!(screen.contains(" · likely"), "{screen}");
+            }
+        }
+    }
+}
+
+#[test]
+fn finished_run_lines_follow_own_runs_before_started_sessions_at_every_depth() {
+    use multi_link_model::{Harness, Row, State, Status};
+    use multi_link_tui::Target;
+    for depth in 0..=5 {
+        let mut report = phase6();
+        report.repos.truncate(1);
+        let group = &mut report.repos[0];
+        let template = multi_link_tui::view::sessions(group)
+            .next()
+            .unwrap()
+            .clone();
+        let make = |id: &str, harness, status, parent: Option<&str>| {
+            let mut row = template.clone();
+            row.id = id.into();
+            row.title = Some(format!("[{id}]"));
+            row.harness = harness;
+            row.status = status;
+            row.state = if status == Status::Working {
+                State::Busy
+            } else {
+                State::Idle
+            };
+            row.started_by = parent.map(str::to_owned);
+            row.last_activity = report.now;
+            row.status_since = Some(report.now);
+            row.children.clear();
+            row.handoffs.clear();
+            row.made.clear();
+            row.imported = false;
+            row
+        };
+        let mut child = make("child", Harness::Claude, Status::YourTurn, Some("parent"));
+        child.children = vec![
+            make("grand", Harness::Claude, Status::YourTurn, Some("child")),
+            make("child-fold", Harness::Codex, Status::Idle, None),
+            make("child-run", Harness::Codex, Status::Working, None),
+        ];
+        let mut parent = make("parent", Harness::Claude, Status::YourTurn, None);
+        parent.children = vec![
+            child,
+            make("fold-a", Harness::Codex, Status::Idle, None),
+            make("done-run", Harness::Codex, Status::YourTurn, None),
+            make("fold-b", Harness::Codex, Status::Idle, None),
+            make("work-run", Harness::Codex, Status::Working, None),
+        ];
+        for level in (0..depth).rev() {
+            let mut wrapper = make(
+                &format!("root-{level}"),
+                Harness::Claude,
+                Status::YourTurn,
+                None,
+            );
+            parent.started_by = Some(wrapper.id.clone());
+            wrapper.children = vec![parent];
+            parent = wrapper;
+        }
+        group.rows = vec![Row::Session(parent)];
+        group.latest_handoff = None;
+        group.latest_tagged_handoff = None;
+        group.concurrency.clear();
+        let mut expected: Vec<String> = (0..depth).map(|i| format!("root-{i}")).collect();
+        expected.extend(
+            [
+                "parent",
+                "work-run",
+                "done-run",
+                "child",
+                "child-run",
+                "grand",
+            ]
+            .map(str::to_owned),
+        );
+        let targets = multi_link_tui::selectable_home(&report, &Default::default());
+        let ids: Vec<_> = targets
+            .iter()
+            .map(|(_, target)| match target {
+                Target::Session(row) => row.id.as_str(),
+                _ => panic!("a fold must not add a target"),
+            })
+            .collect();
+        // The expected order is independent of the original urgency order: the
+        // parent's done run must precede the working started-child family too.
+        for width in [80, 120] {
+            let buf = render(&report, width, 100, None);
+            let screen = text(&buf);
+            let lines: Vec<_> = screen.lines().collect();
+            let drawn: Vec<_> = lines
+                .iter()
+                .filter(|line| line.contains('['))
+                .map(|line| line.split('[').nth(1).unwrap().split(']').next().unwrap())
+                .collect();
+            // Only row titles contain square brackets in this synthetic report.
+            assert_eq!(drawn, expected, "depth {depth}, width {width}:\n{screen}");
+            assert_eq!(ids, expected);
+            let position =
+                |token: &str| lines.iter().position(|line| line.contains(token)).unwrap();
+            assert_eq!(
+                position("2 codex runs finished"),
+                position("[done-run]") + 1
+            );
+            assert_eq!(position("[child]"), position("2 codex runs finished") + 1);
+            assert_eq!(
+                position("1 codex run finished"),
+                position("[child-run]") + 1
+            );
+            assert_eq!(position("[grand]"), position("1 codex run finished") + 1);
+            assert_eq!(
+                lines
+                    .iter()
+                    .filter(|line| line.contains("codex run") && line.contains("finished"))
+                    .count(),
+                2
+            );
+            assert_eq!(
+                buf[(1, 15 + depth as u16)].symbol(),
+                "╰",
+                "box height must include each fold once"
+            );
+            for (index, id) in expected.iter().enumerate() {
+                for height in [10, 100] {
+                    let selected = render(&report, width, height, Some(index));
+                    let selected_text = text(&selected);
+                    let selected_lines: Vec<_> = (3..height - 2)
+                        .filter(|&y| selected[(3, y)].bg == options().theme.selected)
+                        .collect();
+                    assert_eq!(selected_lines.len(), 1);
+                    assert!(
+                        selected_text
+                            .lines()
+                            .nth(selected_lines[0] as usize)
+                            .unwrap()
+                            .contains(&format!("[{id}]")),
+                        "depth {depth}, width {width}, height {height}, target {id}:\n{selected_text}"
+                    );
+                }
+            }
+        }
     }
 }

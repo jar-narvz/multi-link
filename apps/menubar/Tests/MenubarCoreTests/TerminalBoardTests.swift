@@ -26,7 +26,7 @@ private func terminalRow(_ id: String, status: String, tool: String = "claude",
         terminalRow("idle", status: "idle"), terminalRow("need", status: "needs_you"),
         terminalRow("stuck", status: "stuck"), terminalRow("unknown", status: "unknown")]))
     #expect(block.items.compactMap(\.session).map(\.id) == ["parent", "live", "done", "idle", "need", "stuck", "unknown"])
-    #expect(block.items.map(\.text) == ["Full title parent", "", "1 codex run finished, last 1:32am",
+    #expect(block.items.map(\.text) == ["Full title parent", "Full title live", "1 codex run finished, last 1:32am",
         "Full title done", "Full title idle", "Full title need", "Full title stuck", "Full title unknown",
         "1 other session ended"])
     #expect(block.items.filter { $0.session == nil }.allSatisfy { $0.action == nil })
@@ -52,7 +52,7 @@ private func terminalRow(_ id: String, status: String, tool: String = "claude",
 @Test func terminalColumnsReservePhraseAndMarkTimeMatches() throws {
     var child = terminalRow("kid", status: "working", tool: "codex"); child["match"] = "heuristic"
     let block = RepoBlock(try terminalRepo([terminalRow("p", status: "needs_you", children: [child])]))
-    #expect(block.items.compactMap(\.session).map(\.title) == ["Full title p", "likely · time match"])
+    #expect(block.items.compactMap(\.session).map(\.title) == ["Full title p", "Full title kid · likely"])
     #expect(block.items.compactMap(\.session).map(\.toolColumn) == ["claude", "└ codex"])
     #expect(block.rows[1].phrase == "done 1:32am") // Wire phrasing is never rewritten from state.
     let columns = TerminalColumns.row(width: 386, phrase: 108)
@@ -111,7 +111,7 @@ private func terminalRow(_ id: String, status: String, tool: String = "claude",
             terminalRow("after", status: "idle"),
         ]))
         #expect(block.items.compactMap(\.session).map(\.id) == ["before", "ended", "child", "after"])
-        #expect(block.items.map(\.text) == ["Full title before", "Full title ended", "",
+        #expect(block.items.map(\.text) == ["Full title before", "Full title ended", "Full title child",
             "1 codex run finished, last 1:32am", "Full title after"])
         #expect(block.items[1].action == .open("Open in app"))
         #expect(block.counts.map(\.text) == ["7 working"])
@@ -207,4 +207,18 @@ private func terminalRow(_ id: String, status: String, tool: String = "claude",
         #expect(widths.title + widths.indent + widths.branch + widths.glyph + widths.tool + widths.phrase + 8 == 386)
         #expect(TerminalColumns.row(width: 100, phrase: 108, depth: depth).phrase == 108)
     }
+}
+
+@Test func codexRunUsesItsWireLabelOwnGlyphAndOneLevelIndent() throws {
+    var run = terminalRow("run", status: "your_turn", tool: "codex")
+    run["label"] = "step 29.11c"; run["match"] = "likely"; run["phrase"] = "done · 2 min"
+    let block = RepoBlock(try terminalRepo([terminalRow("parent", status: "your_turn", children: [run])]))
+    let child = try #require(block.items.last?.session)
+    #expect(child.title == "step 29.11c · likely")
+    #expect(child.symbol == "✓")
+    #expect(child.depth == 1)
+    #expect(child.nested)
+    let widths = TerminalColumns.row(width: 386, phrase: 108, child: true, depth: 1)
+    #expect(widths.indent == 14)
+    #expect(widths.branch == 14)
 }

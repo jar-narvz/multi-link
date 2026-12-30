@@ -79,7 +79,7 @@ button { font: inherit; color: inherit; }
 .b-row.child { margin-left: 2ch; padding-top: 0; border-top: 0; background: var(--child); }
 .sym { text-align: left; }
 .b-row .lab { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.b-row.child .lab { color: var(--dim); }
+.b-row.child:not([class*="s-"]) .lab { color: var(--dim); }
 .b-row .ph { grid-column: 2 / 4; color: var(--dim); }
 .b-row:has(.sym.t-claude) .ph, .b-row:has(.sym.t-codex) .ph { color: var(--claude); font-weight: 700; }
 .b-row:has(.sym.t-warn) .ph { color: var(--warn); font-weight: 700; }

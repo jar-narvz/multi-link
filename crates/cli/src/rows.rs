@@ -49,6 +49,7 @@ struct Row {
 }
 #[derive(Debug, Serialize)]
 struct Child {
+    label: String,
     status: multi_link_model::Status,
     needs: Option<multi_link_model::Needs>,
     detail: Option<String>,
@@ -249,14 +250,30 @@ fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
         let children = children
             .into_iter()
             .map(|child| Child {
-                status: child.status,
+                label: view::home_label(group, child),
+                status: if multi_link_model::rules::fold_run(child.status) {
+                    multi_link_model::Status::Ended
+                } else {
+                    child.status
+                },
                 needs: child.needs,
                 detail: child.detail.clone(),
                 status_since: child.status_since,
                 id: child.id.clone(),
                 harness: child.harness,
                 state: child.state,
-                phrase: view::status(child, now, offset),
+                phrase: if multi_link_model::rules::fold_run(child.status) {
+                    view::status_phrase(
+                        multi_link_model::Status::Ended,
+                        child.needs,
+                        child.harness,
+                        child.status_since,
+                        now,
+                        offset,
+                    )
+                } else {
+                    view::status(child, now, offset)
+                },
                 asked: child.asked.clone(),
                 said: None,
                 openable: false,
@@ -1042,10 +1059,19 @@ mod tests {
                 );
                 for child in &row.children {
                     let source = expected.iter().find(|r| r.id == child.id).unwrap();
+                    assert_eq!(child.label, view::home_label(group, source));
+                    let status = if multi_link_model::rules::fold_run(source.status) {
+                        multi_link_model::Status::Ended
+                    } else {
+                        source.status
+                    };
                     assert_eq!(
                         child.phrase,
-                        view::status(
-                            source,
+                        view::status_phrase(
+                            status,
+                            source.needs,
+                            source.harness,
+                            source.status_since,
                             refresh.overview.now,
                             view::local_offset(refresh.overview.now)
                         )

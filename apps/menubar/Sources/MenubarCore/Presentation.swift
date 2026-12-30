@@ -129,7 +129,7 @@ public struct RowPresentation: Identifiable, Sendable {
     public let isChild: Bool
     public let depth: Int
     public let ancestry: String?
-    public var nested: Bool { depth > 0 && (!isChild || depth > 1) }
+    public var nested: Bool { depth > 0 }
     public var accessibilityText: String {
         [label, isChild ? title : nil, phrase, detail, ancestry, action.title].compactMap { $0 }.joined(separator: ", ")
     }
@@ -141,7 +141,9 @@ public struct RowPresentation: Identifiable, Sendable {
     public let labelPrefix: String
     public let toolName: String?
     public var title: String {
-        if isChild { return labelSuffix == " · likely" ? "likely · time match" : "" }
+        if isChild && [" · exact", " · likely", " · heuristic"].contains(labelSuffix) {
+            return labelSuffix == " · likely" ? "likely · time match" : ""
+        }
         return String(labelSuffix.dropFirst(labelSuffix.hasPrefix(" · ") ? 3 : 0))
     }
     public var toolColumn: String { (isChild ? "└ " : "") + (toolName ?? "") }
@@ -260,7 +262,9 @@ public struct RepoBlock: Identifiable, Sendable {
     }
 
     private static func presentation(_ child: Child, parent: Row) -> RowPresentation {
-        RowPresentation(id: child.id, label: RowPresentation.childLabel(harness: child.harness, match: child.match),
+        RowPresentation(id: child.id, label: child.label.map {
+            "└ " + child.harness + " · " + $0 + (RowPresentation.isLikelyMatch(child.match) ? " · likely" : "")
+        } ?? RowPresentation.childLabel(harness: child.harness, match: child.match),
             phrase: child.phrase, state: child.state, harness: child.harness, opens: child.opens,
             isChild: true, status: child.status, needs: child.needs, detail: child.detail,
             depth: (parent.depth ?? 0) + 1)
@@ -399,7 +403,7 @@ public enum TerminalColumns {
         public let countsBelow: Bool
     }
     public static func row(width: CGFloat, phrase: CGFloat, child: Bool = false, depth: Int = 0) -> RowWidths {
-        let nested = depth > 0 && (!child || depth > 1)
+        let nested = depth > 0
         let indent = nested ? CGFloat(min(3, max(0, depth))) * 14 : 0
         let branch: CGFloat = nested ? 14 : 0
         return RowWidths(glyph: 16, tool: 56,

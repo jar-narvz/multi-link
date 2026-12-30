@@ -1,15 +1,9 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**IMPLEMENTED (Codex, 2026-12-30): Step 29.11b is ready for Claude review.**
-Shared N1 ordering/depth is wired through menu/web and home. Review findings, Swift nesting/folds/accessibility,
-and schema/board sync are implemented. Final workspace: 882 passed, 0 failed, 2 ignored; Swift 71/71; web 45/45;
-all 13 answer-key invocations, clippy, fmt and diff checks pass. Answer keys/goldens/PLAN.md are unchanged.
-Three-level family input `/tmp/step29-11b-family.json`; inspected light/dark images in `/tmp/step29-11b-family/`.
-Browser host unavailable, so live narrow-web inspection remains unverified. Owner real-session/CPU checks remain
-Claude's. Nothing staged or committed; Step 29.11c has not been started. Details and actual output in newest log.
+**29.11c done (2026-12-30):** implemented, reviewed and committed. Open: one Swift test failed once in 9 runs, name not kept.
 
-**HANDOFF (Claude, 2026-12-30): Release 1.23 is in progress; 29.10-29.10c and 29.11b (nested sessions) are committed. Next: 29.11c (box colour, counts, 15 min idle, Codex rows), 29.11d (edge-case review), the owner's checklist, 29.12.**
+**HANDOFF (Claude, 2026-12-30): Release 1.23 is in progress; 29.10-29.10c, 29.11b (nested sessions) and 29.11c (box colour, 15 min idle, Codex rows) are committed. Next: 29.11e (three idle rows), 29.11d (edge-case review), the owner's checklist, 29.12.**
 - **Where:** worktree `.claude/worktrees/project-status-roadmap-3a41c9`, branch `claude/project-status-roadmap-3a41c9`.
   Commits after `v1.22` are local only: nothing is pushed or tagged. The owner's installed app is 1.22. Test app and web server are stopped.
 - **Committed and reviewed:** 29.6-29.9, 29.11. One small unreviewed edit: "needs you" before "stuck" in the timeline legend.
@@ -1270,6 +1264,273 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-30 — Step 29.11c: Shared box rows, family aging and Codex run presentation — Codex
+
+- Did: Re-read the amended step, AGENTS.md, Current state and 29.11b. Implemented B1–B8 in the requested
+  order: failing pure-rule tests, core status/ages after links, wire, TUI home, web, Swift. The scope stop
+  is resolved and replaced by this entry. One pure B4 rule is applied once per core assembly after both
+  link kinds are known; displayed minutes stay the row's own. All-time/window assemblies and plain sessions
+  use it. Box owner and counts use the shared Rust list at every depth; nested idle/ended runs fold and
+  are excluded. Legacy waiting/running/tier and completion detection/markers are unchanged.
+- Review round 1 (Codex, 2026-12-30): Implemented the two requested fixes only.
+  - Did: Home draws each session's shown Codex rows together, then its finished-run fold, then its started
+    Claude families. Drawing and navigation share that home order. Fold emission happens before the next
+    session's cursor mark, contributes exactly one line and no selection target, and is flushed after a parent's own run group, including at repo end. The shared model rules, box/count list, wire, keys, web, Swift and accepted renders
+    are unchanged. Removed `state::status`'s unused originator parameter and updated all three production
+    callers and its direct test calls; redundant originator-only unit cases collapse to the same evidence case.
+  - Changed this round: `crates/tui/src/home.rs` (row/fold order and matching targets),
+    `crates/tui/tests/home.rs` (failing regression first), `crates/core/src/state.rs` (signature),
+    `crates/core/src/sessions.rs` (callers), `crates/core/tests/sessions.rs` (direct calls/table),
+    `PROGRESS.md` (this review record/Current state).
+  - Goldens moved this round: **none**. Existing home snapshots were regenerated through the existing helper
+    and byte-compared with the accepted pre-review baseline; every accepted golden is byte-identical.
+    The new synthetic regression exercises mixed shown/folded runs and started families that the old
+    goldens do not combine. Answer keys and renders are also unchanged.
+  - Verify (red → green): `cargo test -p multi-link-tui --test home finished_run_lines_follow`
+    failed first (`/tmp/step29-11c-r1-home-red.log`), actual row order
+    `["parent", "child", "child-run", "grand", "work-run", "done-run"]` versus required
+    `["parent", "work-run", "done-run", "child", "child-run", "grand"]`. Focused green
+    (`/tmp/step29-11c-r1-home-green.log`):
+    ```text
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.69s
+    ```
+    The regression tests depths 0–5, widths 80/120, mixed done/working runs and two distinct parent-local
+    folds. It asserts exact row order/count, fold placement/count, unchanged measured box height,
+    target ids/count and exactly one correct selected row for every target at viewport heights 10/100.
+    Core direct-call suite (`/tmp/step29-11c-r1-core.log`):
+    ```text
+    test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+    ```
+    Home snapshot/test suite (`/tmp/step29-11c-r1-home.log`):
+    ```text
+    test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+    ```
+  - Verify (full, round 1): Before cargo, `export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"`.
+    `RUST_TEST_THREADS=1 cargo test --workspace` → exit 0, without snapshot update flags;
+    `/tmp/step29-11c-r1-workspace.log`. Actual summary over the completed raw test groups:
+    ```text
+    Workspace exit: 0
+    Workspace: 889 passed; 0 failed; 2 ignored; 78 completed test groups
+    ```
+    Includes the new regression, every existing home/selection/golden test, unchanged Codex notification
+    marker tests and all unchanged answer-key comparisons in the workspace.
+    `cargo clippy --workspace --all-targets -- -D warnings` → exit 0;
+    `/tmp/step29-11c-r1-clippy.log`, actual final output:
+    ```text
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.93s
+    ```
+    `cargo fmt --all -- --check`, `git diff --check`, `git diff --exit-code -- PLAN.md`,
+    `git diff --cached --quiet` → exit 0, no output.
+    Full key recheck (`/tmp/step29-11c-r1-answer-keys.log`), actual driver output:
+    ```text
+    bash fixtures/expected/menubar/check.sh -> exit 0
+    bash fixtures/expected/open-jump/check.sh -> exit 0
+    bash fixtures/expected/phase12/check.sh -> exit 0
+    bash fixtures/expected/phase13/check.sh -> exit 0
+    bash fixtures/expected/phase14/check.sh -> exit 0
+    bash fixtures/expected/phase29/check.sh -> exit 0
+    bash fixtures/expected/web/check.sh -> exit 0
+    bash fixtures/expected/phase9/check.sh 1 -> exit 0
+    bash fixtures/expected/phase9/check.sh 2 -> exit 0
+    bash fixtures/expected/phase9/check.sh 3 -> exit 0
+    bash fixtures/expected/phase9/check.sh 4 -> exit 0
+    bash fixtures/expected/phase9/check.sh 5 -> exit 0
+    bash fixtures/expected/phase9/check.sh 6 -> exit 0
+    13 of 13 answer-key invocations passed.
+    ```
+    Byte audit against the saved accepted pre-review files (`/tmp/step29-11c-r1-before/manifest.json`),
+    actual output (`/tmp/step29-11c-r1-audit.txt`):
+    ```text
+    Round-one audit: exactly 6 changed files:
+    PROGRESS.md
+    crates/core/src/sessions.rs
+    crates/core/src/state.rs
+    crates/core/tests/sessions.rs
+    crates/tui/src/home.rs
+    crates/tui/tests/home.rs
+    Moved goldens: none. All accepted answer keys and goldens are byte-identical.
+    ```
+  - Review (Claude, 2026-12-30): **accepted.** Round 1 had two findings, both fixed. Every changed value in the 19 answer keys
+    and every changed line in the text goldens was read: all follow from B1-B8. Verify re-run: workspace 889 passed, 0 failed,
+    2 ignored; web 46/46; 13 key runs exit 0; clippy, fmt, diff clean. Swift: the first run had **1 failure in 72 whose test name
+    was not kept**; the next 8 runs (5 with cargo test running beside them) passed 72/72. Cause unknown: treat it as an open
+    intermittent. Real sessions: menu render, web page and TUI agree; closed popover 1.21 % own + 0.07 % children over 120 s.
+  - Review: Both requested fixes are ready for Claude re-review. The rules, wire, keys and renders were
+    accepted in round 1 and remain unchanged; no new schema, web or Swift change.
+  - Gotchas: None in this round; all requested checks passed. No agent-data/user-Library writes;
+    PLAN.md unchanged; nothing staged or committed.
+- Changed (complete audit, one path per line, grouped by kind):
+  - `PROGRESS.md` — replace the scope-stop entry, update Current state, record evidence and the complete file audit.
+  - `apps/menubar/Sources/MenubarCore/Model.swift` — B7 optional additive Child.label, preserving decoding of older payloads.
+  - `apps/menubar/Sources/MenubarCore/Presentation.swift` — B7 display child label/likely and own glyph; remove the first-level child exception from nesting and width allocation.
+  - `apps/menubar/Tests/MenubarCoreTests/QuietBoardTests.swift` — B5 real fixture done counts/glyph and B7 supplied child-label expectation.
+  - `apps/menubar/Tests/MenubarCoreTests/TerminalBoardTests.swift` — B7 child title expectations and test-first first-level branch/indent allocation; retain fold/action and deep-family tests.
+  - `crates/cli/src/menubar.rs` — B1/B2 shared list for repo/report counts and box ownership at every depth; shared deadline constant; exec and nested cache-boundary regressions.
+  - `crates/cli/src/rows.rs` — B7 additive child home_label; B8 encode folded idle runs as ended with completion-clock phrases; update projection assertions only.
+  - `crates/cli/web/app.css` — B7 apply the previous dim child-label rule only to legacy rows, so a status-bearing run uses the session title format.
+  - `crates/cli/web/app.mjs` — B7 child title/glyph/depth/likely; retain parents of shown runs; B8 non-actionable clock folds; continue consuming Rust counts/owner.
+  - `crates/cli/web/tests/render.test.mjs` — B7/B8 nested label/likely/fold regression; ended children are folds instead of individual copy rows.
+  - `crates/core/src/overview.rs` — share the existing latest eligible Codex placing-link selection with the aging pass; retain tree/history order.
+  - `crates/core/src/scanner.rs` — apply ages after links/started_by are known, including overview_all assemblies; plain sessions uses that same path.
+  - `crates/core/src/sessions.rs` — defer aging; aggregate known same-repo descendants and apply B4 once; three-level Codex-placement regression.
+  - `crates/core/src/state.rs` — B6 remove the exec-only ended mapping; round 1 removes the unused originator argument, retaining state/evidence.
+  - `crates/core/tests/sessions.rs` — B5/B6 real output expectations and 15-minute cached-session boundary; keep completion evidence checks.
+  - `crates/model/src/rules.rs` — B4/B5 pure family aging and shared 15-minute constant; B1/B2 shared box row list; B8 single run-fold predicate.
+  - `crates/model/tests/rules.rs` — test-first 15-minute boundary, nested activity/working deferral, own status, counted runs and folded/standalone cases.
+  - `crates/tui/src/home.rs` — B1/B2 border and counts use the same list; B7 run labels retain likely; B8 parent-local folds and matching selection/summary exclusion.
+  - `crates/tui/src/view.rs` — use the shared box list and fold predicate; B7 nest every shown Codex run below its placing parent.
+  - `crates/tui/tests/home.rs` — nested grey-border regression, 80/120-column done/working/needs-you/fold cases; update required counts, target count and fold-summary expectations.
+  - `crates/tui/tests/started.rs` — B6 nested completed exec now shows its real idle status/age in the existing repo-view assertion.
+  - `crates/tui/tests/timeline.rs` — B6 done glyph/elapsed phrase expectations; explicitly set Ended in tests specifically about ended rendering; account for parent and run sharing a done phrase.
+  - `crates/tui/tests/view.rs` — B6 idle completion phrase; explicitly set Stuck when the test changes a child to stale so B8 correctly keeps it shown.
+  - `docs/boards/board27-mockup-t.html` — sync only shipped renderer/CSS portions for the existing web contract tests; board controls and snapshot data unchanged.
+  - `docs/output-schema.md` — document B1–B8 status/count clocks, additive child label, folded wire representation and cache deadlines.
+  - Answer keys (only real emitted status/phrase/count/label changes; leaf audit: `/tmp/step29-11c-key-changes.json`):
+    - `fixtures/expected/sessions.json` — B4/B5/B6: ended → idle (2 status leaves); ended → your_turn (5 status leaves). Original key formatting and every other field retained.
+    - `fixtures/expected/overview.json` — B4/B5/B6: ended → idle (2 status leaves); ended → your_turn (5 status leaves). Original key formatting and every other field retained.
+    - `fixtures/expected/hook/sessions.json` — B4/B5/B6: ended → idle (2 status leaves); ended → your_turn (5 status leaves). Original key formatting and every other field retained.
+    - `fixtures/expected/hook/overview.json` — B4/B5/B6: ended → idle (2 status leaves); ended → your_turn (5 status leaves). Original key formatting and every other field retained.
+    - `fixtures/expected/phase4/overview.json` — B4/B5/B6: idle → your_turn (2 status leaves). Original key formatting and every other field retained.
+    - `fixtures/expected/phase5/overview.json` — B4/B5/B6: idle → your_turn (1 status leaves). Original key formatting and every other field retained.
+    - `fixtures/expected/phase6/sessions.json` — B4/B5/B6: ended → idle (1 status leaves); ended → your_turn (1 status leaves); idle → your_turn (1 status leaves). Original key formatting and every other field retained.
+    - `fixtures/expected/phase6/overview.json` — B4/B5/B6: ended → idle (1 status leaves); ended → your_turn (1 status leaves); idle → your_turn (1 status leaves). Original key formatting and every other field retained.
+    - `fixtures/expected/started/sessions.json` — B4/B5/B6: ended → idle (1 status leaves). Original key formatting and every other field retained.
+    - `fixtures/expected/started/overview.json` — B4/B5/B6: ended → idle (1 status leaves). Original key formatting and every other field retained.
+    - `fixtures/expected/phase29/sessions.json` — B4/B5/B6: ended → idle (1 status leaves); idle → your_turn (2 status leaves). Original key formatting and every other field retained.
+    - `fixtures/expected/phase29/overview.json` — B4/B5/B6: ended → idle (1 status leaves); idle → your_turn (2 status leaves). Original key formatting and every other field retained.
+    - `fixtures/expected/hook/sessions-2h.json` — B4/B5/B6: ended → idle (2 status leaves); ended → your_turn (5 status leaves). Original key formatting and every other field retained.
+    - `fixtures/expected/menubar/multi-repo.json` — B1/B2 counts/owner, B5/B6 ages/phrases and B7 child labels; changed leaf names: idle, label, phrase, status, working. Replaced with actual command stdout.
+    - `fixtures/expected/menubar/waiting-quiet.json` — B1/B2 counts/owner, B5/B6 ages/phrases and B7 child labels; changed leaf names: idle, label, phrase, status, your_turn. Replaced with actual command stdout.
+    - `fixtures/expected/menubar/phase9-early.json` — B1/B2 counts/owner, B5/B6 ages/phrases and B7 child labels; changed leaf names: label, phrase, status, your_turn. Replaced with actual command stdout.
+    - `fixtures/expected/menubar/phase9-noon.json` — B1/B2 counts/owner, B5/B6 ages/phrases and B7 child labels; changed leaf names: idle, label, phrase, status. Replaced with actual command stdout.
+    - `fixtures/expected/phase29/menubar.json` — B1/B2 counts/owner, B5/B6 ages/phrases and B7 child labels; changed leaf names: idle, phrase, status, your_turn. Replaced with actual command stdout.
+    - `fixtures/expected/phase9/sessions.json` — B4/B5/B6: ended → idle (15 status leaves). Original key formatting and every other field retained.
+  - TUI goldens (regenerated by the existing snapshot helpers from actual buffers):
+    - `fixtures/expected/tui/home-full.styles.txt` — B1/B2/B5/B6/B7/B8: corrected owner/counts, visible done/nested run rows and parent-local folds; changed rows shift following content/styles within the existing layout.
+    - `fixtures/expected/tui/home-full.txt` — B1/B2/B5/B6/B7/B8: corrected owner/counts, visible done/nested run rows and parent-local folds; changed rows shift following content/styles within the existing layout.
+    - `fixtures/expected/tui/home-hook-full.styles.txt` — B1/B2/B5/B6/B7/B8: corrected owner/counts, visible done/nested run rows and parent-local folds; changed rows shift following content/styles within the existing layout.
+    - `fixtures/expected/tui/home-hook-full.txt` — B1/B2/B5/B6/B7/B8: corrected owner/counts, visible done/nested run rows and parent-local folds; changed rows shift following content/styles within the existing layout.
+    - `fixtures/expected/tui/home-hook.styles.txt` — B1/B2/B5/B6/B7/B8: corrected owner/counts, visible done/nested run rows and parent-local folds; changed rows shift following content/styles within the existing layout.
+    - `fixtures/expected/tui/home-hook.txt` — B1/B2/B5/B6/B7/B8: corrected owner/counts, visible done/nested run rows and parent-local folds; changed rows shift following content/styles within the existing layout.
+    - `fixtures/expected/tui/home-phase4.styles.txt` — B1/B2/B5/B6/B7/B8: corrected owner/counts, visible done/nested run rows and parent-local folds; changed rows shift following content/styles within the existing layout.
+    - `fixtures/expected/tui/home-phase4.txt` — B1/B2/B5/B6/B7/B8: corrected owner/counts, visible done/nested run rows and parent-local folds; changed rows shift following content/styles within the existing layout.
+    - `fixtures/expected/tui/home-phase6.styles.txt` — B1/B2/B5/B6/B7/B8: corrected owner/counts, visible done/nested run rows and parent-local folds; changed rows shift following content/styles within the existing layout.
+    - `fixtures/expected/tui/home-phase6.txt` — B1/B2/B5/B6/B7/B8: corrected owner/counts, visible done/nested run rows and parent-local folds; changed rows shift following content/styles within the existing layout.
+    - `fixtures/expected/tui/home.styles.txt` — B1/B2/B5/B6/B7/B8: corrected owner/counts, visible done/nested run rows and parent-local folds; changed rows shift following content/styles within the existing layout.
+    - `fixtures/expected/tui/home.txt` — B1/B2/B5/B6/B7/B8: corrected owner/counts, visible done/nested run rows and parent-local folds; changed rows shift following content/styles within the existing layout.
+    - `fixtures/expected/tui/quiet-home-256.styles.txt` — B1/B2/B5/B6/B7/B8: corrected owner/counts, visible done/nested run rows and parent-local folds; changed rows shift following content/styles within the existing layout.
+    - `fixtures/expected/tui/quiet-home-nocolor.styles.txt` — B1/B2/B5/B6/B7/B8: corrected owner/counts, visible done/nested run rows and parent-local folds; changed rows shift following content/styles within the existing layout.
+    - `fixtures/expected/tui/quiet-repo-256.styles.txt` — B6 only: completed exec glyph/elapsed phrase and its corresponding done colour/cell spans.
+    - `fixtures/expected/tui/repo-now.styles.txt` — B6 only: completed exec glyph/elapsed phrase and its corresponding done colour/cell spans.
+    - `fixtures/expected/tui/repo-now.txt` — B6 only: completed exec glyph/elapsed phrase and its corresponding done colour/cell spans.
+    - `fixtures/expected/tui/repo-phase6.styles.txt` — B6 only: completed exec glyph/elapsed phrase and its corresponding done colour/cell spans.
+    - `fixtures/expected/tui/repo-phase6.txt` — B6 only: completed exec glyph/elapsed phrase and its corresponding done colour/cell spans.
+- Verify (test-first):
+  - Model red: `done_ages_only_after_fifteen_minutes_using_status_clock_or_activity` failed with
+    `left: Idle`, `right: YourTurn`; 7 passed / 1 failed (`/tmp/step29-11c-model-red.log`). New rule APIs
+    also failed to compile before implementation (`/tmp/step29-11c-rules-api-red.log`). Green: 10 passed,
+    0 failed (`/tmp/step29-11c-model-green.log`). Core red reproduced exec `Ended` vs `YourTurn`;
+    the three-level family/core clock test subsequently passed.
+  - Wire red: done parent + working run returned `your_turn`, expected `working`
+    (`/tmp/step29-11c-wire-red.log`). Green tests cover working, needs-you, done and folded ended runs,
+    their counts and the parent's own done status. TUI red: nested working family border was
+    `Rgb(139, 144, 153)`, expected `Rgb(203, 127, 69)` (`/tmp/step29-11c-home-red.log`). The focused
+    family test passes. Missing TUI ` · likely` also failed first, then passed at 80/120 columns.
+  - Web red: 45 passed / 1 failed for B7/B8 (`/tmp/step29-11c-web-red.log`). Swift red reproduced missing
+    run label and first-level nesting; inspecting the first render found the separate width exception.
+    Its regression failed with `widths.indent → 0.0` and `widths.branch → 0.0`, both expected 14
+    (`/tmp/step29-11c-swift-indent-red.log`), then passed.
+- Verify (full, final):
+  - Before cargo: `export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"`.
+    `RUST_TEST_THREADS=1 cargo test --workspace` → exit 0, raw log
+    `/tmp/step29-11c-workspace-final-pass.log`. Actual output of the summary over the raw completed groups:
+    ```text
+    Workspace exit: 0
+    Workspace: 888 passed; 0 failed; 2 ignored; 78 completed test groups
+    ```
+    Includes unchanged text/JSON comparisons, all TUI goldens without update flags, the 80/120-column cases,
+    three-level family rule, exec at 1 / 15:00 / 15:01 / 60:01, and cached reports crossing idle/hide limits
+    with no byte changes. `cached_family_crosses_descendant_idle_and_hide_limits_without_file_changes`
+    keeps an old done parent while its child works at 20 min, then remains done through the child's
+    activity + exactly 15 min, goes idle one millisecond later, and hides after 60 min; every tick equals a
+    fresh report. Parent minutes/status_since stay its own. Notifications passed unchanged:
+    ```text
+    test rows::watch_tests::simultaneous_watchers_only_one_claims ... ok
+    test rows::watch_tests::watch_scripts_match_byte_for_byte_with_and_without_notify ... ok
+    test notify_flag_uses_full_refresh_and_writes_permanent_invocation_marker ... ok
+    ```
+    Completion scripts/keys and permanent marker logic were not changed.
+  - `cargo clippy --workspace --all-targets -- -D warnings` → exit 0
+    (`/tmp/step29-11c-clippy-final.log`). Actual final output:
+    ```text
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.38s
+    ```
+    `cargo fmt --all -- --check`, `git diff --check`, `git diff --exit-code -- PLAN.md`, and
+    `git diff --cached --quiet` → exit 0, no output.
+  - `node --test crates/cli/web/tests/*.mjs` → exit 0 (`/tmp/step29-11c-web-final.log`):
+    ```text
+      ...
+    1..46
+    # tests 46
+    # suites 0
+    # pass 46
+    # fail 0
+    # cancelled 0
+    # skipped 0
+    # todo 0
+    # duration_ms 86.087208
+    ```
+  - Swift used isolated writable paths throughout:
+    ```sh
+    HOME=/tmp/step29-11c-swift-home CFFIXED_USER_HOME=/tmp/step29-11c-swift-home CLANG_MODULE_CACHE_PATH=/tmp/step29-11c-modules swift test --package-path apps/menubar --disable-sandbox --scratch-path /tmp/multi-link-step29-11c-swift --cache-path /tmp/step29-11c-swift-cache --config-path /tmp/step29-11c-swift-config --security-path /tmp/step29-11c-swift-security --no-parallel
+    ```
+    Exit 0 (`/tmp/step29-11c-swift-final.log`); actual final output:
+    ```text
+    ✔ Test run with 72 tests in 0 suites passed after 23.044 seconds.
+    ```
+  - Final answer-key runs (`/tmp/step29-11c-answer-keys-final.log`), actual driver output:
+    ```text
+    bash fixtures/expected/menubar/check.sh -> exit 0
+    bash fixtures/expected/open-jump/check.sh -> exit 0
+    bash fixtures/expected/phase12/check.sh -> exit 0
+    bash fixtures/expected/phase13/check.sh -> exit 0
+    bash fixtures/expected/phase14/check.sh -> exit 0
+    bash fixtures/expected/phase29/check.sh -> exit 0
+    bash fixtures/expected/web/check.sh -> exit 0
+    bash fixtures/expected/phase9/check.sh 1 -> exit 0
+    bash fixtures/expected/phase9/check.sh 2 -> exit 0
+    bash fixtures/expected/phase9/check.sh 3 -> exit 0
+    bash fixtures/expected/phase9/check.sh 4 -> exit 0
+    bash fixtures/expected/phase9/check.sh 5 -> exit 0
+    bash fixtures/expected/phase9/check.sh 6 -> exit 0
+    13 of 13 answer-key invocations passed.
+    ```
+    Keys were updated from the real CLI stdout/status leaves, not guessed; generator commands and every
+    changed leaf are in `/tmp/step29-11c-key-changes.json`. Original formatting was retained for status-only
+    keys. Independent final audit (`/tmp/step29-11c-key-audit.txt`), actual output:
+    ```text
+    Key leaf audit: 19 changed JSON keys; only status, phrase, child label and statuses counts changed. Array membership/order, state/evidence, links, actions and other fields unchanged.
+    ```
+- Verify (renders): Ran the isolated Swift renderer for all four synthetic wire inputs, exit 0 each;
+  `/tmp/step29-11c-renders.log`. Opened and inspected every final 432 pt light/dark image. Parent retains
+  its own done/idle glyph; first-level and deep runs have branch, own glyph, codex, title and full phrase;
+  counts and square/dashed outlines agree. Folded runs have no row/action and show the status_since clock.
+  - Done parent + working run: `/tmp/step29-11c-done-working/popover-light.png`, `/tmp/step29-11c-done-working/popover-dark.png`.
+  - Done parent + run done 2 min ago: `/tmp/step29-11c-done-done/popover-light.png`, `/tmp/step29-11c-done-done/popover-dark.png`.
+  - Idle parent + folded runs: `/tmp/step29-11c-idle-folded/popover-light.png`, `/tmp/step29-11c-idle-folded/popover-dark.png`.
+  - Three-level family: `/tmp/step29-11c-three-level/popover-light.png`, `/tmp/step29-11c-three-level/popover-dark.png`.
+  Inputs have matching `/tmp/step29-11c-<case>.json` paths. The 29.11b palette, fonts, header/footer,
+  card outlines and phrase allocation are retained; only B1–B8-required rows, counts and run formatting change.
+- Review: Awaiting Claude; no commit/stage/push. The file/leaf audit above is for manual review of every
+  changed key and golden. The live grid uses its existing state-based cards and receives the same aged
+  core statuses; it does not use the home/menu box-owner rule.
+- Gotchas: An intermediate full workspace run hit the already documented
+  `jump_tests::hung_child_is_killed_and_reaped_at_injected_deadline` missing PID file (`Os { code: 2,
+  kind: NotFound, message: "No such file or directory" }`); test/runner unchanged. The final isolated workspace rerun passed, including that unchanged test. Intermediate failures also exposed outdated Phase 9 status keys, now refreshed
+  only at status leaves from real output. Swift HOME/CFFIXED_USER_HOME, module, scratch, cache, config and
+  security paths were redirected under /tmp. Renderer emitted AppKit sandbox/XPC diagnostics but exited 0.
+  No writes to ~/.claude, ~/.codex or user Library. PLAN.md is unchanged; nothing staged or committed.
 
 ### 2026-12-30 — Step 29.11b: Shared started-session nesting, completed implementation — Codex
 

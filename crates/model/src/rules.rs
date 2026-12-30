@@ -1,7 +1,10 @@
 //! Pure presentation rules shared by Rust dashboard surfaces. History is never filtered.
 use crate::{SessionRow, Status, Timestamp};
 
-/// Done becomes idle strictly after seven minutes, even on a cached scan.
+/// Done remains done through exactly fifteen minutes.
+pub const IDLE_AFTER_MS: i64 = 15 * 60_000;
+
+/// Done becomes idle strictly after the shared limit, even on a cached scan.
 pub fn aged_status(
     status: Status,
     since: Option<Timestamp>,
@@ -9,12 +12,47 @@ pub fn aged_status(
     now: Timestamp,
 ) -> Status {
     if status == Status::YourTurn
-        && now.epoch_ms() - since.unwrap_or(last_activity).epoch_ms() > 420_000
+        && now.epoch_ms() - since.unwrap_or(last_activity).epoch_ms() > IDLE_AFTER_MS
     {
         Status::Idle
     } else {
         status
     }
+}
+
+/// Apply aging once, after the family is known. Descendant activity postpones
+/// idle but never replaces the parent's own status_since used by its phrase.
+pub fn family_status(
+    status: Status,
+    since: Option<Timestamp>,
+    last_activity: Timestamp,
+    descendants: impl IntoIterator<Item = (Status, Timestamp)>,
+    now: Timestamp,
+) -> Status {
+    let mut clock = since.unwrap_or(last_activity);
+    for (child_status, activity) in descendants {
+        if status == Status::YourTurn && child_status == Status::Working {
+            return status;
+        }
+        clock = clock.max(activity);
+    }
+    aged_status(status, Some(clock), last_activity, now)
+}
+
+/// Only nested runs fold; callers retain standalone idle sessions.
+pub fn fold_run(status: Status) -> bool {
+    matches!(status, Status::Idle | Status::Ended)
+}
+
+/// The single row list used for both box ownership and all presentation counts.
+/// Inputs are visible rows at every depth; the flag identifies a nested Codex run.
+pub fn box_rows(
+    rows: impl IntoIterator<Item = (Status, Timestamp, bool)>,
+) -> Vec<(Status, Timestamp)> {
+    rows.into_iter()
+        .filter(|(status, _, run)| !run || !fold_run(*status))
+        .map(|(status, at, _)| (status, at))
+        .collect()
 }
 
 /// Quiet is measured from the later clock; future clocks have zero age.

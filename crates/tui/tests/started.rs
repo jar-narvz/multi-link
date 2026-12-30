@@ -128,7 +128,7 @@ fn coordinator_tree_draws_nested_with_indent_and_started_sub_lines() {
         subs[3]
     );
     assert!(
-        subs[4].starts_with("        ○ done 9:28am · confirmed · 2 s… "),
+        subs[4].starts_with("        ◌ idle · 2 h · confirmed · 2 s… "),
         "Codex sub: {}",
         subs[4]
     );

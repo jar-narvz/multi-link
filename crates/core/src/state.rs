@@ -65,7 +65,6 @@ pub fn status(
     state: State,
     evidence: StateEvidence,
     harness: multi_link_model::Harness,
-    originator: Option<&str>,
     liveness: Liveness,
 ) -> multi_link_model::Status {
     use multi_link_model::{Harness, Status};
@@ -76,11 +75,7 @@ pub fn status(
         State::Finished => Status::Ended,
         State::Idle if harness == Harness::Claude && liveness != Liveness::Gone => Status::YourTurn,
         State::Unknown if harness == Harness::Codex && evidence == StateEvidence::TurnsComplete => {
-            if originator == Some("codex_exec") {
-                Status::Ended
-            } else {
-                Status::YourTurn
-            }
+            Status::YourTurn
         }
         _ => Status::Unknown,
     }

@@ -1386,8 +1386,7 @@ impl Scanner {
     }
 
     pub fn sessions(&mut self, root: &Path, options: &Options<'_>) -> io::Result<SessionsOutput> {
-        let inputs = self.read(root, options)?;
-        self.assemble(options, inputs)
+        self.refresh(root, options).map(|(sessions, _)| sessions)
     }
 
     pub fn links(&mut self, root: &Path, options: &Options<'_>) -> io::Result<LinksOutput> {
@@ -1442,8 +1441,9 @@ impl Scanner {
         links: Vec<multi_link_model::Link>,
         conflicts: usize,
     ) -> io::Result<(SessionsOutput, LinksOutput)> {
-        let sessions = self.assemble(options, inputs)?;
+        let mut sessions = self.assemble(options, inputs)?;
         let links = crate::links::assemble(&sessions, links, conflicts)?;
+        crate::sessions::apply_ages(&mut sessions.report, &links.report);
         Ok((sessions, links))
     }
 

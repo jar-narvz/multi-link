@@ -7,7 +7,7 @@
     "your_turn": 0,
     "working": 0,
     "stuck": 0,
-    "idle": 0
+    "idle": 1
   },
   "running": false,
   "repos": [
@@ -84,13 +84,13 @@
       ]
     },
     {
-      "status": "ended",
+      "status": "idle",
       "statuses": {
         "needs_you": 0,
         "your_turn": 0,
         "working": 0,
         "stuck": 0,
-        "idle": 0
+        "idle": 1
       },
       "repo": "/home/dev/repo-p9l",
       "name": "repo-p9l",
@@ -116,6 +116,7 @@
           "opens": null,
           "children": [
             {
+              "label": "“Tidy the synthetic README wording.”",
               "status": "ended",
               "needs": null,
               "detail": null,
@@ -135,7 +136,7 @@
         },
         {
           "section": "recent",
-          "status": "ended",
+          "status": "idle",
           "needs": null,
           "detail": null,
           "status_since": "2026-11-09T11:30:00.000Z",
@@ -144,7 +145,7 @@
           "label": "step 2.1",
           "step": "2.1",
           "state": "unknown",
-          "phrase": "done 11:30am",
+          "phrase": "idle · 30 min",
           "asked": "Read AGENTS.md, then do Step 2.1 in PLAN.md. Synthetic import.",
           "said": "<text>",
           "openable": false,

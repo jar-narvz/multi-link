@@ -4551,12 +4551,32 @@ Decisions (they replace V2-V5 where they differ):
   counted. A Codex session without a parent keeps its idle row. One predicate in `rules.rs`, used by every surface.
 - One shared list of rows in Rust for B1 and B2; menu bar, web and TUI home use it; the live grid only if it draws
   boxes from the same rule.
-- Files: as 29.11b, plus `crates/core/src/{state,sessions,overview,live}.rs` (B4) and answer keys / goldens whose `status`
-  or counts change (Claude checks each by hand).
+- Files (widened 2026-12-30 after a scope stop: ages are applied before links are known): anything B1-B8 need in
+  `crates/{model,core,cli,tui}/{src,tests}/**`, `crates/cli/web/**`, `apps/menubar/{Sources,Tests}/**`, `docs/output-schema.md`,
+  `docs/boards/board27-mockup-t.html`, `PROGRESS.md`, and answer keys / goldens whose `status`, words, rows or counts change
+  (Claude checks each by hand). `overview_all` already resolves links before it assembles: apply ages after the tree exists.
 - Verify: done parent + working Codex run -> working, both counted; done parent + ended run -> done, one counted; a
   needs-you child; three levels; the same on all three surfaces. A completed exec run at 1, 15:00, 15:01
   and 60:01 min; the notification for a finished run still fires once. 15:00 / 15:01; working child at 20 min, then ended:
   done until 15 min after its last activity; the cached report crosses both limits with no file change. Workspace, web, Swift tests, clippy, fmt, keys.
+
+### Step 29.11e — At most three idle rows per repo (Codex, runs before 29.11d)
+- Owner, 2026-12-30, screenshot: seven grey rows around one working session. Need: active sessions easy to see.
+- **C1** Every row that is not idle is shown, as today. Of a repo's idle sessions only the **3** idle for the shortest time
+  (latest `status_since`, else `last_activity`; ties by id) keep a row. The rest become one dim line at the end of the
+  box, `4 more idle`, so the box's `7 idle` is explained and nothing looks lost.
+- **C2** An idle session with a shown row under it keeps its row and does not use up one of the 3: a child never loses its
+  parent. Order and depth stay N1's.
+- **C3** Counts and box colour do not change: `7 idle` counts all of them. The 15 / 60 minute rules do not change.
+- **C4** One pure function in `rules.rs`, one constant (3). The wire keeps every row and marks the extra ones
+  `folded: true` (omitted otherwise). Menu bar and TUI home draw the line; the web's closed card folds them too and its
+  opened card shows all. The repo timeline and `sessions` still list everything.
+- **C5** TUI home: selection skips folded rows and survives a refresh when the selected row folds (nearest shown row).
+- Example (owner's screenshot): `Resume` done, `Finish readability` working, then Fix 3 (22 min), Fix 4 (48), Fix 1 (51),
+  `3 more idle`.
+- Files: as 29.11c. Verify: 0 / 3 / 4 / 8 idle; idle parent over a working child; idle parent over an idle child in the top
+  3; equal times; a session that turns idle or wakes up; a cached report (no file change) re-picks; all three surfaces.
+  Workspace, web, Swift tests, clippy, fmt, keys (each change listed and checked by hand).
 
 ### Step 29.11d — Edge-case review of statuses on every surface (Claude, then Codex for fixes)
 - Owner, 2026-12-30: look for other cases like 29.11c, as one full review, later. After 29.11c, before 29.12.

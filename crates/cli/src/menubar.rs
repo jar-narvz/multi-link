@@ -135,6 +135,7 @@ fn project_with_repos(
         let projected = rows_for(repo)?;
         let mut rows = Vec::new();
         let mut statuses = Statuses::default();
+        let mut box_inputs = Vec::new();
         let mut steps = Vec::new();
         let mut shown = HashSet::new();
         let mut waiting = false;
@@ -153,6 +154,16 @@ fn project_with_repos(
                 }
                 for item in std::iter::once(row).chain(row["children"].as_array().unwrap()) {
                     shown.insert(item["id"].as_str().unwrap());
+                    if let Some(session) = sessions
+                        .iter()
+                        .find(|s| item["id"].as_str() == Some(s.id.as_str()))
+                    {
+                        box_inputs.push((
+                            session.status,
+                            session.last_activity,
+                            item["id"] != row["id"] && item["harness"] == "codex",
+                        ));
+                    }
                     waiting |= item["state"] == "waiting";
                     busy |= item["state"] == "busy";
                     report.running |= item["state"] == "busy";
@@ -160,16 +171,6 @@ fn project_with_repos(
                         && matches!(item["state"].as_str(), Some("waiting" | "stale"))
                     {
                         report.waiting += 1;
-                    }
-                }
-                for counts in [&mut report.statuses, &mut statuses] {
-                    match row["status"].as_str() {
-                        Some("needs_you") => counts.needs_you += 1,
-                        Some("your_turn") => counts.your_turn += 1,
-                        Some("working") => counts.working += 1,
-                        Some("stuck") => counts.stuck += 1,
-                        Some("idle") => counts.idle += 1,
-                        _ => {}
                     }
                 }
                 rows.push(flattened);
@@ -204,16 +205,20 @@ fn project_with_repos(
                 more: steps.len() - 1,
             }
         });
-        let status = multi_link_model::rules::box_status(
-            rows.iter()
-                .filter_map(|row| {
-                    sessions
-                        .iter()
-                        .find(|s| row["id"].as_str() == Some(s.id.as_str()))
-                })
-                .map(|s| (s.status, s.last_activity)),
-            now,
-        );
+        let box_rows = multi_link_model::rules::box_rows(box_inputs);
+        for (status, _) in &box_rows {
+            for counts in [&mut report.statuses, &mut statuses] {
+                match status {
+                    multi_link_model::Status::NeedsYou => counts.needs_you += 1,
+                    multi_link_model::Status::YourTurn => counts.your_turn += 1,
+                    multi_link_model::Status::Working => counts.working += 1,
+                    multi_link_model::Status::Stuck => counts.stuck += 1,
+                    multi_link_model::Status::Idle => counts.idle += 1,
+                    _ => {}
+                }
+            }
+        }
+        let status = multi_link_model::rules::box_status(box_rows, now);
         report.repos.push(Repo {
             status,
             statuses,
@@ -561,7 +566,14 @@ fn report_deadline(sessions: &[Session], now: Timestamp) -> i64 {
             if minute > now {
                 next = next.min(minute);
             }
-            for limit in [0, 300_000, 420_000, 3_600_000, 7_200_000, 86_400_000] {
+            for limit in [
+                0,
+                300_000,
+                multi_link_model::rules::IDLE_AFTER_MS,
+                3_600_000,
+                7_200_000,
+                86_400_000,
+            ] {
                 for boundary in [at + limit, at + limit + 1] {
                     if boundary > now {
                         next = next.min(boundary);
@@ -1135,12 +1147,12 @@ mod tests {
         let project = root.path().join(".codex/sessions");
         std::fs::create_dir_all(&project).unwrap();
         std::fs::write(project.join("rollout-test.jsonl"), concat!(
-            "{\"type\":\"session_meta\",\"timestamp\":\"2026-12-28T20:00:00Z\",\"payload\":{\"id\":\"test\",\"cwd\":\"/synthetic\",\"originator\":\"codex_cli_rs\"}}\n",
+            "{\"type\":\"session_meta\",\"timestamp\":\"2026-12-28T20:00:00Z\",\"payload\":{\"id\":\"test\",\"cwd\":\"/synthetic\",\"originator\":\"codex_exec\"}}\n",
             "{\"type\":\"event_msg\",\"timestamp\":\"2026-12-28T20:00:00Z\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"turn\"}}\n",
             "{\"type\":\"event_msg\",\"timestamp\":\"2026-12-28T20:00:00Z\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"turn\"}}\n"
         )).unwrap();
         let mut source = MenubarSource::new(Some(root.path().into())).unwrap();
-        for seconds in [0, 1, 3, 59, 60, 420, 421, 3600, 3601] {
+        for seconds in [0, 1, 3, 59, 60, 900, 901, 3600, 3601] {
             let now = Timestamp::from_epoch_ms(
                 Timestamp::parse("2026-12-28T20:00:00Z").unwrap().epoch_ms() + seconds * 1000,
             )
@@ -1154,10 +1166,10 @@ mod tests {
             if seconds == 3 {
                 assert_eq!(source.rebuilds, 2, "unchanged checks must reuse the report");
             }
-            if seconds == 420 {
+            if seconds == 900 {
                 assert_eq!(actual.0["statuses"]["your_turn"], 1);
             }
-            if seconds == 421 {
+            if seconds == 901 {
                 assert_eq!(actual.0["statuses"]["idle"], 1);
             }
             if seconds == 3600 {
@@ -1166,6 +1178,73 @@ mod tests {
             if seconds == 3601 {
                 assert_eq!(actual.0["repos"], json!([]));
             }
+        }
+    }
+
+    #[test]
+    fn cached_family_crosses_descendant_idle_and_hide_limits_without_file_changes() {
+        struct Alive;
+        impl ProcessProbe for Alive {
+            fn probe(&self, _: u32, _: &str) -> multi_link_core::Liveness {
+                multi_link_core::Liveness::Alive
+            }
+        }
+        let root = tempfile::tempdir().unwrap();
+        let parent = "aaaaaaaa-0000-4000-8000-000000000001";
+        let child = "aaaaaaaa-0000-4000-8000-000000000002";
+        let project = root.path().join(".claude/projects/synthetic");
+        let records = root.path().join(".claude/sessions");
+        let app = root
+            .path()
+            .join("Library/Application Support/Claude/claude-code-sessions/a/b");
+        for dir in [&project, &records, &app] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let at = |s| Timestamp::parse(s).unwrap();
+        let start = at("2026-12-28T20:00:00Z");
+        let finish = at("2026-12-28T20:20:00Z");
+        for (id, pid, clock, status) in [(parent, 41, start, "idle"), (child, 42, finish, "busy")] {
+            std::fs::write(project.join(format!("{id}.jsonl")), format!("{}\n", json!({"type":"user","sessionId":id,"cwd":"/synthetic","timestamp":clock,"message":{"role":"user","content":"Synthetic prompt"}}))).unwrap();
+            std::fs::write(records.join(format!("{pid}.json")), json!({"pid":pid,"sessionId":id,"cwd":"/synthetic","procStart":"synthetic","startedAt":start.epoch_ms(),"status":status,"updatedAt":clock.epoch_ms(),"statusUpdatedAt":clock.epoch_ms()}).to_string()).unwrap();
+        }
+        std::fs::write(
+            app.join("local_parent.json"),
+            json!({"sessionId":"local_parent","cliSessionId":parent,"cwd":"/synthetic"})
+                .to_string(),
+        )
+        .unwrap();
+        std::fs::write(app.join("local_child.json"), json!({"sessionId":"local_child","cliSessionId":child,"cwd":"/synthetic","spawnedFrom":{"sessionId":"local_parent"}}).to_string()).unwrap();
+        let status = |report: &Value| {
+            report["repos"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|r| r["rows"].as_array().unwrap())
+                .find(|r| r["id"] == parent)
+                .map(|r| r["status"].as_str().unwrap().to_owned())
+        };
+        let mut source = MenubarSource::new(Some(root.path().into())).unwrap();
+        let (working, _) = source.pass_with_probe(finish, false, &Alive).unwrap();
+        assert_eq!(status(&working).as_deref(), Some("your_turn"));
+        let file = records.join("42.json");
+        let mut record: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        record["status"] = json!("idle");
+        std::fs::write(file, record.to_string()).unwrap();
+        for (elapsed, expected) in [
+            (0, Some("your_turn")),
+            (900_000, Some("your_turn")),
+            (900_001, Some("idle")),
+            (3_600_000, Some("idle")),
+            (3_600_001, None),
+        ] {
+            let now = Timestamp::from_epoch_ms(finish.epoch_ms() + elapsed).unwrap();
+            let (report, _) = source.pass_with_probe(now, false, &Alive).unwrap();
+            assert_eq!(status(&report).as_deref(), expected, "elapsed {elapsed}");
+            let fresh = MenubarSource::new(Some(root.path().into()))
+                .unwrap()
+                .pass_with_probe(now, false, &Alive)
+                .unwrap();
+            assert_eq!(report, fresh.0);
         }
     }
 
@@ -1227,6 +1306,36 @@ mod tests {
             json!({"needs_you":1,"your_turn":0,"working":1,"stuck":0,"idle":0})
         );
         assert_eq!(wire["statuses"]["needs_you"], 1);
+    }
+
+    #[test]
+    fn nested_runs_own_box_and_counts_until_folded() {
+        use multi_link_model::Status;
+        let now = Timestamp::parse("2026-11-10T22:20:00Z").unwrap();
+        for (status, expected, count) in [
+            (Status::Working, "working", 1),
+            (Status::NeedsYou, "needs_you", 1),
+            (Status::YourTurn, "your_turn", 2),
+            (Status::Ended, "your_turn", 1),
+        ] {
+            let mut sessions = candidate_sessions();
+            sessions.truncate(2);
+            for (i, s) in sessions.iter_mut().enumerate() {
+                s.repo = "/repo".into();
+                s.id = format!("row-{i}");
+                s.status = if i == 0 { Status::YourTurn } else { status };
+                s.last_activity = Timestamp::from_epoch_ms(now.epoch_ms() - 60_000).unwrap();
+            }
+            let report = project_with_rows(now, &sessions, |_| Ok(json!({"sections":[{"name":"recent","rows":[
+                {"id":"row-0","harness":"claude","state":"idle","status":"your_turn","children":[
+                    {"id":"row-1","harness":"codex","state":"unknown","status":status}
+                ]}
+            ]}]}))).unwrap();
+            let wire = serde_json::to_value(report).unwrap();
+            assert_eq!(wire["repos"][0]["status"], expected);
+            assert_eq!(wire["statuses"][expected], count);
+            assert_eq!(wire["repos"][0]["rows"][0]["status"], "your_turn");
+        }
     }
 
     #[test]

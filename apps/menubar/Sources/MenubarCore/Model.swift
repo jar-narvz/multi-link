@@ -50,6 +50,7 @@ public struct Row: Decodable, Equatable, Sendable {
 }
 
 public struct Child: Decodable, Equatable, Sendable {
+    public var label: String? = nil
     public let id: String
     public let harness: String
     public let state: String

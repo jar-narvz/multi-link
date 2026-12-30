@@ -401,6 +401,8 @@ fn completion_report(end: i64) -> OverviewReport {
     };
     let mut row = parent.children[0].clone();
     row.handoffs.clear();
+    // This fixture explicitly exercises an ended row, independent of exec completion aging.
+    row.status = multi_link_model::Status::Ended;
     row.activity = vec![multi_link_model::Activity {
         from: completion_time(0),
         to: completion_time(end),
@@ -1144,7 +1146,7 @@ fn compact_scroll_reports_hidden_lanes_and_keeps_selection() {
         };
         assert_eq!(
             screen.matches(&want[want.find(' ').unwrap()..]).count(),
-            1,
+            if selected == 0 { 2 } else { 1 },
             "{screen}"
         );
         assert!(cells(&b, row, 0, 42).contains(want), "{screen}");
@@ -1212,11 +1214,7 @@ fn round2_short_windows_keep_the_selected_lane_and_status_before_notes() {
     ] {
         let b = sized(&r, w, h, selected, false);
         let s = text(&b);
-        let status = if selected == 1 {
-            "○ done 10:24pm"
-        } else {
-            "✓ done · 1 min"
-        };
+        let status = "✓ done · 1 min";
         assert!(s.contains(status), "{w}x{h}, selected {selected}:\n{s}");
         assert!(
             s.lines().any(|l| l.starts_with('▌')
@@ -1287,7 +1285,7 @@ fn round2_nested_status_precedes_link_words_and_keeps_routing_rows_clear() {
     for w in [30, 39, 70, 80] {
         let b = sized(&r, w, 24, 1, false);
         let sub = cells(&b, 10, 0, w.min(42));
-        assert!(sub.contains("○ done 10:24pm"), "{w}:\n{}", text(&b));
+        assert!(sub.contains("✓ done · 1 min"), "{w}:\n{}", text(&b));
         if w >= 70 {
             assert!(sub.contains("matched by time"), "{sub}");
         }
@@ -1451,7 +1449,7 @@ fn round2_deep_compact_links_keep_recognisable_words_before_column_42() {
         child.children = vec![grandchild];
         let b = sized(&r, 80, 28, 2, false);
         let sub = cells(&b, 13, 0, 42);
-        assert!(sub.contains("○ done 10:24pm"), "{sub}");
+        assert!(sub.contains("✓ done · 1 min"), "{sub}");
         assert!(sub.contains(words), "{sub}");
         for y in [12, 13, 14] {
             assert!(

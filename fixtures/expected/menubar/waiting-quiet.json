@@ -4,10 +4,10 @@
   "waiting": 2,
   "statuses": {
     "needs_you": 2,
-    "your_turn": 1,
+    "your_turn": 7,
     "working": 0,
     "stuck": 0,
-    "idle": 1
+    "idle": 0
   },
   "running": false,
   "repos": [
@@ -15,10 +15,10 @@
       "status": "needs_you",
       "statuses": {
         "needs_you": 1,
-        "your_turn": 1,
+        "your_turn": 2,
         "working": 0,
         "stuck": 0,
-        "idle": 1
+        "idle": 0
       },
       "repo": "/home/dev/repo-p9e",
       "name": "repo-p9e",
@@ -85,7 +85,7 @@
         },
         {
           "section": "recent",
-          "status": "idle",
+          "status": "your_turn",
           "needs": null,
           "detail": null,
           "status_since": "2026-11-09T07:21:30.000Z",
@@ -94,7 +94,7 @@
           "label": "“Synthetic prompt after clear.”",
           "step": null,
           "state": "idle",
-          "phrase": "idle · 8 min",
+          "phrase": "done · 8 min",
           "asked": "Synthetic prompt after clear.",
           "said": null,
           "openable": false,
@@ -179,10 +179,10 @@
       ]
     },
     {
-      "status": "unknown",
+      "status": "your_turn",
       "statuses": {
         "needs_you": 0,
-        "your_turn": 0,
+        "your_turn": 3,
         "working": 0,
         "stuck": 0,
         "idle": 0
@@ -211,14 +211,15 @@
           "opens": null,
           "children": [
             {
-              "status": "ended",
+              "label": "“Tidy the synthetic README wording.”",
+              "status": "your_turn",
               "needs": null,
               "detail": null,
               "status_since": "2026-11-09T11:01:00.000Z",
               "id": "95c00004-0000-4000-8000-000095c00004",
               "harness": "codex",
               "state": "unknown",
-              "phrase": "done 11:01am",
+              "phrase": "done · 1 min",
               "asked": "Tidy the synthetic README wording.",
               "said": "<text>",
               "openable": false,
@@ -246,14 +247,15 @@
           "opens": null,
           "children": [
             {
-              "status": "ended",
+              "label": "step 2.1",
+              "status": "your_turn",
               "needs": null,
               "detail": null,
               "status_since": "2026-11-09T11:30:00.000Z",
               "id": "95c00001-0000-4000-8000-000095c00001",
               "harness": "codex",
               "state": "unknown",
-              "phrase": "done 11:30am",
+              "phrase": "done · 1 min",
               "asked": "Read AGENTS.md, then do Step 2.1 in PLAN.md. Synthetic import.",
               "said": "<text>",
               "openable": false,
@@ -281,14 +283,15 @@
           "opens": null,
           "children": [
             {
-              "status": "ended",
+              "label": "step 2.2",
+              "status": "your_turn",
               "needs": null,
               "detail": null,
               "status_since": "2026-11-09T10:31:20.000Z",
               "id": "95c00002-0000-4000-8000-000095c00002",
               "harness": "codex",
               "state": "unknown",
-              "phrase": "done 10:31am",
+              "phrase": "done · 1 min",
               "asked": "Read AGENTS.md, then do Step 2.2 in PLAN.md. Synthetic export.",
               "said": "<text>",
               "openable": false,
@@ -337,10 +340,10 @@
       ]
     },
     {
-      "status": "ended",
+      "status": "your_turn",
       "statuses": {
         "needs_you": 0,
-        "your_turn": 0,
+        "your_turn": 1,
         "working": 0,
         "stuck": 0,
         "idle": 0
@@ -353,7 +356,7 @@
       "rows": [
         {
           "section": "recent",
-          "status": "ended",
+          "status": "your_turn",
           "needs": null,
           "detail": null,
           "status_since": "2026-11-09T09:55:00.000Z",
@@ -362,7 +365,7 @@
           "label": "“Synthetic duplicate rollout, second turn.”",
           "step": null,
           "state": "unknown",
-          "phrase": "done 9:55am",
+          "phrase": "done · 1 min",
           "asked": "Synthetic duplicate rollout, first turn.",
           "said": "<text>",
           "openable": false,
@@ -373,10 +376,10 @@
       ]
     },
     {
-      "status": "unknown",
+      "status": "your_turn",
       "statuses": {
         "needs_you": 0,
-        "your_turn": 0,
+        "your_turn": 1,
         "working": 0,
         "stuck": 0,
         "idle": 0
@@ -405,14 +408,15 @@
           "opens": null,
           "children": [
             {
-              "status": "ended",
+              "label": "step 1.1",
+              "status": "your_turn",
               "needs": null,
               "detail": null,
               "status_since": "2026-11-09T09:11:50.000Z",
               "id": "91c00001-0000-4000-8000-000091c00001",
               "harness": "codex",
               "state": "unknown",
-              "phrase": "done 9:11am",
+              "phrase": "done · 1 min",
               "asked": "Read AGENTS.md, then do Step 1.1 in PLAN.md. Fix the synthetic parser.",
               "said": "<text>",
               "openable": false,
@@ -529,6 +533,7 @@
           "opens": null,
           "children": [
             {
+              "label": "step 1.1",
               "status": "ended",
               "needs": null,
               "detail": null,

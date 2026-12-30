@@ -59,8 +59,8 @@ key change: `fixtures/expected/phase12/links.json` case (h)'s option-first resum
 isolated fixture root `fixtures/sessions-phase13/` with key `fixtures/expected/phase13/links.json`.
 
 **Phase 29 round 4 (Step 29.8, Q1–Q4):** `status` also accepts `idle`. A `your_turn`
-session becomes `idle` strictly more than seven minutes after `status_since` (falling back to
-`last_activity` when null), recomputed from `now` on every scan. Exactly seven minutes stays
+session becomes `idle` strictly more than fifteen minutes after `status_since` (falling back to
+`last_activity` when null), recomputed from `now` on every scan. Exactly fifteen minutes stays
 `your_turn`. `state`, `state_evidence`, completion evidence, history membership and history
 windows are unchanged. In Rust phrases, `your_turn` reads `done` (✓), and `idle` reads `idle` (◌).
 Done, idle, working and needs-you phrases use elapsed minutes, then whole hours from 60 minutes
@@ -74,16 +74,29 @@ present in the windowed report; absent ancestors are not fetched. Empty dashboar
 This does not filter `sessions`, `overview --json`, repo history or change `--since`.
 
 Each menu-bar/web repo gains `status` and `statuses`. `status` is the most recently active
-top-level visible row's status: only `needs_you`, `stuck`, `working` and `your_turn` compete
+visible drawn row's status, including nested sessions and Codex runs: only `needs_you`, `stuck`, `working` and `your_turn` compete
 when any are present. Working counts as active at `now`, otherwise use `last_activity`;
 `idle`, `ended` and `unknown` compete only when no active status is present, by `last_activity`.
 Ties within either group use urgency (`needs_you`, `stuck`, `your_turn`, `working`, `idle`,
 `unknown`, `ended`).
-Per-repo and top-level `statuses` count top-level rows as
+Per-repo and top-level `statuses` count the same drawn rows as
 `{needs_you, your_turn, working, stuck, idle}`. Row statuses and counts keep their own meaning
 when the repo owner has a different status. The future client icon uses `statuses.needs_you`;
 legacy `waiting` still includes stuck Claude rows. Swift and web accept the additive fields
 and `idle` without source changes; their ranking/appearance migration is deferred to 29.10–29.11.
+
+**Step 29.11c:** The single core aging pass runs after started-by and Codex placement are known.
+A `your_turn` session remains done while any descendant works; otherwise its idle clock is the later
+of its own `status_since` (falling back to `last_activity`) and descendant activity. Its displayed
+minutes and `status_since` remain its own. Completed `codex_exec` runs use the same done/idle/60-minute
+visibility rules as other Codex sessions. State, evidence, links and completion notifications are unchanged.
+Box ownership and `statuses` use one shared Rust list of visible rows at every depth. Nested idle/ended
+Codex runs are excluded from that list and folded; standalone idle Codex sessions remain rows.
+The wire represents a folded child as `status: "ended"` with a clock phrase from its own `status_since`.
+Child `label` is additive and uses `home_label` (handoff step, else prompt). All surfaces draw a shown run
+as `└`, its own glyph, `codex`, label, phrase, one level below its parent; time matches retain ` · likely`.
+Fold text is `N codex runs finished, last <clock>`; a fold has no action. Report cache deadlines use the
+same 15-minute constant as aging, including clocks of descendants, and retain the 60-minute boundary.
 
 **Phase 29 changes (Step 29.1; all additive, design "Phase 29 decisions"
 V1–V5):** Session, SessionRow and the live Card gain `status` (`needs_you | your_turn | working | stuck | ended |
@@ -1436,7 +1449,7 @@ optional values are null and empty collections are `[]`, except the depth-zero o
   `Jump`, otherwise null (including Resume and Unavailable). `openable` is exactly
   whether `opens` is non-null. Action resolution uses current app and terminal records.
 
-A child contains `id`, `harness`, `state`, `phrase`, `asked`, `said`, `openable`,
+A child contains additive `label`, `id`, `harness`, `state`, `phrase`, `asked`, `said`, `openable`,
 `opens`, `match`, in that serialization order. The shared meanings above apply;
 `match` is `"exact"` for an exact placing link, otherwise `"likely"`.
 

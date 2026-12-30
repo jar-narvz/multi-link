@@ -58,6 +58,26 @@ impl Default for HomeOptions<'_> {
         }
     }
 }
+/// Home keeps each session's own Codex rows together before its started-session
+/// families. Both drawing and navigation consume this order; folds add no target.
+fn home_rows(group: &RepoGroup, now: multi_link_model::Timestamp) -> Vec<(&SessionRow, usize)> {
+    let rows = view::attention_depth(group, now);
+    let owns = |parent: &SessionRow, child: &SessionRow| {
+        parent.harness == Harness::Claude
+            && child.harness == Harness::Codex
+            && parent.children.iter().any(|c| c.id == child.id)
+    };
+    let mut ordered = Vec::with_capacity(rows.len());
+    for &(row, depth) in &rows {
+        if rows.iter().any(|(parent, _)| owns(parent, row)) {
+            continue;
+        }
+        ordered.push((row, depth));
+        ordered.extend(rows.iter().copied().filter(|(child, _)| owns(row, child)));
+    }
+    ordered
+}
+
 /// Targets follow the rendered blocks: cards, idle sentences, then quiet repos.
 pub fn home_targets<'a>(
     report: &'a OverviewReport,
@@ -65,7 +85,7 @@ pub fn home_targets<'a>(
 ) -> Vec<(&'a str, Target<'a>)> {
     let mut out = Vec::new();
     for group in ordered_groups(report) {
-        let rows = view::attention_depth(group, report.now);
+        let rows = home_rows(group, report.now);
         if rows.is_empty() {
             out.push((group.repo.as_str(), Target::Repo(group)));
         } else {
@@ -73,7 +93,9 @@ pub fn home_targets<'a>(
                 rows.iter()
                     .map(|(r, _)| (group.repo.as_str(), Target::Session(r))),
             );
-            if view::sessions(group).any(|r| other_session(r, &rows, report.now)) {
+            if view::sessions(group).any(|r| {
+                !view::folded_run(group, r, report.now) && other_session(r, &rows, report.now)
+            }) {
                 out.push((group.repo.as_str(), Target::Hidden(group)));
             }
         }
@@ -212,6 +234,13 @@ fn write(buf: &mut Buffer, x: u16, y: u16, text: &str, width: u16, fg: Color, bg
 }
 
 fn label_fit(text: &str, width: usize) -> String {
+    if let Some(title) = text.strip_suffix(" · likely") {
+        let suffix = " · likely";
+        let suffix_width = Span::raw(suffix).width();
+        if width >= suffix_width {
+            return label_fit(title, width - suffix_width) + suffix;
+        }
+    }
     if let Some(prompt) = text.strip_prefix('“').and_then(|s| s.strip_suffix('”')) {
         if width < 3 {
             return fit(text, width);
@@ -375,20 +404,11 @@ fn draw_group(
     cursor: &mut SelectionCursor,
 ) -> u16 {
     let (w, t) = (body.area.width, o.theme);
-    let nested = view::attention_depth(g, report.now);
+    let nested = home_rows(g, report.now);
     let rows: Vec<_> = nested.iter().map(|(row, _)| *row).collect();
     let card = !rows.is_empty();
-    let status = multi_link_model::rules::box_status(
-        g.rows
-            .iter()
-            .flat_map(|row| match row {
-                multi_link_model::Row::Session(row) => std::slice::from_ref(row),
-                multi_link_model::Row::Merged(rows) => rows.rows.as_slice(),
-            })
-            .filter(|row| multi_link_model::rules::row_visible(row, report.now))
-            .map(|row| (row.status, row.last_activity)),
-        report.now,
-    );
+    let counted = view::box_rows(g, report.now);
+    let status = multi_link_model::rules::box_status(counted.clone(), report.now);
     let bg = t.status_background(status);
     let border = if card {
         t.status_color(status)
@@ -397,6 +417,10 @@ fn draw_group(
     };
     let inside = if card {
         3 + rows.len()
+            + rows
+                .iter()
+                .filter(|r| !view::finished_runs(r, report.now).is_empty())
+                .count()
             + usize::from(g.latest_handoff.is_some())
             + usize::from(!g.concurrency.is_empty())
     } else {
@@ -427,21 +451,39 @@ fn draw_group(
     );
     let px = 7 + Span::raw(&name).width() as u16;
     if card {
-        draw_counts_and_plan(body, y, g, &rows, o, bg, px);
+        draw_counts_and_plan(body, y, g, &counted, o, bg, px);
         y += 2;
         let sx = status_column(w, &rows, report, o);
+        let mut pending_fold: Option<(&SessionRow, usize)> = None;
         for &(row, depth) in &nested {
+            if let Some((parent, parent_depth)) = pending_fold
+                && !parent
+                    .children
+                    .iter()
+                    .any(|c| c.harness == Harness::Codex && c.id == row.id)
+            {
+                y = draw_finished_runs(body, y, (parent, parent_depth), report, o, bg);
+                pending_fold = None;
+            }
             cursor.mark(y);
-            draw_session(
-                body,
-                y,
-                (row, &view::home_label(g, row), depth),
-                report,
-                o,
-                bg,
-                sx,
-            );
+            let mut label = view::home_label(g, row);
+            if depth > 0
+                && row.harness == Harness::Codex
+                && view::sessions(g)
+                    .find(|p| p.children.iter().any(|c| c.id == row.id))
+                    .and_then(|parent| view::placing(row, Some(&parent.id)))
+                    .is_some_and(|link| link.r#match == multi_link_model::Match::Heuristic)
+            {
+                label.push_str(" · likely");
+            }
+            draw_session(body, y, (row, &label, depth), report, o, bg, sx);
             y += 1;
+            if !view::finished_runs(row, report.now).is_empty() {
+                pending_fold = Some((row, depth));
+            }
+        }
+        if let Some(parent) = pending_fold {
+            y = draw_finished_runs(body, y, parent, report, o, bg);
         }
         if !g.concurrency.is_empty() {
             let names = g
@@ -462,7 +504,9 @@ fn draw_group(
             y += 1;
         }
         let rest: Vec<_> = view::sessions(g)
-            .filter(|r| other_session(r, &nested, report.now))
+            .filter(|r| {
+                !view::folded_run(g, r, report.now) && other_session(r, &nested, report.now)
+            })
             .collect();
         if !rest.is_empty() {
             cursor.mark(y);
@@ -519,11 +563,54 @@ fn draw_group(
     y += 2;
     y
 }
+fn draw_finished_runs(
+    body: &mut Buffer,
+    y: u16,
+    (row, depth): (&SessionRow, usize),
+    report: &OverviewReport,
+    o: &HomeOptions<'_>,
+    bg: Color,
+) -> u16 {
+    let finished = view::finished_runs(row, report.now);
+    let latest = finished.iter().filter_map(|r| r.status_since).max();
+    let clock = latest
+        .map(|at| format!(", last {}", view::clock(at, report.now, o.offset)))
+        .unwrap_or_default();
+    let likely = finished
+        .iter()
+        .filter(|r| {
+            view::placing(r, Some(&row.id))
+                .is_some_and(|l| l.r#match != multi_link_model::Match::Exact)
+        })
+        .count();
+    let uncertain = if likely > 0 {
+        format!(" ({likely} likely)")
+    } else {
+        String::new()
+    };
+    let text = format!(
+        "{} codex run{} finished{uncertain}{clock}",
+        finished.len(),
+        if finished.len() == 1 { "" } else { "s" }
+    );
+    let x = 5 + (depth.min(3) * 2) as u16;
+    write(
+        body,
+        x,
+        y,
+        &text,
+        body.area.width.saturating_sub(x + 4),
+        o.theme.secondary,
+        bg,
+    );
+    y + 1
+}
+
 fn draw_counts_and_plan(
     body: &mut Buffer,
     y: u16,
     g: &RepoGroup,
-    rows: &[&SessionRow],
+    rows: &[(multi_link_model::Status, multi_link_model::Timestamp)],
     o: &HomeOptions<'_>,
     bg: Color,
     px: u16,
@@ -537,7 +624,7 @@ fn draw_counts_and_plan(
         (multi_link_model::Status::Working, "working"),
         (multi_link_model::Status::Stuck, "stuck"),
     ] {
-        let n = rows.iter().filter(|r| r.status == status).count();
+        let n = rows.iter().filter(|(s, _)| *s == status).count();
         if n > 0 {
             if !counts.is_empty() {
                 counts.push(segment(" · ", t.secondary, bg, false));
@@ -782,11 +869,10 @@ fn draw_header(screen: &mut Buffer, report: &OverviewReport, o: &HomeOptions<'_>
     let all: Vec<_> = report
         .repos
         .iter()
-        .flat_map(view::sessions)
-        .filter(|r| !r.imported && multi_link_model::rules::row_visible(r, report.now))
+        .flat_map(|g| view::box_rows(g, report.now))
         .collect();
     use multi_link_model::Status;
-    let n = |s| all.iter().filter(|r| r.status == s).count();
+    let n = |s| all.iter().filter(|(status, _)| *status == s).count();
     let mut parts = Vec::new();
     let mut add = |text: String, fg, bold, group, drop_priority| {
         parts.push(HeaderPart {

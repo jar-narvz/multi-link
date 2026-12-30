@@ -8,12 +8,12 @@ fn at(seconds: i64) -> Timestamp {
 }
 
 #[test]
-fn done_ages_only_after_seven_minutes_using_status_clock_or_activity() {
+fn done_ages_only_after_fifteen_minutes_using_status_clock_or_activity() {
     for (now, since, last, expected) in [
-        (420, Some(0), 0, Status::YourTurn),
-        (421, Some(0), 420, Status::Idle),
-        (421, None, 0, Status::Idle),
-        (421, Some(420), 0, Status::YourTurn),
+        (900, Some(0), 0, Status::YourTurn),
+        (901, Some(0), 900, Status::Idle),
+        (901, None, 0, Status::Idle),
+        (901, Some(900), 0, Status::YourTurn),
         (0, Some(421), 0, Status::YourTurn),
     ] {
         assert_eq!(
@@ -161,4 +161,64 @@ fn nesting_keeps_wire_depth_beyond_the_display_cap() {
         ]),
         vec![(4, 0), (3, 1), (2, 2), (1, 3), (0, 4)]
     );
+}
+
+#[test]
+fn nested_work_defers_idle_without_changing_the_parents_own_clock() {
+    use multi_link_model::rules::family_status;
+    assert_eq!(
+        family_status(
+            Status::YourTurn,
+            Some(at(0)),
+            at(0),
+            [(Status::Working, at(60))],
+            at(1200)
+        ),
+        Status::YourTurn
+    );
+    for (now, expected) in [(2100, Status::YourTurn), (2101, Status::Idle)] {
+        assert_eq!(
+            family_status(
+                Status::YourTurn,
+                Some(at(0)),
+                at(0),
+                [(Status::YourTurn, at(1200))],
+                at(now)
+            ),
+            expected
+        );
+    }
+    assert_eq!(
+        family_status(
+            Status::Ended,
+            Some(at(0)),
+            at(0),
+            [(Status::Working, at(60))],
+            at(1200)
+        ),
+        Status::Ended
+    );
+}
+
+#[test]
+fn box_rows_count_nested_work_and_done_but_exclude_folded_runs() {
+    use multi_link_model::rules::{box_rows, fold_run};
+    for status in [
+        Status::Working,
+        Status::NeedsYou,
+        Status::Stuck,
+        Status::YourTurn,
+    ] {
+        let rows = box_rows([(Status::YourTurn, at(0), false), (status, at(1), true)]);
+        assert_eq!(rows, vec![(Status::YourTurn, at(0)), (status, at(1))]);
+        assert!(!fold_run(status));
+    }
+    for status in [Status::Idle, Status::Ended] {
+        assert!(fold_run(status));
+        assert_eq!(
+            box_rows([(Status::YourTurn, at(0), false), (status, at(1), true)]),
+            vec![(Status::YourTurn, at(0))]
+        );
+        assert_eq!(box_rows([(status, at(1), false)]), vec![(status, at(1))]);
+    }
 }

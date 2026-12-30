@@ -14,9 +14,9 @@ private func quietReport() throws -> Report {
     #expect(block.status == "working") // Yellow row must not override the orange owner.
     #expect(block.header == "repo-u")
     #expect(block.step == nil)
-    #expect(block.counts.map(\.text) == ["1 needs you", "1 working", "2 idle"])
+    #expect(block.counts.map(\.text) == ["1 needs you", "1 working", "2 done"])
     #expect(block.rows[1].detail == "Plan: add hello.txt")
-    #expect(block.rows[2].symbol == "◌")
+    #expect(block.rows[2].symbol == "✓")
     let model = MenubarModel()
     model.receive(.line(.report(report)))
     #expect(model.iconText == "ml ◆4")
@@ -95,7 +95,7 @@ private func contrast(_ a: UInt32, _ b: UInt32) -> Double {
     #expect(block.step == "step 29.10 Menu bar layout +1")
     #expect(block.status == "future_status") // Unknown wire values must not trigger local ranking.
     #expect(block.rows[1].detail == "Child permission detail")
-    #expect(block.rows[1].labelSuffix == " · likely")
+    #expect(block.rows[1].labelSuffix == " · “plan adding hello.txt” · likely")
     #expect(block.rows[1].action == .copy)
     for dark in [false, true] {
         let palette = BoardPalette(dark: dark)

@@ -1,13 +1,16 @@
- All repos · last 2h   ● 2 working   ⚠ 1 shared checkouts   ✓ 1 done                   ◆ 1 need you
+ All repos · last 2h   ● 2 working   ⚠ 1 shared checkouts   ✓ 6 done                   ◆ 1 need you
  ──────────────────────────────────────────────────────────────────────────────────────────────────
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ◆ repo-a  step 0.4 Parse sample records                                           1 needs you  │
+ │ ◆ repo-a  step 0.4 Parse sample records                                  1 needs you · 2 done  │
  │                                                                                                │
  │ ◆ claude    claude · no prompt                       approve · 1 min                           │
- │ ○ claude    “CASE-resume: <prompt>”                  ended                               main  │
  │ ○ claude    “CASE-par-main: <prompt>”                ended                               main  │
- │   6 other sessions, 6 active in the last 2h · enter shows all                                  │
+ │   └ ✓ codex     “CASE-par-main: <prompt>”            done · 14 min                       main  │
+ │ ✓ codex     “CASE-manual: <prompt>”                  done · 13 min                       main  │
+ │ ○ claude    “CASE-resume: <prompt>”                  ended                               main  │
+ │   1 codex run finished, last 10:58pm                                                           │
+ │   4 other sessions, 4 active in the last 2h · enter shows all                                  │
  │   last hand-off  11:00pm · claude handed work to codex · codex done                            │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -23,8 +26,5 @@
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
  │ ✓ project  no PLAN.md                                                                  1 done  │
- │                                                                                                │
- │ ✓ claude    claude · no prompt                       done · 2 min                              │
- │   1 older session, none active in the last 2h · enter shows all · no hand-offs                 │
  ──────────────────────────────────────────────────────────────────────────────────────────────────
  ↑↓ move   enter repo view   o open session   l live   q quit                             times UTC

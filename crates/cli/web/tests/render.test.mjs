@@ -315,8 +315,12 @@ test('current fixture rows preserve Rust phrases, child statuses and folded your
   const html = render(report, { open: allOpen(report) });
   for (const repo of report.repos) for (const row of repo.rows) {
     for (const item of [row, ...row.children]) {
-      assert.ok(html.includes(`s-${item.status}`));
-      assert.ok(html.includes(item.phrase));
+      if (item !== row && item.status === 'ended') {
+        assert.ok(!html.includes(`data-id="${item.id}"`));
+      } else {
+        assert.ok(html.includes(`s-${item.status}`));
+        assert.ok(html.includes(item.phrase));
+      }
     }
     if (row.status === 'your_turn') assert.ok(render(report).includes(`data-id="${row.id}"`));
   }
@@ -497,4 +501,23 @@ test('a shown descendant retains a working ancestor beyond the closed-card limit
   assert.doesNotMatch(html, /more working/);
   assert.doesNotMatch(html, /recent/);
   assert.doesNotMatch(html, /\sstyle\s*=/i);
+});
+
+test('B7-B8 runs use nested session labels and idle runs fold without actions', () => {
+  const report = structuredClone(current('multi-repo'));
+  const repo = report.repos[0];
+  const parent = repo.rows[0];
+  parent.status = 'your_turn'; parent.state = 'idle'; parent.label = 'Parent done';
+  parent.children = [
+    { ...parent, id: 'working-run', harness: 'codex', label: 'step 29.11c', status: 'working', state: 'busy', phrase: 'working · 1 min', match: 'likely' },
+    { ...parent, id: 'folded-run', harness: 'codex', status: 'ended', phrase: 'done 1:33am', match: 'exact', status_since: '2026-12-30T01:33:00Z' },
+  ];
+  repo.rows = [parent]; repo.status = 'working';
+  repo.statuses = { working: 1, your_turn: 1 }; report.repos = [repo];
+  const html = render(report);
+  assert.match(html, /child s-working nest-1/);
+  assert.match(html, /codex<\/span> · step 29\.11c · likely/);
+  assert.match(html, /1 codex run finished, last 1:33am/);
+  assert.doesNotMatch(html, /data-id="folded-run"/);
+  assert.match(html, /data-id="working-run"/);
 });
