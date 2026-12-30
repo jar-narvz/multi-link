@@ -26,6 +26,8 @@ public actor Watcher {
     private var runner: Task<Void, Never>?
     private var maintenanceTask: Task<Void, Never>?
     private var process: Process?
+    private var input: FileHandle?
+    private var popoverOpen = false
     private var quitting = false
     private var incompatible = false
     private var allowed = false
@@ -61,6 +63,17 @@ public actor Watcher {
         allowed = value
         lastPermissionCheck = Date()
         await reconcileDelivery()
+    }
+
+    public func setPopoverOpen(_ open: Bool) {
+        guard popoverOpen != open else { return }
+        popoverOpen = open
+        sendVisibility()
+    }
+
+    private func sendVisibility() {
+        guard let input else { return }
+        try? input.write(contentsOf: Data("popover \(popoverOpen ? "open" : "closed")\n".utf8))
     }
 
     public func quit() async {
@@ -115,9 +128,15 @@ public actor Watcher {
             child.arguments = ["menubar", "--json", "--watch"] + (notifyMode ? ["--notify"] : [])
             child.standardOutput = stdout
             child.standardError = stderr
-            child.standardInput = FileHandle.nullDevice
+            let stdin = Pipe()
+            child.standardInput = stdin
             var failure: String
             do {
+                // A dead child can close its read end before any visibility write.
+                // Convert EPIPE to a thrown write error instead of killing the app.
+                guard fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
                 // Reads block on their own threads (BlockingIO), so these tasks only suspend.
                 let outputTask = Task.detached { [self] in
                     await BlockingIO.forEachChunk(of: stdout.fileHandleForReading) { await self.readOutput($0) }
@@ -132,6 +151,9 @@ public actor Watcher {
                     do {
                         try child.run()
                         process = child
+                        input = stdin.fileHandleForWriting
+                        sendVisibility()
+                        try? stdin.fileHandleForReading.close()
                     } catch {
                         child.terminationHandler = nil
                         continuation.resume(returning: error)
@@ -152,6 +174,9 @@ public actor Watcher {
                 try? stderr.fileHandleForReading.close()
                 failure = error.localizedDescription
             }
+            try? stdin.fileHandleForReading.close()
+            try? stdin.fileHandleForWriting.close()
+            input = nil
             process = nil
             guard !quitting && !Task.isCancelled else { return }
             if oldCommand || incompatible {

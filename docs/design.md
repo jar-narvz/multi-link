@@ -1737,3 +1737,55 @@ Constructors of Session / SessionRow / Card: `crates/core/src/{sessions,overview
 `crates/core/src/{graph,live,overview}.rs`, `crates/cli/src/{menubar,rows,tui,web}.rs`, `crates/cli/web/app.mjs`,
 `apps/menubar/Sources/MenubarCore/Presentation.swift` and its tests (`Setup*.swift` and `crates/hook` match on
 setup states, not session states, and stay out).
+
+
+### Phase 29.10b quieter watcher
+
+The app owns an stdin pipe and sends popover visibility at launch, on appearance/disappearance,
+and after child restarts. A closed popover checks every 10 seconds. An open message wakes the
+watcher and resumes the existing active/quiet cadence. EOF preserves parent-based lifetime.
+No stdout report/event fields change; Codex completion delivery may lag by up to 10 seconds.
+
+The shared menu-bar/web source can reuse a stable report between clock deadlines. Source identity
+is sampled once before reconstruction and that key is retained with the report. Any source changed
+during or after the reads differs on the next check; newly discovered dependencies cost one extra
+rebuild when they first enter the key.
+Non-Git discovery/read failures disable reuse. Clock deadlines cover relative minutes, status and visibility limits,
+activity/window limits and hook expiry; the fingerprint also covers local day, effective UTC offset,
+system timezone, canonical cwd ancestors and the stamps of known git files. Missing cwds are stable
+inputs. Included/conditional/worktree config never disables reuse; edits only inside an included
+config are seen after restart, matching the earlier Git cache policy. Git cache invalidation occurs
+only when known git inputs change, and branch-label invalidation is scoped to this source's checkouts.
+The fingerprint samples only pid/start liveness, never a full process snapshot. Changed/new session
+records reuse the walker's metadata and join that one batch; assembly uses the captured sample.
+A full process snapshot is taken only inside a rebuild whose resolver needs it. A live process
+reparenting is reflected on the next rebuild (60 s clock deadline), not on every unchanged tick.
+
+Metadata uses one lstat per walked path and follows only symlinks with stat. Existing fields,
+symlink targets, missing inputs and error policy remain; `.git` directories record only device,
+inode and type, so unrelated Git writes do not remap repositories. HEAD/config keep full stamps.
+Paths and fields feed two separately seeded standard hashers. Fixed 16-byte records are sorted and
+deduplicated into a 16-byte key, avoiding formatted strings per file. Both 64-bit hashes must collide
+for a false hit; accidental collisions are negligible at this scale. This is disposable process-local
+reuse, not a persistent identity/security guarantee. Local date and offset remain separate key fields.
+Unchanged turn/completion text is retained across rebuilds with device/inode/ctime/mtime/size/mode/uid
+validation, including restored-mtime rewrites and replacement. Removed sessions' entries are pruned.
+
+Each parser crate owns one state machine for both full reads and incremental feeds. Per harness the
+scanner retains up to eight recently grown plain transcripts, bounded by a 32 MiB logical state
+budget (serialized parser fields, unused pending-buffer capacity and samples); collection/allocation
+overhead and published report copies are additional. State sizing writes to a counter, not a JSON
+buffer. There is no file-size limit; an oversized retained state is evicted instead. Each witness
+stores at most 4 KiB from the head and 64 KiB before the old end, with device/inode and strict growth.
+**Limit:** an in-place edit in the middle, outside both samples, combined with growth between checks
+is missed until restart. Truncate, replace, same-length rewrites and sampled-prefix changes reset
+the parser. A normal append during a read keeps exactly the first captured length and stamp; later
+bytes wait for the next tick. Shrink, replacement or short read falls back once to `parse_file`, with
+no new error path or reusable stamp from the failed incremental attempt. Incomplete lines/UTF-8 stay
+in parser state. Unused results for already-seen non-launch tools are discarded; results preceding
+their call remain available. Changed compressed rollouts always use a full validated decode.
+The disposable disk cache remains result-only; incremental state is never written to agent data.
+
+The app sets `F_SETNOSIGPIPE` on the child stdin write end before launching/writing, so child exit
+cannot terminate the app during a visibility update. The CLI starts its stdin reader only for
+non-terminal input; background terminal jobs retain their original cadence without reading the tty.

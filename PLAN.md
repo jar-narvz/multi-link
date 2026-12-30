@@ -4446,6 +4446,16 @@ Decisions (they replace V2-V5 where they differ):
   in the parsers, which have no resumable API: `crates/{claude,codex}/src/**` and their tests are added to Files. Also
   close the audit gaps in the PROGRESS.md entry (indirect git config, symlinked cwd ancestors, local-day change); when
   an input can't be proven covered, rebuild. Review checks the double listing on a changed tick.
+- **Amended after review round 1, 2026-12-29:** "can't be proven covered, rebuild" does not apply to git. On the real
+  history (9 of 36 cwds deleted, a config that mentions "worktree") it disabled reuse on every tick and re-ran `git` for
+  every repo: 2.69 % own + 6.42 % children, against 4.32 % + 0.22 % before the step. A missing cwd is a normal, stable
+  input. Git inputs are the stamps of the known files; an uncertain config (includes, worktree config) never disables
+  reuse and never clears the repo map. Limit, as in 1.22: an edit only inside an included git config is seen after a
+  restart. CPU is measured as own + reaped children; the synthetic run uses fixture mode and cannot see this.
+- **Round 3, 2026-12-29 (owner: 10 s delay is fine, try for 1.5 %):** remove the hotspot the profile shows, no new
+  caching. `link::gap_ms` subtracts `epoch_ms()` values instead of formatting and re-parsing both timestamps;
+  `overview_all` resolves links once and shares the result between the window and all-time assemblies (`resolve` reads
+  nothing that differs between them). Reports stay byte-identical. `crates/core/src/link.rs` is added to Files.
 - Files: `crates/core/src/{scanner,scan_cache,probe,repo,live}.rs`, `crates/cli/src/{menubar,rows,web}.rs`,
   `apps/menubar/Sources/MenubarCore/{AppController,Watcher}.swift`, tests, `docs/{design,output-schema}.md`, `PROGRESS.md`
 - Verify: the report equals a fresh scan after append, truncate, delete, new session, record change, hook change, PLAN.md
@@ -4479,6 +4489,40 @@ Decisions (they replace V2-V5 where they differ):
 Codex stopped before coding: the step named no way to share the rules with the TUI, and Q4 asked for Swift / web changes
 that belong to 29.10 / 29.11. Accepted. The rules move to `crates/model`; the client switch is stated in those steps; Q3's
 "ancestors before any window" is dropped, because it would change the windowed report for a rare case.
+
+### 2026-12-29 — Step 29.10b round 3 (owner's request, Claude's profile, Codex loop)
+Absolute numbers follow the size of the live transcripts, so both builds now run at the same moment (90 s, own +
+children, new vs before): open 9.06 vs 10.44 % and 5.44 vs 6.22 %; closed 2.37 vs 8.52 % and 1.61 vs 5.45 %.
+| # | Finding | Decision |
+| --- | --- | --- |
+| 1 | Round 2's "open costs more than before" (5.21 vs 4.43 %) compared runs from different moments; side by side the new build is cheaper in both pairs | Claim withdrawn, then partly restored: at a quieter moment round 2 did cost more (5.20 / 5.15 vs 4.75 / 4.83 %) |
+| 2 | 321 of 701 working samples (46 %, popover open) are in `link::resolve`; `gap_ms` formats and parses both timestamps for every hand-off / run pair | Fix: subtract epoch milliseconds |
+| 3 | `overview_all` calls `resolve` twice with the same inputs | Fix: once, shared |
+
+Result after the fix (own + children): closed alone, 120 s, **1.12 %** (target met). Three builds at once, 60 s, two
+runs: closed 1.18 / 1.22 % (round 2: 1.57 / 1.58, before the step: 4.70 / 4.75); open 3.96 / 3.95 % (round 2: 5.20 /
+5.15, before: 4.75 / 4.83). A busier moment costs more: round 2 measured 1.61 and 2.37 % closed the same day.
+
+### 2026-12-29 — Step 29.10b review round 2 (Claude, real-history profile, Codex loop)
+Real history, a session working, own + children: closed 2.20 % + 1.05 %, open 7.27 % + 3.50 % (before the step 4.19 % +
+0.20 %, 3 s ticks). While a session works every tick is a changed tick, so the fingerprint's own cost is what counts.
+| # | Finding | Decision |
+| --- | --- | --- |
+| 1 | A full `ps -axo` snapshot runs in every fingerprint, twice per changed tick | Fingerprint uses the pid liveness batch only; the snapshot is taken by a rebuild that needs it, as in 29.6. A reparented live process is seen at the next rebuild (<= 60 s) |
+| 2 | The fingerprint is taken again after a rebuild | Keep the one taken before it: any later change differs on the next tick; a new dependency costs one more rebuild |
+| 3 | Two stats and formatted strings per file, ~3,000 files | One `lstat`, a second `stat` only for symlinks, hashed values |
+| 4 | The mtime of a `.git` directory is an input, so any git write remaps every repo | Directory identity only; HEAD and config stamps stay |
+
+### 2026-12-29 — Step 29.10b review round 1 (Claude, diff + real-history measurement, Codex loop)
+| # | Finding | Decision |
+| --- | --- | --- |
+| 1 | A deleted cwd or an uncertain git config disables reuse and clears the git caches every tick (9.1 % of a core) | Fix; plan rule amended |
+| 2 | Writing to a dead watcher's stdin raises SIGPIPE and kills the app (reproduced, exit 141) | Fix, `F_SETNOSIGPIPE` |
+| 3 | An append during a parse fails the whole pass ("transcript changed while parsing") | Fix: parse up to the first length, keep it |
+| 4 | One resume slot per harness: two working sessions evict each other | Fix: several slots, bounded |
+| 5 | The exact prefix witness re-reads and holds up to 32 MiB per harness each tick | Replaced by head + tail samples; transcripts are append-only, limit documented |
+| 6 | The resumed state keeps every tool result's text | Fix: only for calls we keep |
+| 7 | The stdin reader runs on a terminal too; a background job could be stopped by SIGTTIN | Fix: only when stdin is not a terminal |
 
 ### 2026-12-27 — Phase 29 round 4 critique (Codex, read-only, Codex loop)
 | # | Finding | Decision |

@@ -1354,6 +1354,28 @@ reports change or `running` is true. After 10 consecutive unchanged successful s
 the interval becomes 10 seconds. Comparison recursively ignores `now` and `phrase`, as below.
 A substantive change, an error or recovery resets the interval to 3 seconds; scan time is subtracted
 from the wait. Report fields and completion events are unchanged.
+The menu-bar app may send `popover open\n` or `popover closed\n` on the watcher's stdin.
+An open message wakes the watcher immediately and uses the cadence above; closed readers check
+every 10 seconds, including while work runs. With no messages, the original cadence applies.
+Unknown or overlong lines are ignored. Terminal stdin is not read (including background shell jobs).
+EOF does not change the parent-lifetime rule; visibility writes to an exited child cannot kill the app.
+Completion notifications can consequently arrive up to 10 seconds after completion.
+
+Unchanged input fingerprints permit report reuse until the next relative minute or clock limit.
+`now` still advances on checked ticks; time-derived rows are rebuilt at the next deadline. The cache
+keeps the fingerprint sampled before the rebuild; a change during reads or a new dependency forces
+a rebuild on the next check. The fingerprint uses pid liveness only; process ancestry is refreshed
+only when a rebuilt resolver needs a snapshot (60 s clock deadline for reparenting). Hash keys replace
+formatted metadata strings; `.git` directory writes alone do not invalidate the repo map, while
+HEAD/config changes still do. Validated unchanged turn text survives rebuilds; wire output is unchanged.
+Local day and UTC offset changes invalidate reuse too. Missing cwds are stable inputs. Git reuse is
+based on known-file stamps; includes/uncertain config do not invalidate it. Included-config-only edits
+are seen after restart. Incremental parsing checks device/inode, growth and head/tail samples, not a
+full prefix copy: a middle edit outside both samples plus growth can be missed until restart. Ordinary
+appends during reading are deferred past the captured end; shrink/replacement/short reads fall back
+to one full parse. Changed compressed transcripts are parsed fully. CPU measurements and the bounded
+LRU state/sample costs are recorded in PROGRESS.md.
+
 `--json` is required; `--notify` requires `--watch`.
 
 The report fields, in order, are `v` (1), `now` (Timestamp), `waiting` (integer),

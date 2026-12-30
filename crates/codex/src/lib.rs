@@ -200,142 +200,205 @@ fn timestamp(value: &Value) -> Option<Timestamp> {
     value.as_str().and_then(|text| Timestamp::parse(text).ok())
 }
 
-fn parse<R: BufRead>(
-    reader: JsonlReader<R>,
-    transcript: &str,
-    skipped: &mut Vec<Skipped>,
-) -> io::Result<Option<Rollout>> {
-    let mut metadata = None;
-    let mut first_timestamp = None;
-    let mut last_activity = None;
-    let mut turns = Vec::new();
-    let mut activity_timestamps = Vec::new();
-    let mut asked = None;
-    let mut response_prompt = None;
-    let mut last_asked = None;
-    let mut last_response_prompt = None;
-    let mut imported_turn: Option<String> = None;
-    let mut starts = 0;
-    let mut real_starts = 0;
-    let mut last_real_complete = None;
-    for record in reader {
-        let (line, value) = match record? {
-            Ok(record) => record,
-            Err(skip) => {
-                skipped.push(skip);
-                continue;
+/// Resumable JSONL state, including imported-turn and prompt bookkeeping.
+#[derive(Default, serde::Serialize)]
+pub struct Parser {
+    transcript: String,
+    skipped: Vec<Skipped>,
+    pending: Vec<u8>,
+    line: usize,
+    metadata: Option<Value>,
+    first_timestamp: Option<Timestamp>,
+    last_activity: Option<Timestamp>,
+    turns: Vec<Turn>,
+    activity_timestamps: Vec<Timestamp>,
+    asked: Option<String>,
+    response_prompt: Option<String>,
+    last_asked: Option<String>,
+    last_response_prompt: Option<String>,
+    imported_turn: Option<String>,
+    starts: usize,
+    real_starts: usize,
+    last_real_complete: Option<Timestamp>,
+}
+impl Parser {
+    /// Logical retained-state size, used for the scanner's bounded LRU budget.
+    /// Actual heap use additionally includes collection capacity and allocation overhead.
+    pub fn state_bytes(&self) -> usize {
+        struct Counter(usize);
+        impl std::io::Write for Counter {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.0 = self.0.saturating_add(bytes.len());
+                Ok(bytes.len())
             }
-        };
-        let at = timestamp(&value["timestamp"]);
-        if let Some(at) = at {
-            first_timestamp.get_or_insert(at);
-            last_activity = Some(at);
-        }
-        let payload = &value["payload"];
-        let event = value["type"] == "event_msg";
-        if event && payload["type"] == "task_started" {
-            starts += 1;
-            imported_turn = payload["turn_id"]
-                .as_str()
-                .filter(|id| is_imported_turn(id))
-                .map(str::to_owned);
-            if imported_turn.is_none() {
-                real_starts += 1;
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
             }
         }
-        if imported_turn.is_none() {
-            if value["type"] != "session_meta" {
-                activity_timestamps.extend(at);
-            }
-            if event
-                && payload["type"] == "user_message"
-                && let Some(prompt) = payload["message"]
-                    .as_str()
-                    .map(multi_link_model::normalize_prompt)
-            {
-                asked.get_or_insert_with(|| prompt.clone());
-                last_asked = Some(prompt);
-            }
-            if value["type"] == "response_item"
-                && payload["type"] == "message"
-                && payload["role"] == "user"
-            {
-                let prompt = response_user_prompt(payload);
-                if let Some(prompt) = prompt {
-                    response_prompt.get_or_insert_with(|| prompt.clone());
-                    last_response_prompt = Some(prompt);
-                }
-            }
-            if event && payload["type"] == "task_complete" {
-                last_real_complete = at;
-            }
+        let mut count = Counter(0);
+        if serde_json::to_writer(&mut count, self).is_err() {
+            return usize::MAX;
         }
-        if event
-            && payload["type"] == "task_complete"
-            && imported_turn
-                .as_deref()
-                .is_some_and(|id| payload["turn_id"] == id)
-        {
-            imported_turn = None;
-        }
-        match value["type"].as_str() {
-            Some("session_meta") => {
-                // Replayed parent metadata must never replace the file's first metadata.
-                if metadata.is_none() {
-                    metadata = Some(value["payload"].clone());
-                }
-            }
-            Some("event_msg") => parse_turn(&value["payload"], at, &mut turns),
-            Some("response_item" | "token_usage_record" | "turn_context" | "world_state") => {}
-            _ => skipped.push(Skipped {
-                file: transcript.to_owned(),
-                line,
-                reason: SkipReason::UnknownType,
-            }),
+        count
+            .0
+            .saturating_add(self.pending.capacity().saturating_sub(self.pending.len()))
+    }
+    pub fn new(root: &Path, path: &Path) -> Self {
+        Self {
+            transcript: relative_path(root, path),
+            ..Default::default()
         }
     }
-    let Some(metadata) = metadata else {
-        return Ok(None);
-    };
-    let (Some(id), Some(cwd), Some(started_at), Some(last_activity)) = (
-        metadata["id"].as_str(),
-        metadata["cwd"].as_str(),
-        timestamp(&metadata["timestamp"]).or(first_timestamp),
-        last_activity,
-    ) else {
-        return Ok(None);
-    };
-    Ok(Some(Rollout {
-        originator: metadata["originator"].as_str().map(str::to_owned),
-        id: id.to_owned(),
-        transcript: transcript.to_owned(),
-        cwd: cwd.to_owned(),
-        branch: metadata["git"]["branch"].as_str().map(str::to_owned),
-        started_at,
-        last_activity,
-        turns,
-        activity_timestamps: if starts > 0 && real_starts == 0 {
-            Vec::new()
-        } else {
-            activity_timestamps
-        },
-        asked: if starts > 0 && real_starts == 0 {
-            None
-        } else {
-            asked.or(response_prompt)
-        },
-        last_asked: if starts > 0 && real_starts == 0 {
-            None
-        } else {
-            last_asked.or(last_response_prompt)
-        },
-        imported: starts > 0 && real_starts == 0,
-        last_real_complete: if starts > 0 && real_starts == 0 {
-            None
-        } else {
-            last_real_complete
-        },
-    }))
+    pub fn feed(&mut self, bytes: &[u8]) -> io::Result<()> {
+        let previous = self.pending.len();
+        self.pending.extend_from_slice(bytes);
+        let Some(end) = bytes.iter().rposition(|b| *b == b'\n') else {
+            return Ok(());
+        };
+        let complete = previous + end + 1;
+        // Detach the chunk so record processing can mutate the state.
+        let pending = std::mem::take(&mut self.pending);
+        let reader = JsonlReader::new(Cursor::new(&pending[..complete]), &self.transcript);
+        for record in reader {
+            let (line, value) = match record? {
+                Ok((line, value)) => (line + self.line, value),
+                Err(mut skip) => {
+                    skip.line += self.line;
+                    self.skipped.push(skip);
+                    continue;
+                }
+            };
+            let at = timestamp(&value["timestamp"]);
+            if let Some(at) = at {
+                self.first_timestamp.get_or_insert(at);
+                self.last_activity = Some(at);
+            }
+            let payload = &value["payload"];
+            let event = value["type"] == "event_msg";
+            if event && payload["type"] == "task_started" {
+                self.starts += 1;
+                self.imported_turn = payload["turn_id"]
+                    .as_str()
+                    .filter(|id| is_imported_turn(id))
+                    .map(str::to_owned);
+                if self.imported_turn.is_none() {
+                    self.real_starts += 1;
+                }
+            }
+            if self.imported_turn.is_none() {
+                if value["type"] != "session_meta" {
+                    self.activity_timestamps.extend(at);
+                }
+                if event
+                    && payload["type"] == "user_message"
+                    && let Some(prompt) = payload["message"]
+                        .as_str()
+                        .map(multi_link_model::normalize_prompt)
+                {
+                    self.asked.get_or_insert_with(|| prompt.clone());
+                    self.last_asked = Some(prompt);
+                }
+                if value["type"] == "response_item"
+                    && payload["type"] == "message"
+                    && payload["role"] == "user"
+                {
+                    let prompt = response_user_prompt(payload);
+                    if let Some(prompt) = prompt {
+                        self.response_prompt.get_or_insert_with(|| prompt.clone());
+                        self.last_response_prompt = Some(prompt);
+                    }
+                }
+                if event && payload["type"] == "task_complete" {
+                    self.last_real_complete = at;
+                }
+            }
+            if event
+                && payload["type"] == "task_complete"
+                && self
+                    .imported_turn
+                    .as_deref()
+                    .is_some_and(|id| payload["turn_id"] == id)
+            {
+                self.imported_turn = None;
+            }
+            match value["type"].as_str() {
+                Some("session_meta") => {
+                    // Replayed parent metadata must never replace the file's first metadata.
+                    if self.metadata.is_none() {
+                        self.metadata = Some(value["payload"].clone());
+                    }
+                }
+                Some("event_msg") => parse_turn(&value["payload"], at, &mut self.turns),
+                Some("response_item" | "token_usage_record" | "turn_context" | "world_state") => {}
+                _ => self.skipped.push(Skipped {
+                    file: self.transcript.clone(),
+                    line,
+                    reason: SkipReason::UnknownType,
+                }),
+            }
+        }
+        self.line += pending[..complete].iter().filter(|b| **b == b'\n').count();
+        self.pending = pending[complete..].to_vec();
+        Ok(())
+    }
+    pub fn result(&self) -> (Option<Rollout>, Vec<Skipped>) {
+        (self.rollout(), self.skipped.clone())
+    }
+    fn rollout(&self) -> Option<Rollout> {
+        let metadata = self.metadata.clone();
+        let first_timestamp = self.first_timestamp;
+        let last_activity = self.last_activity;
+        let turns = self.turns.clone();
+        let activity_timestamps = self.activity_timestamps.clone();
+        let asked = self.asked.clone();
+        let response_prompt = self.response_prompt.clone();
+        let last_asked = self.last_asked.clone();
+        let last_response_prompt = self.last_response_prompt.clone();
+        let starts = self.starts;
+        let real_starts = self.real_starts;
+        let last_real_complete = self.last_real_complete;
+        let transcript = &self.transcript;
+        let metadata = metadata?;
+        let (Some(id), Some(cwd), Some(started_at), Some(last_activity)) = (
+            metadata["id"].as_str(),
+            metadata["cwd"].as_str(),
+            timestamp(&metadata["timestamp"]).or(first_timestamp),
+            last_activity,
+        ) else {
+            return None;
+        };
+        Some(Rollout {
+            originator: metadata["originator"].as_str().map(str::to_owned),
+            id: id.to_owned(),
+            transcript: transcript.to_owned(),
+            cwd: cwd.to_owned(),
+            branch: metadata["git"]["branch"].as_str().map(str::to_owned),
+            started_at,
+            last_activity,
+            turns,
+            activity_timestamps: if starts > 0 && real_starts == 0 {
+                Vec::new()
+            } else {
+                activity_timestamps
+            },
+            asked: if starts > 0 && real_starts == 0 {
+                None
+            } else {
+                asked.or(response_prompt)
+            },
+            last_asked: if starts > 0 && real_starts == 0 {
+                None
+            } else {
+                last_asked.or(last_response_prompt)
+            },
+            imported: starts > 0 && real_starts == 0,
+            last_real_complete: if starts > 0 && real_starts == 0 {
+                None
+            } else {
+                last_real_complete
+            },
+        })
+    }
 }
 
 fn parse_turn(payload: &Value, at: Option<Timestamp>, turns: &mut Vec<Turn>) {
@@ -367,12 +430,19 @@ pub fn parse_file(
     path: &Path,
     skipped: &mut Vec<Skipped>,
 ) -> io::Result<Option<Rollout>> {
-    let transcript = relative_path(root, path);
-    parse(
-        JsonlReader::new(open_rollout(path)?, &transcript),
-        &transcript,
-        skipped,
-    )
+    let mut parser = Parser::new(root, path);
+    let mut file = open_rollout(path)?;
+    let mut buffer = [0; 65536];
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        parser.feed(&buffer[..n])?;
+    }
+    let (rollout, errors) = parser.result();
+    skipped.extend(errors);
+    Ok(rollout)
 }
 
 /// Read calls on demand. Undocumented payloads are assumptions, never required

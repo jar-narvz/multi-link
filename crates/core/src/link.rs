@@ -9,9 +9,15 @@ use std::{
 use multi_link_claude::Invocation;
 use multi_link_codex::Rollout;
 use multi_link_model::{Candidate, InvocationForm, Link, LinkEvidence, Match, Timestamp};
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::RepoMode;
+
+#[cfg(test)]
+pub(crate) mod resolve_counts {
+    std::thread_local! {
+        pub static CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+}
 
 pub(crate) fn resolve(
     root: &Path,
@@ -21,6 +27,8 @@ pub(crate) fn resolve(
     hooks: &crate::hook::Records,
     read_output: &mut impl FnMut(&Path) -> Option<String>,
 ) -> io::Result<(Vec<Link>, usize)> {
+    #[cfg(test)]
+    resolve_counts::CALLS.set(resolve_counts::CALLS.get() + 1);
     let mut links = Vec::new();
     let mut hook_conflicts = 0;
     for invocation in invocations {
@@ -196,11 +204,7 @@ fn nearest(candidates: &[Candidate]) -> Option<&Candidate> {
 }
 
 fn gap_ms(later: Timestamp, earlier: Timestamp) -> i64 {
-    let instant = |stamp: Timestamp| {
-        OffsetDateTime::parse(&stamp.to_string(), &Rfc3339)
-            .expect("Timestamp always formats as RFC3339")
-    };
-    (instant(later) - instant(earlier)).whole_milliseconds() as i64
+    later.epoch_ms() - earlier.epoch_ms()
 }
 
 fn exact_evidence(
@@ -284,6 +288,34 @@ fn uuid_shaped(id: &str) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn gap_matches_text_round_trip_at_epoch_and_millisecond_boundaries() {
+        for (later, earlier, expected) in [
+            (0, 1, -1),
+            (0, 0, 0),
+            (1_000, 999, 1),
+            (999, 1_000, -1),
+            (1, -1, 2),
+            (0, -1, 1),
+            (-1, -1_000, 999),
+            (-1_000, -999, -1),
+            (-2_208_988_800_001, -2_208_988_801_000, 999),
+        ] {
+            let later = stamp(later);
+            let earlier = stamp(earlier);
+            let instant = |stamp: Timestamp| {
+                time::OffsetDateTime::parse(
+                    &stamp.to_string(),
+                    &time::format_description::well_known::Rfc3339,
+                )
+                .unwrap()
+            };
+            let old = (instant(later) - instant(earlier)).whole_milliseconds() as i64;
+            assert_eq!(old, expected);
+            assert_eq!(gap_ms(later, earlier), old);
+        }
+    }
 
     fn stamp(ms: i64) -> Timestamp {
         Timestamp::from_epoch_ms(ms).unwrap()

@@ -73,9 +73,24 @@ struct Details {
     opens: Option<&'static str>,
 }
 
-/// Read graph-style turn windows with original completion text. The graph's
-/// reader normalizes whitespace and cuts text before the row/event preview cap.
+#[cfg(test)]
+pub(crate) mod read_counts {
+    use std::cell::Cell;
+    thread_local! { static READS: Cell<usize> = const { Cell::new(0) }; }
+    pub fn add() {
+        READS.with(|n| n.set(n.get() + 1));
+    }
+    pub fn reset() {
+        READS.with(|n| n.set(0));
+    }
+    pub fn get() -> usize {
+        READS.with(Cell::get)
+    }
+}
+/// Read original completion text, before the row/event preview cap.
 fn raw_turns(path: &Path) -> io::Result<Vec<multi_link_model::Turn>> {
+    #[cfg(test)]
+    read_counts::add();
     let reader = multi_link_codex::open_rollout(path)?;
     let mut active: Option<(String, usize)> = None;
     let mut turns: Vec<multi_link_model::Turn> = Vec::new();
@@ -388,9 +403,29 @@ impl MarkerStore for FileMarkers {
 
 #[derive(Default)]
 pub(crate) struct TurnCache {
-    entries: HashMap<PathBuf, (u64, SystemTime, Vec<multi_link_model::Turn>)>,
+    entries: HashMap<PathBuf, (TurnStamp, Vec<multi_link_model::Turn>)>,
+}
+#[derive(PartialEq, Eq)]
+struct TurnStamp {
+    len: u64,
+    modified: SystemTime,
+    device: u64,
+    inode: u64,
+    changed: (i64, i64),
+    mode: u32,
+    uid: u32,
 }
 impl TurnCache {
+    pub(crate) fn retain_sessions(&mut self, root: &Path, sessions: &[Session]) {
+        let live: HashSet<_> = sessions
+            .iter()
+            .filter(|s| s.harness == Harness::Codex)
+            .filter_map(|s| s.transcript.as_deref())
+            .map(|path| root.join(path))
+            .collect();
+        self.entries.retain(|path, _| live.contains(path));
+    }
+
     fn said(&mut self, path: &Path) -> Option<String> {
         graph::said(
             self.get(path)?
@@ -409,21 +444,28 @@ impl TurnCache {
         path: &Path,
         read: impl FnOnce(&Path) -> io::Result<Vec<multi_link_model::Turn>>,
     ) -> Option<&[multi_link_model::Turn]> {
-        let stamp = std::fs::metadata(path).and_then(|m| Ok((m.len(), m.modified()?)));
-        let Ok((len, modified)) = stamp else {
+        use std::os::unix::fs::MetadataExt;
+        let stamp = std::fs::metadata(path).and_then(|m| {
+            Ok(TurnStamp {
+                len: m.len(),
+                modified: m.modified()?,
+                device: m.dev(),
+                inode: m.ino(),
+                changed: (m.ctime(), m.ctime_nsec()),
+                mode: m.mode(),
+                uid: m.uid(),
+            })
+        });
+        let Ok(stamp) = stamp else {
             self.entries.remove(path);
             return None;
         };
-        if !self
-            .entries
-            .get(path)
-            .is_some_and(|e| (e.0, e.1) == (len, modified))
-        {
+        if !self.entries.get(path).is_some_and(|e| e.0 == stamp) {
             self.entries.remove(path);
             let turns = read(path).ok()?;
-            self.entries.insert(path.to_owned(), (len, modified, turns));
+            self.entries.insert(path.to_owned(), (stamp, turns));
         }
-        self.entries.get(path).map(|entry| entry.2.as_slice())
+        self.entries.get(path).map(|entry| entry.1.as_slice())
     }
 }
 
@@ -485,6 +527,9 @@ pub(crate) trait WatchRuntime {
     fn elapsed(&self) -> Duration;
     fn now(&self) -> Result<Timestamp, WatchError>;
     fn wait(&mut self, duration: Duration);
+    fn reader_open(&self) -> Option<bool> {
+        None
+    }
 }
 
 pub(crate) struct Runtime {
@@ -582,6 +627,14 @@ impl WatchState {
         Duration::from_secs(if self.unchanged >= 10 { 10 } else { 3 })
     }
 
+    fn reader_period(&self, open: Option<bool>) -> Duration {
+        if open == Some(false) {
+            Duration::from_secs(10)
+        } else {
+            self.period()
+        }
+    }
+
     pub(crate) fn error(&mut self, error: WatchError) -> serde_json::Value {
         self.previous = None;
         self.unchanged = 0;
@@ -666,7 +719,7 @@ pub(crate) fn watch_passes(
         }
         runtime.wait(
             state
-                .period()
+                .reader_period(runtime.reader_open())
                 .saturating_sub(runtime.elapsed() - tick_start),
         );
     }
@@ -679,6 +732,16 @@ mod tests {
     use multi_link_core::{FixtureProcessProbe, Options, Scanner};
     use multi_link_model::Row;
     use std::fs;
+
+    #[test]
+    fn reader_pacing_keeps_old_readers_and_checks_closed_work_every_ten_seconds() {
+        let mut state = WatchState::default();
+        let now = Timestamp::parse("2026-12-28T20:00:00Z").unwrap();
+        state.step(now, serde_json::json!({"running":true}));
+        assert_eq!(state.reader_period(None), Duration::from_secs(3));
+        assert_eq!(state.reader_period(Some(false)), Duration::from_secs(10));
+        assert_eq!(state.reader_period(Some(true)), Duration::from_secs(3));
+    }
 
     #[test]
     fn quiet_watch_cadence_resets_on_changes_work_errors_and_recovery() {
@@ -976,6 +1039,63 @@ mod tests {
             "../../fixtures/sessions-phase9/.codex/sessions/2026/11/09/rollout-2026-11-09T09-00-45-91c00001-0000-4000-8000-000091c00001.jsonl.zst"
         );
         assert_eq!(TurnCache::default().said(&path).as_deref(), Some("<text>"));
+    }
+
+    #[test]
+    fn turn_cache_detects_restored_mtime_rewrites_and_replacement() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("rollout");
+        fs::write(&path, "one").unwrap();
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        let reads = std::cell::Cell::new(0);
+        let at = Timestamp::parse("2026-12-28T20:00:00Z").unwrap();
+        let read = |path: &Path| {
+            reads.set(reads.get() + 1);
+            Ok(vec![multi_link_model::Turn {
+                start: at,
+                completed_at: Some(at),
+                last_record_at: at,
+                prompt: None,
+                last_agent_message: Some(fs::read_to_string(path)?),
+            }])
+        };
+        let mut cache = TurnCache::default();
+        assert_eq!(
+            cache.get_with(&path, read).unwrap()[0]
+                .last_agent_message
+                .as_deref(),
+            Some("one")
+        );
+        fs::write(&path, "two").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        assert_eq!(
+            cache.get_with(&path, read).unwrap()[0]
+                .last_agent_message
+                .as_deref(),
+            Some("two")
+        );
+        let replacement = path.with_extension("new");
+        fs::write(&replacement, "tri").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&replacement)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        fs::rename(replacement, &path).unwrap();
+        assert_eq!(
+            cache.get_with(&path, read).unwrap()[0]
+                .last_agent_message
+                .as_deref(),
+            Some("tri")
+        );
+        cache.get_with(&path, read).unwrap();
+        assert_eq!(reads.get(), 3);
     }
 
     #[test]

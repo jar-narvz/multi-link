@@ -458,197 +458,297 @@ pub struct ParsedFile {
     pub latest_timestamp: Option<Timestamp>,
 }
 
-pub fn parse_file(root: &Path, path: &Path, subagent: bool) -> io::Result<ParsedFile> {
-    let id = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or_default();
-    let mut transcript = Transcript {
-        pending: Vec::new(),
-        id: id.to_owned(),
-        transcript: relative_path(root, path),
-        cwd: None,
-        branch: None,
-        title: None,
-        started_at: None,
-        last_activity: None,
-        subagents: Vec::new(),
-        subagent_files: Vec::new(),
-        activity_timestamps: Vec::new(),
-        asked: None,
-        last_asked: None,
-        entrypoint: None,
-        clean_exit: false,
-        last_turn_at: None,
-    };
-    let activity_id = if subagent {
-        path.parent()
-            .and_then(Path::parent)
-            .and_then(Path::file_name)
+/// Incremental JSONL state. Results are snapshots; unfinished bytes remain pending.
+#[derive(serde::Serialize)]
+pub struct Parser {
+    transcript: Transcript,
+    skipped: Vec<Skipped>,
+    latest_timestamp: Option<Timestamp>,
+    home_folder: Option<PathBuf>,
+    call_owners: std::collections::HashMap<String, (Option<String>, Option<String>)>,
+    calls: invocation::CallState,
+    subagent: bool,
+    activity_id: String,
+    pending: Vec<u8>,
+    line: usize,
+}
+impl Parser {
+    /// Logical retained-state size, used for the scanner's bounded LRU budget.
+    /// Actual heap use additionally includes collection capacity and allocation overhead.
+    pub fn state_bytes(&self) -> usize {
+        struct Counter(usize);
+        impl std::io::Write for Counter {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.0 = self.0.saturating_add(bytes.len());
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut count = Counter(0);
+        if serde_json::to_writer(&mut count, self).is_err() {
+            return usize::MAX;
+        }
+        count
+            .0
+            .saturating_add(self.pending.capacity().saturating_sub(self.pending.len()))
+    }
+    pub fn new(root: &Path, path: &Path, subagent: bool) -> Self {
+        let id = path
+            .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or_default()
-    } else {
-        id
-    };
-    let mut home_folder = None;
-    let mut skipped = Vec::new();
-    let mut latest_timestamp = None;
-    let mut call_owners = std::collections::HashMap::new();
-    for item in JsonlReader::from_path(path, &transcript.transcript)? {
-        let (line, value) = match item? {
-            Ok(item) => item,
-            Err(skip) => {
-                skipped.push(skip);
+            .to_owned();
+        let transcript = Transcript {
+            pending: Vec::new(),
+            id: id.to_owned(),
+            transcript: relative_path(root, path),
+            cwd: None,
+            branch: None,
+            title: None,
+            started_at: None,
+            last_activity: None,
+            subagents: Vec::new(),
+            subagent_files: Vec::new(),
+            activity_timestamps: Vec::new(),
+            asked: None,
+            last_asked: None,
+            entrypoint: None,
+            clean_exit: false,
+            last_turn_at: None,
+        };
+        let activity_id = if subagent {
+            path.parent()
+                .and_then(Path::parent)
+                .and_then(Path::file_name)
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+        } else {
+            &id
+        };
+
+        Self {
+            transcript,
+            activity_id: activity_id.to_owned(),
+            subagent,
+            skipped: Vec::new(),
+            latest_timestamp: None,
+            home_folder: None,
+            call_owners: Default::default(),
+            calls: Default::default(),
+            pending: Vec::new(),
+            line: 0,
+        }
+    }
+    pub fn feed(&mut self, bytes: &[u8]) -> io::Result<()> {
+        let previous = self.pending.len();
+        self.pending.extend_from_slice(bytes);
+        let Some(end) = bytes.iter().rposition(|b| *b == b'\n') else {
+            return Ok(());
+        };
+        let complete = previous + end + 1;
+        let mut reader = JsonlReader::new(
+            std::io::Cursor::new(&self.pending[..complete]),
+            &self.transcript.transcript,
+        );
+        let Self {
+            transcript,
+            skipped,
+            latest_timestamp,
+            home_folder,
+            call_owners,
+            calls,
+            subagent,
+            activity_id,
+            ..
+        } = self;
+        let subagent = *subagent;
+        let id = transcript.id.clone();
+        for item in &mut reader {
+            let (line, value) = match item? {
+                Ok((line, value)) => (line + self.line, value),
+                Err(mut skip) => {
+                    skip.line += self.line;
+                    skipped.push(skip);
+                    continue;
+                }
+            };
+            calls.record(&value, &id, subagent);
+            if subagent
+                && value["type"] == "assistant"
+                && let Some(blocks) = value.pointer("/message/content").and_then(Value::as_array)
+            {
+                for block in blocks {
+                    if block["type"] == "tool_use"
+                        && let Some(id) = block["id"].as_str()
+                    {
+                        call_owners.entry(id.to_owned()).or_insert_with(|| {
+                            (
+                                value["sessionId"].as_str().map(str::to_owned),
+                                value["agentId"].as_str().map(str::to_owned),
+                            )
+                        });
+                    }
+                }
+            }
+            let at = value
+                .get("timestamp")
+                .and_then(Value::as_str)
+                .and_then(|s| Timestamp::parse(s).ok());
+            *latest_timestamp = (*latest_timestamp).max(at);
+            let own_record = value["sessionId"]
+                .as_str()
+                .is_none_or(|id| id == activity_id.as_str());
+            if own_record {
+                transcript.activity_timestamps.extend(at);
+            }
+            if !subagent
+                && own_record
+                && let Some(blocks) = value.pointer("/message/content").and_then(Value::as_array)
+            {
+                for block in blocks {
+                    if value["type"] == "assistant"
+                        && block["type"] == "tool_use"
+                        && let (Some(id), Some(name)) =
+                            (block["id"].as_str(), block["name"].as_str())
+                    {
+                        transcript.pending.retain(|tool| tool.id != id);
+                        transcript.pending.push(PendingTool {
+                            id: id.to_owned(),
+                            name: name.to_owned(),
+                            input: block["input"].clone(),
+                        });
+                    } else if value["type"] == "user"
+                        && block["type"] == "tool_result"
+                        && let Some(id) = block["tool_use_id"].as_str()
+                    {
+                        transcript.pending.retain(|tool| tool.id != id);
+                    }
+                }
+            }
+
+            if !subagent
+                && own_record
+                && let Some(entrypoint) = value["entrypoint"].as_str()
+            {
+                transcript.entrypoint = Some(entrypoint.to_owned());
+            }
+            if !subagent
+                && value["type"] == "custom-title"
+                && value["sessionId"].as_str() == Some(id.as_str())
+                && let Some(title) = value["customTitle"].as_str()
+            {
+                let title: String = title.chars().filter(|c| !c.is_control()).collect();
+                let title = title.trim();
+                if !title.is_empty() {
+                    transcript.title = Some(title.to_owned());
+                }
+            }
+            if !subagent
+                && value["type"] == "user"
+                && value["sessionId"].as_str() == Some(id.as_str())
+                && let Some(prompt) = prompt(&value["message"]["content"])
+            {
+                transcript.asked.get_or_insert_with(|| prompt.clone());
+                if value["isMeta"] != true
+                    && value["isCompactSummary"] != true
+                    && !prompt.starts_with("[Request interrupted by user")
+                {
+                    transcript.last_asked = Some(prompt);
+                }
+            }
+            if !value
+                .get("type")
+                .and_then(Value::as_str)
+                .is_some_and(known_type)
+            {
+                skipped.push(Skipped {
+                    file: transcript.transcript.clone(),
+                    line,
+                    reason: SkipReason::UnknownType,
+                });
                 continue;
             }
-        };
-        if subagent
-            && value["type"] == "assistant"
-            && let Some(blocks) = value.pointer("/message/content").and_then(Value::as_array)
-        {
-            for block in blocks {
-                if block["type"] == "tool_use"
-                    && let Some(id) = block["id"].as_str()
-                {
-                    call_owners.entry(id.to_owned()).or_insert_with(|| {
-                        (
-                            value["sessionId"].as_str().map(str::to_owned),
-                            value["agentId"].as_str().map(str::to_owned),
-                        )
-                    });
+            if !subagent && own_record {
+                if value["type"] == "cost-state" {
+                    transcript.clean_exit = true;
+                } else if is_turn(&value) {
+                    transcript.clean_exit = false;
+                    transcript.last_turn_at = transcript.last_turn_at.max(at);
                 }
             }
-        }
-        let at = value
-            .get("timestamp")
-            .and_then(Value::as_str)
-            .and_then(|s| Timestamp::parse(s).ok());
-        latest_timestamp = latest_timestamp.max(at);
-        let own_record = value["sessionId"]
-            .as_str()
-            .is_none_or(|id| id == activity_id);
-        if own_record {
-            transcript.activity_timestamps.extend(at);
-        }
-        if !subagent
-            && own_record
-            && let Some(blocks) = value.pointer("/message/content").and_then(Value::as_array)
-        {
-            for block in blocks {
-                if value["type"] == "assistant"
-                    && block["type"] == "tool_use"
-                    && let (Some(id), Some(name)) = (block["id"].as_str(), block["name"].as_str())
-                {
-                    transcript.pending.retain(|tool| tool.id != id);
-                    transcript.pending.push(PendingTool {
-                        id: id.to_owned(),
-                        name: name.to_owned(),
-                        input: block["input"].clone(),
-                    });
-                } else if value["type"] == "user"
-                    && block["type"] == "tool_result"
-                    && let Some(id) = block["tool_use_id"].as_str()
-                {
-                    transcript.pending.retain(|tool| tool.id != id);
+            // R8: inherited records update metadata freely until an own record sets home.
+            // Path::starts_with compares whole components without filesystem access.
+            let counts = if let Some(cwd) = value.get("cwd").and_then(Value::as_str) {
+                if own_record && home_folder.is_none() {
+                    *home_folder = Some(PathBuf::from(cwd));
                 }
-            }
-        }
-
-        if !subagent
-            && own_record
-            && let Some(entrypoint) = value["entrypoint"].as_str()
-        {
-            transcript.entrypoint = Some(entrypoint.to_owned());
-        }
-        if !subagent
-            && value["type"] == "custom-title"
-            && value["sessionId"].as_str() == Some(id)
-            && let Some(title) = value["customTitle"].as_str()
-        {
-            let title: String = title.chars().filter(|c| !c.is_control()).collect();
-            let title = title.trim();
-            if !title.is_empty() {
-                transcript.title = Some(title.to_owned());
-            }
-        }
-        if !subagent
-            && value["type"] == "user"
-            && value["sessionId"].as_str() == Some(id)
-            && let Some(prompt) = prompt(&value["message"]["content"])
-        {
-            transcript.asked.get_or_insert_with(|| prompt.clone());
-            if value["isMeta"] != true
-                && value["isCompactSummary"] != true
-                && !prompt.starts_with("[Request interrupted by user")
-            {
-                transcript.last_asked = Some(prompt);
-            }
-        }
-        if !value
-            .get("type")
-            .and_then(Value::as_str)
-            .is_some_and(known_type)
-        {
-            skipped.push(Skipped {
-                file: transcript.transcript.clone(),
-                line,
-                reason: SkipReason::UnknownType,
-            });
-            continue;
-        }
-        if !subagent && own_record {
-            if value["type"] == "cost-state" {
-                transcript.clean_exit = true;
-            } else if is_turn(&value) {
-                transcript.clean_exit = false;
-                transcript.last_turn_at = transcript.last_turn_at.max(at);
-            }
-        }
-        // R8: inherited records update metadata freely until an own record sets home.
-        // Path::starts_with compares whole components without filesystem access.
-        let counts = if let Some(cwd) = value.get("cwd").and_then(Value::as_str) {
-            if own_record && home_folder.is_none() {
-                home_folder = Some(PathBuf::from(cwd));
-            }
-            let counts = home_folder
-                .as_ref()
-                .is_none_or(|home| Path::new(cwd).starts_with(home));
-            if counts {
-                transcript.cwd = Some(cwd.to_owned());
-            }
-            counts
-        } else {
-            true
-        };
-        if counts && let Some(branch) = value.get("gitBranch").and_then(Value::as_str) {
-            transcript.branch = Some(branch.to_owned());
-        }
-        if let Some(at) = at {
-            transcript.started_at.get_or_insert(at);
-            transcript.last_activity = Some(at);
-        }
-    }
-    let scan = ClaudeScan {
-        transcripts: vec![transcript.clone()],
-        ..Default::default()
-    };
-    let mut calls = invocations(root, &scan)?;
-    if subagent {
-        calls.retain_mut(|call| {
-            let Some((Some(parent), agent)) = call_owners.get(&call.invocation) else {
-                return false;
+                let counts = home_folder
+                    .as_ref()
+                    .is_none_or(|home| Path::new(cwd).starts_with(home));
+                if counts {
+                    transcript.cwd = Some(cwd.to_owned());
+                }
+                counts
+            } else {
+                true
             };
-            call.parent = parent.clone();
-            call.subagent = agent.clone();
-            true
-        });
+            if counts && let Some(branch) = value.get("gitBranch").and_then(Value::as_str) {
+                transcript.branch = Some(branch.to_owned());
+            }
+            if let Some(at) = at {
+                transcript.started_at.get_or_insert(at);
+                transcript.last_activity = Some(at);
+            }
+        }
+        self.line += self.pending[..complete]
+            .iter()
+            .filter(|b| **b == b'\n')
+            .count();
+        self.pending.drain(..complete);
+        if self.pending.capacity() > 65536 && self.pending.len() < self.pending.capacity() / 2 {
+            self.pending.shrink_to_fit();
+        }
+        Ok(())
     }
-    Ok(ParsedFile {
-        transcript,
-        skipped,
-        invocations: calls,
-        latest_timestamp,
-    })
+    pub fn result(&self) -> ParsedFile {
+        let mut calls = self.calls.result();
+        if self.subagent {
+            calls.retain_mut(|call| {
+                let Some((Some(parent), agent)) = self.call_owners.get(&call.invocation) else {
+                    return false;
+                };
+                call.parent = parent.clone();
+                call.subagent = agent.clone();
+                true
+            });
+        }
+        calls.sort_by(|a, b| {
+            (&a.at, &a.parent, &a.invocation).cmp(&(&b.at, &b.parent, &b.invocation))
+        });
+        ParsedFile {
+            transcript: self.transcript.clone(),
+            skipped: self.skipped.clone(),
+            invocations: calls,
+            latest_timestamp: self.latest_timestamp,
+        }
+    }
+}
+
+pub fn parse_file(root: &Path, path: &Path, subagent: bool) -> io::Result<ParsedFile> {
+    use std::io::Read;
+    let mut parser = Parser::new(root, path, subagent);
+    let mut file = fs::File::open(path)?;
+    let mut buffer = [0; 65536];
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        parser.feed(&buffer[..n])?;
+    }
+    Ok(parser.result())
 }
 
 /// R2/R5: local command echoes and meta messages do not resume a session.

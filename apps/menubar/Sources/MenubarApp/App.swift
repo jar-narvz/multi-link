@@ -127,6 +127,7 @@ private struct Popover: View {
         .foregroundStyle(color(palette.foreground))
         .background(color(palette.background))
         .task { await controller.popoverOpened(); await setup.refresh() }
+        .onDisappear { Task { await controller.popoverClosed() } }
     }
 }
 

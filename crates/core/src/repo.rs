@@ -96,13 +96,27 @@ mod tests {
     }
 }
 
+#[derive(Default)]
+struct Branch {
+    head: Option<String>,
+    name: Option<String>,
+}
+static BRANCHES: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Branch>>> =
+    std::sync::OnceLock::new();
+
+pub(crate) fn invalidate_place_cache<'a>(checkouts: impl IntoIterator<Item = &'a str>) {
+    if let Some(branches) = BRANCHES.get() {
+        let mut branches = branches.lock().unwrap_or_else(|e| e.into_inner());
+        for checkout in checkouts {
+            branches.remove(checkout);
+        }
+    }
+}
+
 /// Presentation metadata is deliberately excluded from Session/SessionRow JSON.
 /// Like the scanner's repo mapping, branch lookups are memoised per checkout.
 pub(crate) fn place(mode: RepoMode, session: &multi_link_model::Session) -> Option<String> {
-    use std::{
-        collections::HashMap,
-        sync::{Mutex, OnceLock},
-    };
+    use std::sync::Mutex;
     if mode == RepoMode::Fixture {
         return None;
     }
@@ -119,12 +133,6 @@ pub(crate) fn place(mode: RepoMode, session: &multi_link_model::Session) -> Opti
     }) {
         return Some(format!("worktree {name}"));
     }
-    #[derive(Default)]
-    struct Branch {
-        head: Option<String>,
-        name: Option<String>,
-    }
-    static BRANCHES: OnceLock<Mutex<HashMap<String, Branch>>> = OnceLock::new();
     let mut branches = BRANCHES
         .get_or_init(Mutex::default)
         .lock()
@@ -174,6 +182,28 @@ mod place_tests {
             .output()
             .unwrap();
         assert!(output.status.success(), "git {args:?}: {output:?}");
+    }
+
+    #[test]
+    fn config_invalidation_drops_cached_branch_without_head_change() {
+        let temp = tempfile::tempdir().unwrap();
+        git(temp.path(), &["init", "-b", "current"]);
+        let report: SessionsReport = serde_json::from_str(include_str!(
+            "../../../fixtures/expected/phase6/sessions.json"
+        ))
+        .unwrap();
+        let mut session = report.sessions[0].clone();
+        session.repo = temp.path().to_string_lossy().into_owned();
+        session.checkout = session.repo.clone();
+        session.branch = Some("recorded".into());
+        assert_eq!(place(RepoMode::Real, &session).as_deref(), Some("current"));
+        std::fs::write(
+            temp.path().join(".git/config"),
+            "[core]\nrepositoryformatversion = 999\n",
+        )
+        .unwrap();
+        super::invalidate_place_cache([session.checkout.as_str()]);
+        assert_eq!(place(RepoMode::Real, &session).as_deref(), Some("recorded"));
     }
 
     #[test]
@@ -267,6 +297,8 @@ pub(crate) mod test_counts {
         pub git: usize,
         pub liveness: usize,
         pub snapshot: usize,
+        pub watch_lstat: usize,
+        pub watch_stat: usize,
     }
     thread_local! { static COUNTS: RefCell<Counts> = RefCell::default(); }
     pub fn with<T>(f: impl FnOnce(&mut Counts) -> T) -> T {

@@ -66,7 +66,12 @@ public final class AppController {
         else { model.updatePermission(await permission.canDeliver()) }
     }
 
-    public func popoverOpened() async { await watcher?.refreshPermission() }
+    public func popoverOpened() async {
+        await watcher?.setPopoverOpen(true)
+        await watcher?.refreshPermission()
+    }
+
+    public func popoverClosed() async { await watcher?.setPopoverOpen(false) }
 
     public func activate(_ row: RowPresentation) async {
         switch row.action {

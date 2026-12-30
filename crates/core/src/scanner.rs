@@ -82,16 +82,177 @@ impl ProcessProbe for BatchProcessProbe {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ParseStats {
     pub files: usize,
+    /// Bytes fed to parsers; excludes metadata and sample-validation I/O.
     pub bytes: u64,
 }
 
-/// Assumes fine-grained mtime (APFS: nanoseconds). On a 1 s mtime filesystem a
-/// same-length, same-inode rewrite within one second would be missed.
+/// File identity includes change time, so restored mtimes cannot hide rewrites.
 #[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Stamp {
     len: u64,
     modified: SystemTime,
     inode: u64,
+    device: u64,
+    changed: (i64, i64),
+    mode: u32,
+}
+
+// Each harness retains at most eight recently grown transcripts, with a total
+// 32 MiB budget for serialized parser state plus samples (collection overhead is
+// additional). There is no transcript-size limit. Large discardable records need
+// not occupy retained state. Over-budget states are returned but not retained.
+const RESUME_SLOTS: usize = 8;
+const RESUME_BUDGET: usize = 32 * 1024 * 1024;
+const SAMPLE_HEAD: u64 = 4096;
+const SAMPLE_TAIL: u64 = 65536;
+struct Resume<P> {
+    path: PathBuf,
+    stamp: Stamp,
+    samples: Samples,
+    parser: P,
+    weight: usize,
+}
+struct ResumeCache<P> {
+    entries: std::collections::VecDeque<Resume<P>>,
+    weight: usize,
+}
+impl<P> Default for ResumeCache<P> {
+    fn default() -> Self {
+        Self {
+            entries: Default::default(),
+            weight: 0,
+        }
+    }
+}
+impl<P> ResumeCache<P> {
+    fn take(&mut self, path: &Path) -> Option<Resume<P>> {
+        let index = self.entries.iter().position(|r| r.path == path)?;
+        let entry = self.entries.remove(index)?;
+        self.weight -= entry.weight;
+        Some(entry)
+    }
+    fn prune(&mut self) {
+        self.entries.retain(|r| r.path.exists());
+        self.weight = self.entries.iter().map(|r| r.weight).sum();
+    }
+}
+#[derive(PartialEq, Eq)]
+struct Samples {
+    head: Vec<u8>,
+    tail: Vec<u8>,
+}
+impl Samples {
+    fn read(file: &mut fs::File, len: u64) -> io::Result<Self> {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut head = vec![0; len.min(SAMPLE_HEAD) as usize];
+        file.seek(SeekFrom::Start(0))?;
+        file.read_exact(&mut head)?;
+        let tail_len = len.min(SAMPLE_TAIL);
+        let mut tail = vec![0; tail_len as usize];
+        file.seek(SeekFrom::Start(len - tail_len))?;
+        file.read_exact(&mut tail)?;
+        Ok(Self { head, tail })
+    }
+    fn bytes(&self) -> usize {
+        self.head.len() + self.tail.len()
+    }
+}
+trait TranscriptParser {
+    fn feed(&mut self, bytes: &[u8]) -> io::Result<()>;
+    fn state_bytes(&self) -> usize;
+}
+impl TranscriptParser for multi_link_claude::Parser {
+    fn feed(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.feed(bytes)
+    }
+    fn state_bytes(&self) -> usize {
+        self.state_bytes()
+    }
+}
+impl TranscriptParser for multi_link_codex::Parser {
+    fn feed(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.feed(bytes)
+    }
+    fn state_bytes(&self) -> usize {
+        self.state_bytes()
+    }
+}
+
+/// Append-only heuristic: compare the first 4 KiB and the last 64 KiB before
+/// the old end, plus device/inode and growth. An in-place middle edit outside
+/// both samples combined with growth is missed until restart.
+fn resume_read<P: TranscriptParser>(
+    saved: &mut ResumeCache<P>,
+    path: &Path,
+    new: impl FnOnce() -> P,
+) -> io::Result<(P, Option<ResumeWitness>, u64)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let previous = saved.take(path);
+    let mut file = fs::File::open(path)?;
+    let stamp = Stamp::from_metadata(&file.metadata()?)?;
+    let mut reused = 0;
+    let mut parser = None;
+    if let Some(old) = previous
+        && stamp.device == old.stamp.device
+        && stamp.inode == old.stamp.inode
+        && stamp.len > old.stamp.len
+        && Samples::read(&mut file, old.stamp.len)? == old.samples
+    {
+        reused = old.stamp.len;
+        parser = Some(old.parser);
+    }
+    file.seek(SeekFrom::Start(reused))?;
+    let mut parser = parser.unwrap_or_else(new);
+    let mut remaining = stamp.len - reused;
+    let mut buffer = [0; 65536];
+    while remaining > 0 {
+        let n = remaining.min(buffer.len() as u64) as usize;
+        file.read_exact(&mut buffer[..n])?;
+        parser.feed(&buffer[..n])?;
+        remaining -= n as u64;
+    }
+    let samples = Samples::read(&mut file, stamp.len)?;
+    // Growth during this read is normal. Keep exactly the original end and
+    // stamp; the next tick must see and parse any later bytes.
+    for after in [Stamp::from_metadata(&file.metadata()?)?, Stamp::read(path)?] {
+        if after.device != stamp.device || after.inode != stamp.inode || after.len < stamp.len {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "transcript identity or length changed",
+            ));
+        }
+    }
+    Ok((parser, Some(ResumeWitness { stamp, samples }), reused))
+}
+struct ResumeWitness {
+    stamp: Stamp,
+    samples: Samples,
+}
+fn save_resume<P: TranscriptParser>(
+    saved: &mut ResumeCache<P>,
+    path: &Path,
+    parser: P,
+    witness: Option<ResumeWitness>,
+) {
+    let Some(w) = witness else {
+        return;
+    };
+    let weight = parser.state_bytes().saturating_add(w.samples.bytes());
+    if weight > RESUME_BUDGET {
+        return;
+    }
+    while saved.entries.len() >= RESUME_SLOTS || saved.weight + weight > RESUME_BUDGET {
+        let old = saved.entries.pop_front().unwrap();
+        saved.weight -= old.weight;
+    }
+    saved.weight += weight;
+    saved.entries.push_back(Resume {
+        path: path.to_owned(),
+        stamp: w.stamp,
+        samples: w.samples,
+        parser,
+        weight,
+    });
 }
 
 struct Cache<T>(HashMap<PathBuf, (Stamp, T)>);
@@ -104,11 +265,16 @@ impl<T> Default for Cache<T> {
 
 impl Stamp {
     fn read(path: &Path) -> io::Result<Self> {
-        let meta = fs::metadata(path)?;
+        Self::from_metadata(&fs::metadata(path)?)
+    }
+    fn from_metadata(meta: &fs::Metadata) -> io::Result<Self> {
         Ok(Self {
             len: meta.len(),
             modified: meta.modified()?,
             inode: meta.ino(),
+            device: meta.dev(),
+            changed: (meta.ctime(), meta.ctime_nsec()),
+            mode: meta.mode(),
         })
     }
 }
@@ -131,6 +297,9 @@ impl<T: Clone> Cache<T> {
             len: meta.len(),
             modified: meta.modified()?,
             inode: meta.ino(),
+            device: meta.dev(),
+            changed: (meta.ctime(), meta.ctime_nsec()),
+            mode: meta.mode(),
         };
         if let Some((old, value)) = self.0.get(path)
             && old == &stamp
@@ -144,6 +313,46 @@ impl<T: Clone> Cache<T> {
         let value = parse()?;
         self.0.insert(path.to_owned(), (stamp, value.clone()));
         Ok(value)
+    }
+
+    fn read_transcript<P: TranscriptParser>(
+        &mut self,
+        path: &Path,
+        stats: &mut ParseStats,
+        saved: &mut ResumeCache<P>,
+        new: impl FnOnce() -> P,
+        result: impl FnOnce(&P) -> T,
+        full: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
+        let stamp = Stamp::read(path).inspect_err(|_| {
+            self.0.remove(path);
+            saved.take(path);
+        })?;
+        if let Some((old, value)) = self.0.get(path)
+            && old == &stamp
+        {
+            return Ok(value.clone());
+        }
+        self.0.remove(path);
+        stats.files += 1;
+        match resume_read(saved, path, new) {
+            Ok((parser, Some(witness), reused)) => {
+                stats.bytes += witness.stamp.len - reused;
+                let value = result(&parser);
+                // Only the captured, parsed end is cached, even if the file grew.
+                self.0
+                    .insert(path.to_owned(), (witness.stamp.clone(), value.clone()));
+                save_resume(saved, path, parser, Some(witness));
+                Ok(value)
+            }
+            _ => {
+                // Shrink, replace, short read or a speculative I/O failure uses
+                // exactly one legacy full parse. No new report error path or
+                // reusable stamp can escape from the failed incremental read.
+                stats.bytes += stamp.len;
+                full()
+            }
+        }
     }
 
     fn prune(&mut self) {
@@ -186,12 +395,18 @@ pub struct Scanner {
     #[cfg(test)]
     pub(crate) live_reads: Vec<String>,
     claude: Cache<ParsedFile>,
+    claude_resume: ResumeCache<multi_link_claude::Parser>,
+    codex_resume: ResumeCache<multi_link_codex::Parser>,
     records: Cache<Option<SessionRecord>>,
     app_records: Cache<AppRecordRead>,
     codex: Cache<(Option<Rollout>, Vec<Skipped>)>,
     hooks: Cache<crate::hook::Records>,
     hook_summary: HookSummary,
     outputs: Cache<String>,
+    output_paths: HashSet<PathBuf>,
+    watch_git: Option<[u64; 2]>,
+    watch_probe: Option<BatchProcessProbe>,
+    watch_parses: ParseStats,
     repos: HashMap<String, crate::RepoPaths>,
     pub stats: ParseStats,
     pub diagnostics: Vec<String>,
@@ -310,6 +525,199 @@ enum ParsedJob {
 }
 
 impl Scanner {
+    fn adopt_root(&mut self, root: &Path) {
+        if self.root.as_deref() != Some(root) {
+            *self = Self {
+                root: Some(root.to_owned()),
+                parse_threads: self.parse_threads,
+                progress: self.progress.clone(),
+                #[cfg(test)]
+                after_prefill: self.after_prefill,
+                #[cfg(test)]
+                reverse_parses: self.reverse_parses,
+                ..Default::default()
+            };
+        }
+    }
+
+    // Refresh the small record cache using metadata already read for this key.
+    // New/changed pid identities join the one liveness batch before assembly.
+    fn watch_records(&mut self, root: &Path, files: &mut Vec<[u64; 2]>) -> Option<()> {
+        let directory = root.join(".claude/sessions");
+        let kind = watch_file(&directory, files)?;
+        if !kind.dir {
+            if !kind.exists {
+                self.records.0.clear();
+            }
+            return if kind.exists { None } else { Some(()) };
+        }
+        let mut present = HashSet::new();
+        for entry in fs::read_dir(&directory).ok()? {
+            let path = entry.ok()?.path();
+            let kind = watch_file(&path, files)?;
+            if !extension(&path, "json") {
+                continue;
+            }
+            let Some(stamp) = kind.stamp else {
+                self.records.0.remove(&path);
+                continue;
+            };
+            if !self
+                .records
+                .0
+                .get(&path)
+                .is_some_and(|(old, _)| old == &stamp)
+            {
+                let record = multi_link_claude::read_session_record(root, &path);
+                self.watch_parses.files += 1;
+                self.watch_parses.bytes += stamp.len;
+                self.records.0.insert(path.clone(), (stamp, record));
+            }
+            present.insert(path);
+        }
+        self.records.0.retain(|path, _| present.contains(path));
+        Some(())
+    }
+
+    /// A conservative identity of all dashboard sources, including missing files.
+    /// Errors other than absence disable reuse, so a recovery cannot stay hidden.
+    pub fn watch_fingerprint(
+        &mut self,
+        root: &Path,
+        options: &Options<'_>,
+        sessions: &[multi_link_model::Session],
+    ) -> Option<[u64; 2]> {
+        self.adopt_root(root);
+        self.watch_probe = None;
+        self.watch_parses = ParseStats::default();
+        self.watch_fingerprint_inner(root, options, sessions)
+    }
+
+    pub fn end_watch_sample(&mut self) {
+        self.watch_probe = None;
+    }
+
+    fn watch_fingerprint_inner(
+        &mut self,
+        root: &Path,
+        options: &Options<'_>,
+        sessions: &[multi_link_model::Session],
+    ) -> Option<[u64; 2]> {
+        let mut files = Vec::new();
+        // The effective offset is checked by the UI source too; record system
+        // timezone changes even when today's offset happens to stay the same.
+        files.push(watch_hash(&("timezone", std::env::var_os("TZ"))));
+        watch_file(Path::new("/etc/localtime"), &mut files)?;
+        watch_tree(&root.join(".claude/projects"), 3, true, &mut files)?;
+        self.watch_records(root, &mut files)?;
+        watch_tree(&root.join(".codex/sessions"), usize::MAX, false, &mut files)?;
+        watch_tree(
+            &root.join("Library/Application Support/Claude/claude-code-sessions"),
+            2,
+            true,
+            &mut files,
+        )?;
+        let state = if options.repo_mode == RepoMode::Fixture {
+            root.join(".multi-link")
+        } else {
+            options.state_dir.clone()
+        };
+        watch_tree(&state.join("hook"), 0, false, &mut files)?;
+        for path in &self.output_paths {
+            watch_file(path, &mut files)?;
+        }
+        let repos: HashSet<_> = sessions.iter().map(|s| s.repo.as_str()).collect();
+        for repo in repos {
+            for name in ["PLAN.md", "PROGRESS.md"] {
+                watch_file(&Path::new(repo).join(name), &mut files)?;
+                if let Some(folder) = crate::overview::plan_folder(root, options.repo_mode, repo)
+                    && folder != Path::new(repo)
+                {
+                    watch_file(&folder.join(name), &mut files)?;
+                }
+            }
+        }
+        let mut git = Vec::new();
+        if options.repo_mode == RepoMode::Real {
+            let mut cwds: HashSet<_> = sessions.iter().map(|s| s.cwd.as_str()).collect();
+            cwds.extend(self.repos.keys().map(String::as_str));
+            let mut ancestors = HashSet::new();
+            for cwd in cwds {
+                watch_cwd_with_ancestors(Path::new(cwd), &mut git, &mut ancestors)?;
+            }
+            let home = std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| root.to_owned());
+            let xdg = std::env::var_os("XDG_CONFIG_HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| home.join(".config"));
+            for config in [
+                root.join(".gitconfig"),
+                root.join(".config/git/config"),
+                home.join(".gitconfig"),
+                xdg.join("git/config"),
+                PathBuf::from("/etc/gitconfig"),
+                PathBuf::from("/opt/homebrew/etc/gitconfig"),
+                PathBuf::from("/usr/local/etc/gitconfig"),
+            ]
+            .into_iter()
+            .collect::<HashSet<_>>()
+            {
+                watch_config(&config, &mut git)?;
+            }
+        }
+        let git_key = watch_key(&mut git);
+        if self.watch_git != Some(git_key) {
+            crate::repo::invalidate_place_cache(
+                self.repos
+                    .values()
+                    .filter_map(|r| r.checkout.to_str())
+                    .chain(sessions.iter().map(|s| s.checkout.as_str())),
+            );
+            self.repos.clear();
+            self.watch_git = Some(git_key);
+        }
+        files.extend(git);
+        let requests: Vec<_> = self
+            .records
+            .0
+            .values()
+            .filter_map(|(_, r)| r.as_ref())
+            .map(|r| (r.pid, r.proc_start.as_str()))
+            .collect();
+        let live = options.probe.batch(&requests);
+        self.watch_probe = Some(BatchProcessProbe {
+            results: requests
+                .iter()
+                .zip(&live)
+                .map(|((pid, start), live)| ((*pid, (*start).to_owned()), *live))
+                .collect(),
+        });
+        for (request, live) in requests.iter().zip(live) {
+            let state = match live {
+                Liveness::Alive => 0_u8,
+                Liveness::Gone => 1,
+                Liveness::Unavailable => 2,
+            };
+            files.push(watch_hash(&("live", request, state)));
+        }
+        Some(watch_key(&mut files))
+    }
+
+    /// Clock boundaries not represented by the visible rows (notably hook expiry).
+    pub fn watch_deadline(&self, now: Timestamp) -> i64 {
+        let mut next = now.epoch_ms() + 60_000;
+        for (_, records) in self.hooks.0.values() {
+            for record in &records.records {
+                let deadline = record.at.epoch_ms() + 86_400_001;
+                if deadline > now.epoch_ms() {
+                    next = next.min(deadline);
+                }
+            }
+        }
+        next
+    }
+
     /// Override the worker count for deterministic equivalence tests.
     #[doc(hidden)]
     pub fn with_parse_threads(n: usize) -> Self {
@@ -354,6 +762,9 @@ impl Scanner {
                 .is_some_and(|root| pass.matches(root, options))
         {
             return pass.probe.clone();
+        }
+        if let Some(sample) = &self.watch_probe {
+            return sample.clone();
         }
         let requests: Vec<_> = inputs
             .claude
@@ -444,7 +855,9 @@ impl Scanner {
                         {
                             continue;
                         }
-                        self.claude.0.remove(&path);
+                        if self.claude.0.contains_key(&path) {
+                            continue;
+                        }
                         jobs.push(ParseJob::Claude(path, stamp, subagent));
                     }
                 }
@@ -460,7 +873,9 @@ impl Scanner {
                 {
                     continue;
                 }
-                self.codex.0.remove(&path);
+                if self.codex.0.contains_key(&path) {
+                    continue;
+                }
                 jobs.push(ParseJob::Codex(path, stamp));
             }
         }
@@ -565,24 +980,15 @@ impl Scanner {
         {
             return Ok(pass.inputs.copy());
         }
-        if self.root.as_deref() != Some(root) {
-            *self = Self {
-                root: Some(root.to_owned()),
-                parse_threads: self.parse_threads,
-                progress: self.progress.clone(),
-                #[cfg(test)]
-                after_prefill: self.after_prefill,
-                #[cfg(test)]
-                reverse_parses: self.reverse_parses,
-                ..Default::default()
-            };
-        }
+        self.adopt_root(root);
         self.directories.clear();
         self.rollout_manifest = None;
         self.app_manifest = None;
         self.resolver_scan = None;
-        self.stats = ParseStats::default();
+        self.stats = std::mem::take(&mut self.watch_parses);
         self.diagnostics.clear();
+        self.claude_resume.prune();
+        self.codex_resume.prune();
         self.claude.prune();
         self.records.prune();
         self.app_records.prune();
@@ -684,9 +1090,15 @@ impl Scanner {
                 let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
                     continue;
                 };
-                let parsed = match self.claude.read(&path, &mut self.stats, || {
-                    multi_link_claude::parse_file(root, &path, false)
-                }) {
+                let parsed = self.claude.read_transcript(
+                    &path,
+                    &mut self.stats,
+                    &mut self.claude_resume,
+                    || multi_link_claude::Parser::new(root, &path, false),
+                    multi_link_claude::Parser::result,
+                    || multi_link_claude::parse_file(root, &path, false),
+                );
+                let parsed = match parsed {
                     Ok(parsed) => parsed,
                     Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
                     Err(error) => return Err(error),
@@ -707,9 +1119,15 @@ impl Scanner {
                     else {
                         continue;
                     };
-                    let parsed = match self.claude.read(&subpath, &mut self.stats, || {
-                        multi_link_claude::parse_file(root, &subpath, true)
-                    }) {
+                    let parsed = self.claude.read_transcript(
+                        &subpath,
+                        &mut self.stats,
+                        &mut self.claude_resume,
+                        || multi_link_claude::Parser::new(root, &subpath, true),
+                        multi_link_claude::Parser::result,
+                        || multi_link_claude::parse_file(root, &subpath, true),
+                    );
+                    let parsed = match parsed {
                         Ok(parsed) => parsed,
                         Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
                         Err(error) => return Err(error),
@@ -801,10 +1219,24 @@ impl Scanner {
         for path in paths {
             // Preserve partial skips even when a rollout read fails.
             let mut skipped = Vec::new();
-            let parsed = self.codex.read(&path, &mut self.stats, || {
-                let rollout = multi_link_codex::parse_file(root, &path, &mut skipped)?;
-                Ok((rollout, skipped.clone()))
-            });
+            let parsed = if path.extension().is_some_and(|e| e == "zst") {
+                self.codex.read(&path, &mut self.stats, || {
+                    let rollout = multi_link_codex::parse_file(root, &path, &mut skipped)?;
+                    Ok((rollout, skipped.clone()))
+                })
+            } else {
+                self.codex.read_transcript(
+                    &path,
+                    &mut self.stats,
+                    &mut self.codex_resume,
+                    || multi_link_codex::Parser::new(root, &path),
+                    multi_link_codex::Parser::result,
+                    || {
+                        let rollout = multi_link_codex::parse_file(root, &path, &mut skipped)?;
+                        Ok((rollout, skipped.clone()))
+                    },
+                )
+            };
             match parsed {
                 Ok((rollout, skips)) => {
                     codex.rollouts.extend(rollout);
@@ -978,24 +1410,44 @@ impl Scanner {
         options: &Options<'_>,
         inputs: Inputs,
     ) -> io::Result<(SessionsOutput, LinksOutput)> {
-        let (links, conflicts) = crate::link::resolve(
+        let (links, conflicts) = self.resolve_links(root, options, &inputs)?;
+        self.assemble_links(options, inputs, links, conflicts)
+    }
+
+    fn resolve_links(
+        &mut self,
+        root: &Path,
+        options: &Options<'_>,
+        inputs: &Inputs,
+    ) -> io::Result<(Vec<multi_link_model::Link>, usize)> {
+        crate::link::resolve(
             root,
             options.repo_mode,
             &inputs.invocations,
             &inputs.codex.rollouts,
             &inputs.hooks,
             &mut |path| {
+                self.output_paths.insert(path.to_owned());
                 self.outputs
                     .read(path, &mut self.stats, || fs::read_to_string(path))
                     .ok()
             },
-        )?;
+        )
+    }
+
+    fn assemble_links(
+        &mut self,
+        options: &Options<'_>,
+        inputs: Inputs,
+        links: Vec<multi_link_model::Link>,
+        conflicts: usize,
+    ) -> io::Result<(SessionsOutput, LinksOutput)> {
         let sessions = self.assemble(options, inputs)?;
         let links = crate::links::assemble(&sessions, links, conflicts)?;
         Ok((sessions, links))
     }
 
-    /// Assemble the dashboard window and all-time history independently.
+    /// Share discovery and resolved links between window and all-time assemblies.
     pub fn overview_all(
         &mut self,
         root: &Path,
@@ -1014,7 +1466,9 @@ impl Scanner {
             state_dir: options.state_dir.clone(),
             ..window
         };
-        let (window_sessions, window_links) = self.refresh_inputs(root, &window, inputs.copy())?;
+        let (links, conflicts) = self.resolve_links(root, options, &inputs)?;
+        let (window_sessions, window_links) =
+            self.assemble_links(&window, inputs.copy(), links.clone(), conflicts)?;
         let mut report = crate::overview::build(
             root,
             options.repo_mode,
@@ -1028,7 +1482,7 @@ impl Scanner {
             sessions: window_sessions,
             links: window_links,
         };
-        let (sessions, links) = self.refresh_inputs(root, &all, inputs)?;
+        let (sessions, links) = self.assemble_links(&all, inputs, links, conflicts)?;
         Ok((overview, sessions, links))
     }
 
@@ -1066,6 +1520,203 @@ fn relative(root: &Path, path: &Path) -> String {
         .unwrap_or(path)
         .to_string_lossy()
         .into_owned()
+}
+
+// Process-local, independently keyed hashes avoid formatting a String per file.
+// Both independent 64-bit results must collide for a false cache hit. Inputs are
+// local non-adversarial metadata; a 128-bit accidental collision is negligible.
+// This is disposable in-memory reuse, not a persistent identity or security check.
+fn watch_hash(value: &impl std::hash::Hash) -> [u64; 2] {
+    use std::{collections::hash_map::RandomState, hash::BuildHasher, sync::OnceLock};
+    static SEEDS: OnceLock<[RandomState; 2]> = OnceLock::new();
+    let seeds = SEEDS.get_or_init(|| [RandomState::new(), RandomState::new()]);
+    [seeds[0].hash_one(value), seeds[1].hash_one(value)]
+}
+fn watch_key(records: &mut Vec<[u64; 2]>) -> [u64; 2] {
+    records.sort_unstable();
+    records.dedup();
+    watch_hash(records)
+}
+fn watch_config(path: &Path, files: &mut Vec<[u64; 2]>) -> Option<()> {
+    watch_git_file(path, files);
+    Some(())
+}
+fn watch_git_file(path: &Path, files: &mut Vec<[u64; 2]>) -> Option<WatchKind> {
+    let kind = watch_metadata(path, files, true);
+    if kind.is_none() {
+        files.push(watch_hash(&("git-unavailable", path)));
+    }
+    kind
+}
+#[cfg(test)]
+fn watch_cwd(cwd: &Path, files: &mut Vec<[u64; 2]>) -> Option<()> {
+    watch_cwd_with_ancestors(cwd, files, &mut HashSet::new())
+}
+fn watch_cwd_with_ancestors(
+    cwd: &Path,
+    files: &mut Vec<[u64; 2]>,
+    ancestors: &mut HashSet<PathBuf>,
+) -> Option<()> {
+    let canonical = cwd.canonicalize();
+    files.push(watch_hash(&(
+        "canonical",
+        cwd,
+        canonical.as_ref().map_err(|e| (e.kind(), e.raw_os_error())),
+    )));
+    files.push(watch_hash(&(
+        "cwd",
+        cwd,
+        fs::metadata(cwd)
+            .map(|m| (m.dev(), m.ino(), m.mode()))
+            .map_err(|e| (e.kind(), e.raw_os_error())),
+    )));
+    for base in std::iter::once(cwd).chain(canonical.as_deref().ok()) {
+        for parent in base.ancestors() {
+            if !ancestors.insert(parent.to_path_buf()) {
+                continue;
+            }
+            let dot = parent.join(".git");
+            let kind = watch_git_file(&dot, files);
+            let redirected = if kind.is_some_and(|kind| kind.file) {
+                match fs::read_to_string(&dot) {
+                    Ok(text) => {
+                        let Some(gitdir) = text.trim().strip_prefix("gitdir: ") else {
+                            continue;
+                        };
+                        Some(parent.join(gitdir))
+                    }
+                    Err(_) => continue,
+                }
+            } else {
+                None
+            };
+            let directory = redirected.as_deref().unwrap_or(&dot);
+            if redirected.is_some() {
+                watch_git_file(directory, files);
+            }
+            for name in ["HEAD", "commondir", "config", "config.worktree"] {
+                watch_git_file(&directory.join(name), files);
+            }
+            if let Ok(common) = fs::read_to_string(directory.join("commondir")) {
+                let common = directory.join(common.trim());
+                watch_git_file(&common, files);
+                for name in ["HEAD", "config", "config.worktree"] {
+                    watch_git_file(&common.join(name), files);
+                }
+            }
+        }
+    }
+    Some(())
+}
+#[derive(Clone, Default)]
+struct WatchKind {
+    dir: bool,
+    link: bool,
+    exists: bool,
+    file: bool,
+    stamp: Option<Stamp>,
+}
+
+fn watch_file(path: &Path, files: &mut Vec<[u64; 2]>) -> Option<WatchKind> {
+    watch_metadata(path, files, false)
+}
+fn watch_metadata(path: &Path, files: &mut Vec<[u64; 2]>, git: bool) -> Option<WatchKind> {
+    #[cfg(test)]
+    crate::repo::test_counts::with(|c| c.watch_lstat += 1);
+    let link = match fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            files.push(watch_hash(&("missing", path)));
+            return Some(WatchKind::default());
+        }
+        Err(_) => return None,
+    };
+    watch_stamp(path, &link, git, false, files);
+    let symlink = link.file_type().is_symlink();
+    if !symlink {
+        return Some(WatchKind {
+            dir: link.is_dir(),
+            link: false,
+            exists: true,
+            file: link.is_file(),
+            stamp: Stamp::from_metadata(&link).ok(),
+        });
+    }
+    #[cfg(test)]
+    crate::repo::test_counts::with(|c| c.watch_stat += 1);
+    match fs::metadata(path) {
+        Ok(target) => {
+            watch_stamp(path, &target, git, true, files);
+            Some(WatchKind {
+                dir: target.is_dir(),
+                link: true,
+                exists: true,
+                file: target.is_file(),
+                stamp: Stamp::from_metadata(&target).ok(),
+            })
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            files.push(watch_hash(&("missing-target", path)));
+            Some(WatchKind {
+                link: true,
+                ..Default::default()
+            })
+        }
+        Err(_) => None,
+    }
+}
+fn watch_stamp(path: &Path, m: &fs::Metadata, git: bool, target: bool, files: &mut Vec<[u64; 2]>) {
+    if git && m.is_dir() {
+        // .git (including linked/common dirs) may change on every git write.
+        // Track identity only; HEAD/config/commondir retain their full stamps.
+        files.push(watch_hash(&(
+            "git-directory",
+            path,
+            target,
+            m.dev(),
+            m.ino(),
+            m.mode() & 0o170000,
+        )));
+    } else {
+        files.push(watch_hash(&(
+            "stamp",
+            path,
+            target,
+            m.dev(),
+            m.ino(),
+            m.len(),
+            m.mtime(),
+            m.mtime_nsec(),
+            m.ctime(),
+            m.ctime_nsec(),
+            m.mode(),
+            m.uid(),
+        )));
+    }
+}
+fn watch_tree(path: &Path, depth: usize, symlinks: bool, files: &mut Vec<[u64; 2]>) -> Option<()> {
+    let kind = watch_file(path, files)?;
+    watch_children(path, depth, symlinks, kind, files)
+}
+fn watch_children(
+    path: &Path,
+    depth: usize,
+    symlinks: bool,
+    kind: WatchKind,
+    files: &mut Vec<[u64; 2]>,
+) -> Option<()> {
+    if !kind.dir {
+        return if kind.exists { None } else { Some(()) };
+    }
+    let entries = fs::read_dir(path).ok()?;
+    for entry in entries {
+        let path = entry.ok()?.path();
+        let kind = watch_file(&path, files)?;
+        if depth > 0 && kind.dir && (!kind.link || symlinks) {
+            watch_children(&path, depth.saturating_sub(1), symlinks, kind, files)?;
+        }
+    }
+    Some(())
 }
 
 fn read_directory(path: &Path) -> io::Result<fs::ReadDir> {
@@ -1182,6 +1833,737 @@ mod tests {
     use super::*;
     use crate::{FixtureProcessProbe, Liveness, ProcessProbe};
     use std::{cell::Cell, io::Write, time::Duration};
+
+    struct TestParser {
+        bytes: usize,
+        during_read: Option<Box<dyn FnOnce()>>,
+    }
+    impl TranscriptParser for TestParser {
+        fn state_bytes(&self) -> usize {
+            self.bytes
+        }
+        fn feed(&mut self, bytes: &[u8]) -> io::Result<()> {
+            self.bytes += bytes.len();
+            if let Some(change) = self.during_read.take() {
+                change();
+            }
+            Ok(())
+        }
+    }
+    #[test]
+    fn resume_cache_limits_entries_and_total_state_and_keeps_parsed_stamp() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("source");
+        fs::write(&path, b"old\n").unwrap();
+        let target = path.clone();
+        let mut saved = ResumeCache::default();
+        let mut cache = Cache::<usize>::default();
+        let mut stats = ParseStats::default();
+        let value = cache
+            .read_transcript(
+                &path,
+                &mut stats,
+                &mut saved,
+                || TestParser {
+                    bytes: 0,
+                    during_read: Some(Box::new(move || {
+                        fs::OpenOptions::new()
+                            .append(true)
+                            .open(target)
+                            .unwrap()
+                            .write_all(b"new\n")
+                            .unwrap();
+                    })),
+                },
+                |parser| parser.bytes,
+                || panic!("ordinary append must not fall back"),
+            )
+            .unwrap();
+        assert_eq!(value, 4);
+        assert_eq!(cache.0[&path].0.len, 4);
+        let value = cache
+            .read_transcript(
+                &path,
+                &mut stats,
+                &mut saved,
+                || TestParser {
+                    bytes: 0,
+                    during_read: None,
+                },
+                |parser| parser.bytes,
+                || panic!("ordinary append must resume"),
+            )
+            .unwrap();
+        assert_eq!(value, 8);
+        assert_eq!(cache.0[&path].0.len, 8);
+        assert_eq!(stats.bytes, 8);
+        for i in 0..10 {
+            let candidate = root.path().join(format!("file-{i}"));
+            let stamp = Stamp::read(&path).unwrap();
+            save_resume(
+                &mut saved,
+                &candidate,
+                TestParser {
+                    bytes: 5 * 1024 * 1024,
+                    during_read: None,
+                },
+                Some(ResumeWitness {
+                    stamp,
+                    samples: Samples {
+                        head: vec![],
+                        tail: vec![],
+                    },
+                }),
+            );
+            assert!(saved.entries.len() <= RESUME_SLOTS);
+            assert!(saved.weight <= RESUME_BUDGET);
+        }
+        assert!(saved.entries.front().unwrap().path.ends_with("file-4"));
+        let mut small = ResumeCache::default();
+        for i in 0..10 {
+            save_resume(
+                &mut small,
+                &root.path().join(format!("small-{i}")),
+                TestParser {
+                    bytes: 1,
+                    during_read: None,
+                },
+                Some(ResumeWitness {
+                    stamp: Stamp::read(&path).unwrap(),
+                    samples: Samples {
+                        head: vec![],
+                        tail: vec![],
+                    },
+                }),
+            );
+        }
+        assert_eq!(small.entries.len(), 8);
+        assert!(small.entries.front().unwrap().path.ends_with("small-2"));
+    }
+
+    #[test]
+    fn resume_races_fall_back_once_without_caching_an_unparsed_stamp() {
+        for mutation in 0..3 {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("transcript");
+            fs::write(&path, vec![b' '; 128 * 1024]).unwrap();
+            let target = path.clone();
+            let mut saved = ResumeCache::default();
+            let mut cache = Cache::<usize>::default();
+            let mut stats = ParseStats::default();
+            let full_reads = Cell::new(0);
+            let result = cache
+                .read_transcript(
+                    &path,
+                    &mut stats,
+                    &mut saved,
+                    || TestParser {
+                        bytes: 0,
+                        during_read: Some(Box::new(move || {
+                            if mutation == 1 {
+                                let replacement = target.with_extension("new");
+                                fs::write(&replacement, b"{}\n").unwrap();
+                                fs::rename(replacement, target).unwrap();
+                            } else {
+                                fs::write(target, b"{}\n").unwrap();
+                            }
+                        })),
+                    },
+                    |parser| parser.bytes,
+                    || {
+                        full_reads.set(full_reads.get() + 1);
+                        multi_link_claude::parse_file(root.path(), &path, false)?;
+                        Ok(fs::metadata(&path)?.len() as usize)
+                    },
+                )
+                .unwrap();
+            assert_eq!(result, 3);
+            assert_eq!(full_reads.get(), 1);
+            assert!(!cache.0.contains_key(&path));
+        }
+    }
+
+    #[test]
+    fn append_during_resume_read_keeps_exact_parsed_end() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("transcript");
+        fs::write(&path, b"old\n").unwrap();
+        let target = path.clone();
+        let mut saved = ResumeCache::default();
+        let (parser, witness, reused) = resume_read(&mut saved, &path, || TestParser {
+            bytes: 0,
+            during_read: Some(Box::new(move || {
+                fs::OpenOptions::new()
+                    .append(true)
+                    .open(target)
+                    .unwrap()
+                    .write_all(b"new\n")
+                    .unwrap();
+            })),
+        })
+        .unwrap();
+        assert_eq!(parser.bytes, 4);
+        assert_eq!(reused, 0);
+        assert_eq!(witness.as_ref().unwrap().stamp.len, 4);
+        save_resume(&mut saved, &path, parser, witness);
+        let (parser, witness, reused) = resume_read(&mut saved, &path, || TestParser {
+            bytes: 0,
+            during_read: None,
+        })
+        .unwrap();
+        assert_eq!(parser.bytes, 8);
+        assert_eq!(reused, 4);
+        assert_eq!(witness.unwrap().stamp.len, 8);
+    }
+    #[test]
+    fn resume_witness_is_sampled_and_large_files_are_supported() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("transcript");
+        fs::write(&path, vec![b'x'; 256 * 1024]).unwrap();
+        let mut saved = ResumeCache::default();
+        let (_, witness, _) = resume_read(&mut saved, &path, || TestParser {
+            bytes: 0,
+            during_read: None,
+        })
+        .unwrap();
+        assert!(witness.unwrap().samples.bytes() <= 4096 + 65536);
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(40 * 1024 * 1024)
+            .unwrap();
+        let (parser, witness, _) = resume_read(&mut saved, &path, || TestParser {
+            bytes: 0,
+            during_read: None,
+        })
+        .unwrap();
+        assert_eq!(parser.bytes, 40 * 1024 * 1024);
+        assert!(witness.is_some());
+    }
+    #[test]
+    fn two_alternating_grown_transcripts_each_parse_only_suffixes() {
+        for codex in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            let project = synthetic(root.path());
+            let paths = if codex {
+                let dir = root.path().join(".codex/sessions");
+                fs::create_dir_all(&dir).unwrap();
+                let paths = [dir.join("rollout-a.jsonl"), dir.join("rollout-b.jsonl")];
+                for path in &paths {
+                    fs::write(path, b"{}\n").unwrap();
+                }
+                paths
+            } else {
+                [project.join("a.jsonl"), project.join("b.jsonl")]
+            };
+            let mut scanner = Scanner::default();
+            let opts = options(&FixtureProcessProbe);
+            scanner.sessions(root.path(), &opts).unwrap();
+            for round in 0..3 {
+                for path in &paths {
+                    fs::OpenOptions::new()
+                        .append(true)
+                        .open(path)
+                        .unwrap()
+                        .write_all(b"{}\n")
+                        .unwrap();
+                    scanner.sessions(root.path(), &opts).unwrap();
+                    if round > 0 {
+                        assert_eq!(scanner.stats.bytes, 3, "codex={codex} path={path:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn changed_record_adds_pid_without_a_second_liveness_batch() {
+        struct Alive(Cell<usize>);
+        impl ProcessProbe for Alive {
+            fn probe(&self, _: u32, _: &str) -> Liveness {
+                Liveness::Alive
+            }
+            fn batch(&self, r: &[(u32, &str)]) -> Vec<Liveness> {
+                self.0.set(self.0.get() + 1);
+                vec![Liveness::Alive; r.len()]
+            }
+        }
+        let home = tempfile::tempdir().unwrap();
+        synthetic(home.path());
+        let records = home.path().join(".claude/sessions");
+        fs::create_dir_all(&records).unwrap();
+        let write = |pid: u32, id: &str| {
+            fs::write(records.join(format!("{pid}.json")),format!("{{\"pid\":{pid},\"sessionId\":\"{id}\",\"cwd\":\"/synthetic\",\"procStart\":\"start\",\"startedAt\":1793315700000,\"status\":\"busy\",\"updatedAt\":1793315700000,\"statusUpdatedAt\":1793315700000}}")).unwrap()
+        };
+        write(42, "a");
+        let probe = Alive(Cell::new(0));
+        let opts = options(&probe);
+        let mut scanner = Scanner::default();
+        let sessions = scanner
+            .sessions(home.path(), &opts)
+            .unwrap()
+            .report
+            .sessions;
+        write(43, "b");
+        probe.0.set(0);
+        scanner
+            .watch_fingerprint(home.path(), &opts, &sessions)
+            .unwrap();
+        let report = scanner
+            .in_pass(home.path(), &opts, |s| s.sessions(home.path(), &opts))
+            .unwrap()
+            .report;
+        assert_eq!(
+            report.sessions.iter().find(|s| s.id == "b").unwrap().state,
+            multi_link_model::State::Busy
+        );
+        assert_eq!(probe.0.get(), 1);
+    }
+
+    #[test]
+    fn fingerprint_uses_one_liveness_batch_and_snapshot_only_in_rebuild() {
+        struct Alive(Cell<usize>);
+        impl ProcessProbe for Alive {
+            fn probe(&self, _: u32, _: &str) -> Liveness {
+                Liveness::Alive
+            }
+            fn batch(&self, requests: &[(u32, &str)]) -> Vec<Liveness> {
+                self.0.set(self.0.get() + 1);
+                vec![Liveness::Alive; requests.len()]
+            }
+        }
+        let home = tempfile::tempdir().unwrap();
+        synthetic(home.path());
+        let records = home.path().join(".claude/sessions");
+        fs::create_dir_all(&records).unwrap();
+        fs::write(records.join("42.json"),r#"{"pid":42,"sessionId":"a","cwd":"/synthetic","procStart":"start","startedAt":1793315700000,"status":"busy","updatedAt":1793315700000,"statusUpdatedAt":1793315700000}"#).unwrap();
+        let probe = Alive(Cell::new(0));
+        let mut opts = options(&probe);
+        opts.repo_mode = RepoMode::Real;
+        let state = tempfile::tempdir().unwrap();
+        opts.state_dir = state.path().into();
+        let mut scanner = Scanner::default();
+        let sessions = scanner
+            .sessions(home.path(), &opts)
+            .unwrap()
+            .report
+            .sessions;
+        crate::repo::test_counts::reset();
+        probe.0.set(0);
+        let key = scanner
+            .watch_fingerprint(home.path(), &opts, &sessions)
+            .unwrap();
+        assert_eq!(probe.0.get(), 1);
+        crate::repo::test_counts::with(|c| assert_eq!(c.snapshot, 0));
+        scanner.end_watch_sample();
+        probe.0.set(0);
+        assert_eq!(
+            scanner
+                .watch_fingerprint(home.path(), &opts, &sessions)
+                .unwrap(),
+            key
+        );
+        assert_eq!(probe.0.get(), 1);
+        crate::repo::test_counts::with(|c| assert_eq!(c.snapshot, 0));
+        scanner
+            .in_pass(home.path(), &opts, |s| {
+                s.sessions(home.path(), &opts)?;
+                Ok(())
+            })
+            .unwrap();
+        scanner.open_resolver(home.path()).unwrap();
+        assert_eq!(probe.0.get(), 1);
+        crate::repo::test_counts::with(|c| assert_eq!(c.snapshot, 1));
+    }
+
+    #[test]
+    fn fingerprint_metadata_uses_lstat_and_follows_only_symlinks() {
+        use std::os::unix::fs::symlink;
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("plain");
+        fs::write(&file, "one").unwrap();
+        crate::repo::test_counts::reset();
+        let mut stamps = Vec::new();
+        watch_file(&file, &mut stamps).unwrap();
+        crate::repo::test_counts::with(|c| {
+            assert_eq!(c.watch_lstat, 1);
+            assert_eq!(c.watch_stat, 0);
+        });
+        let link = root.path().join("link");
+        symlink(&file, &link).unwrap();
+        crate::repo::test_counts::reset();
+        watch_file(&link, &mut Vec::new()).unwrap();
+        crate::repo::test_counts::with(|c| {
+            assert_eq!(c.watch_lstat, 1);
+            assert_eq!(c.watch_stat, 1);
+        });
+        let mut before = Vec::new();
+        watch_file(&link, &mut before).unwrap();
+        fs::write(&file, "two").unwrap();
+        let mut after = Vec::new();
+        watch_file(&link, &mut after).unwrap();
+        assert_ne!(before, after);
+        crate::repo::test_counts::reset();
+        let mut records = Vec::new();
+        watch_tree(root.path(), 0, true, &mut records).unwrap();
+        crate::repo::test_counts::with(|c| {
+            assert_eq!(c.watch_lstat, 3);
+            assert_eq!(c.watch_stat, 1);
+        });
+        let key = watch_key(&mut records);
+        assert_eq!(std::mem::size_of_val(&key), 16);
+        records.reverse();
+        assert_eq!(watch_key(&mut records), key);
+    }
+
+    #[test]
+    fn git_directory_activity_preserves_maps_but_head_edit_invalidates() {
+        let root = tempfile::tempdir().unwrap();
+        let project = synthetic(root.path());
+        let repo = root.path().join("repo");
+        assert!(
+            std::process::Command::new("git")
+                .args(["init", "-q", "-b", "main"])
+                .arg(&repo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        fs::write(
+            project.join("a.jsonl"),
+            format!(
+                "{{\"type\":\"user\",\"cwd\":{},\"timestamp\":\"2026-10-29T23:15:00Z\"}}\n",
+                serde_json::to_string(&repo).unwrap()
+            ),
+        )
+        .unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let mut opts = options(&FixtureProcessProbe);
+        opts.repo_mode = RepoMode::Real;
+        opts.state_dir = state.path().into();
+        let mut scanner = Scanner::default();
+        let sessions = scanner
+            .sessions(root.path(), &opts)
+            .unwrap()
+            .report
+            .sessions;
+        let key = scanner
+            .watch_fingerprint(root.path(), &opts, &sessions)
+            .unwrap();
+        scanner.sessions(root.path(), &opts).unwrap();
+        scanner.end_watch_sample();
+        fs::write(repo.join(".git/index.lock"), "git activity").unwrap();
+        crate::repo::test_counts::reset();
+        assert_eq!(
+            scanner
+                .watch_fingerprint(root.path(), &opts, &sessions)
+                .unwrap(),
+            key
+        );
+        scanner.sessions(root.path(), &opts).unwrap();
+        crate::repo::test_counts::with(|c| assert_eq!(c.git, 0));
+        fs::write(repo.join(".git/HEAD"), "ref: refs/heads/changed\n").unwrap();
+        assert_ne!(
+            scanner
+                .watch_fingerprint(root.path(), &opts, &sessions)
+                .unwrap(),
+            key
+        );
+        scanner.sessions(root.path(), &opts).unwrap();
+        crate::repo::test_counts::with(|c| assert!(c.git > 0));
+    }
+
+    #[test]
+    fn watch_rebuild_shares_liveness_sample_and_rechecks_afterwards() {
+        struct Count(Cell<usize>);
+        impl ProcessProbe for Count {
+            fn probe(&self, _: u32, _: &str) -> Liveness {
+                Liveness::Alive
+            }
+            fn batch(&self, requests: &[(u32, &str)]) -> Vec<Liveness> {
+                self.0.set(self.0.get() + 1);
+                vec![Liveness::Alive; requests.len()]
+            }
+        }
+        let root = tempfile::tempdir().unwrap();
+        synthetic(root.path());
+        let records = root.path().join(".claude/sessions");
+        fs::create_dir_all(&records).unwrap();
+        fs::write(records.join("42.json"), r#"{"pid":42,"sessionId":"a","cwd":"/synthetic","procStart":"start","startedAt":1793315700000,"status":"busy","updatedAt":1793315700000,"statusUpdatedAt":1793315700000}"#).unwrap();
+        let probe = Count(Cell::new(0));
+        let opts = options(&probe);
+        let mut scanner = Scanner::default();
+        let sessions = scanner
+            .sessions(root.path(), &opts)
+            .unwrap()
+            .report
+            .sessions;
+        probe.0.set(0);
+        let before = scanner
+            .watch_fingerprint(root.path(), &opts, &sessions)
+            .unwrap();
+        assert_eq!(probe.0.get(), 1);
+        scanner
+            .in_pass(root.path(), &opts, |scanner| {
+                scanner.sessions(root.path(), &opts)?;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(probe.0.get(), 1);
+        assert_eq!(
+            scanner
+                .watch_fingerprint(root.path(), &opts, &sessions)
+                .unwrap(),
+            before
+        );
+        assert_eq!(probe.0.get(), 2);
+        scanner.end_watch_sample();
+        scanner.sessions(root.path(), &opts).unwrap();
+        assert_eq!(probe.0.get(), 3);
+    }
+
+    #[test]
+    fn real_watch_deleted_cwd_and_included_config_stabilize_without_git_children() {
+        let home = tempfile::tempdir().unwrap();
+        let repo = home.path().join("repo");
+        fs::create_dir(&repo).unwrap();
+        assert!(
+            std::process::Command::new("git")
+                .env("HOME", home.path())
+                .args(["init", "-q", "-b", "worktree-x"])
+                .arg(&repo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let config = repo.join(".git/config");
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&config)
+            .unwrap()
+            .write_all(b"[branch \"worktree-x\"]\n remote = origin\n[include]\n path = external\n")
+            .unwrap();
+        fs::write(repo.join(".git/external"), "[user]\n name = Synthetic\n").unwrap();
+        fs::write(
+            home.path().join(".gitconfig"),
+            "[include]\n path = external\n",
+        )
+        .unwrap();
+        let missing = home.path().join("deleted");
+        let project = synthetic(home.path());
+        for (id, cwd) in [("a", &repo), ("b", &missing)] {
+            fs::write(
+                project.join(format!("{id}.jsonl")),
+                format!(
+                    "{{\"type\":\"user\",\"cwd\":{},\"timestamp\":\"2026-10-29T23:15:00Z\"}}\n",
+                    serde_json::to_string(cwd).unwrap()
+                ),
+            )
+            .unwrap();
+        }
+        fs::remove_file(project.join("c.jsonl")).unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let mut opts = options(&FixtureProcessProbe);
+        opts.repo_mode = RepoMode::Real;
+        opts.state_dir = state.path().into();
+        let mut scanner = Scanner::default();
+        let mut sessions = Vec::new();
+        let mut key = None;
+        let mut rebuilds = 0;
+        let mut pass = |scanner: &mut Scanner| {
+            let before = scanner.watch_fingerprint(home.path(), &opts, &sessions);
+            assert!(before.is_some());
+            if before != key {
+                sessions = scanner
+                    .sessions(home.path(), &opts)
+                    .unwrap()
+                    .report
+                    .sessions;
+                rebuilds += 1;
+                let after = scanner.watch_fingerprint(home.path(), &opts, &sessions);
+                key = if before == after { after } else { None };
+            }
+            scanner.end_watch_sample();
+            rebuilds
+        };
+        for _ in 0..2 {
+            pass(&mut scanner);
+        }
+        crate::repo::test_counts::reset();
+        let stable = pass(&mut scanner);
+        assert_eq!(pass(&mut scanner), stable);
+        assert_eq!(crate::repo::test_counts::with(|c| c.git), 0);
+        let mut previous = stable;
+        for change in 0..3 {
+            match change {
+                0 => fs::write(repo.join(".git/HEAD"), "ref: refs/heads/changed\n").unwrap(),
+                1 => fs::OpenOptions::new()
+                    .append(true)
+                    .open(&config)
+                    .unwrap()
+                    .write_all(b"# changed\n")
+                    .unwrap(),
+                _ => fs::create_dir(&missing).unwrap(),
+            }
+            assert!(pass(&mut scanner) > previous);
+            previous = pass(&mut scanner);
+        }
+    }
+
+    #[test]
+    fn git_config_stamps_ignore_uncertain_syntax() {
+        let root = tempfile::tempdir().unwrap();
+        let config = root.path().join("config");
+        for text in [
+            "[include]\npath=other",
+            "[ includeIf \"gitdir:repo/\" ]\npath=other",
+            "[extensions]\nworktreeConfig=true",
+            "[core]\nfoo=\\\nbar",
+        ] {
+            fs::write(&config, text).unwrap();
+            assert!(watch_config(&config, &mut Vec::new()).is_some(), "{text}");
+        }
+        fs::write(&config, "[core]\nrepositoryformatversion = 0\n").unwrap();
+        assert!(watch_config(&config, &mut Vec::new()).is_some());
+        fs::write(&config, [0xff]).unwrap();
+        assert!(watch_config(&config, &mut Vec::new()).is_some());
+    }
+    #[test]
+    fn git_boundaries_follow_canonical_symlink_ancestors() {
+        use std::os::unix::fs::symlink;
+        let root = tempfile::tempdir().unwrap();
+        let real = root.path().join("real");
+        fs::create_dir_all(real.join("repo/sub")).unwrap();
+        fs::create_dir_all(real.join("repo/.git")).unwrap();
+        symlink(real.join("repo/sub"), root.path().join("alias")).unwrap();
+        let cwd = root.path().join("alias");
+        let mut before = Vec::new();
+        watch_cwd(&cwd, &mut before).unwrap();
+        fs::write(
+            real.join("repo/.git/config"),
+            "[core]\nrepositoryformatversion=0\n",
+        )
+        .unwrap();
+        let mut after = Vec::new();
+        watch_cwd(&cwd, &mut after).unwrap();
+        assert_ne!(before, after);
+        fs::write(real.join("repo/.git/config"), "[include]\npath=external\n").unwrap();
+        assert!(watch_cwd(&cwd, &mut Vec::new()).is_some());
+    }
+
+    #[test]
+    fn transcript_resume_scanner_append_truncate_replace_and_sample_rewrites() {
+        let root = tempfile::tempdir().unwrap();
+        let project = synthetic(root.path());
+        let claude = project.join("a.jsonl");
+        let codex = root.path().join(".codex/sessions/rollout-a.jsonl");
+        fs::create_dir_all(codex.parent().unwrap()).unwrap();
+        fs::write(&codex, "{\"type\":\"session_meta\",\"timestamp\":\"2026-10-29T23:15:00Z\",\"payload\":{\"id\":\"codex\",\"cwd\":\"/synthetic\"}}\n").unwrap();
+        let opts = options(&FixtureProcessProbe);
+        let mut scanner = Scanner::default();
+        let check = |scanner: &mut Scanner| {
+            let got = scanner.sessions(root.path(), &opts).unwrap();
+            let fresh = Scanner::default().sessions(root.path(), &opts).unwrap();
+            assert_eq!(
+                serde_json::to_value(got.report).unwrap(),
+                serde_json::to_value(fresh.report).unwrap()
+            );
+        };
+        check(&mut scanner);
+        let append = b"{\"type\":\"future\",\"text\":\"append\"}\n";
+        for _ in 0..2 {
+            for path in [&claude, &codex] {
+                fs::OpenOptions::new()
+                    .append(true)
+                    .open(path)
+                    .unwrap()
+                    .write_all(append)
+                    .unwrap();
+            }
+            check(&mut scanner);
+        }
+        assert_eq!(scanner.stats.bytes, (2 * append.len()) as u64);
+        assert!(scanner.claude_resume.weight <= RESUME_BUDGET);
+        assert!(scanner.codex_resume.weight <= RESUME_BUDGET);
+        let unicode = "{\"type\":\"future\",\"text\":\"é🦀\"}\n".as_bytes();
+        let split = unicode.iter().position(|b| *b >= 128).unwrap() + 1;
+        for part in [&unicode[..split], &unicode[split..]] {
+            for path in [&claude, &codex] {
+                fs::OpenOptions::new()
+                    .append(true)
+                    .open(path)
+                    .unwrap()
+                    .write_all(part)
+                    .unwrap();
+            }
+            check(&mut scanner);
+        }
+        // Same-length rewrite must reset parser state even with mtime restored.
+        for path in [&claude, &codex] {
+            let modified = fs::metadata(path).unwrap().modified().unwrap();
+            let mut bytes = fs::read(path).unwrap();
+            let i = bytes.iter().position(|b| *b == b'a').unwrap();
+            bytes[i] = b'z';
+            fs::write(path, bytes).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_modified(modified)
+                .unwrap();
+            check(&mut scanner);
+        }
+        for path in [&claude, &codex] {
+            fs::write(path, b"{}\n").unwrap();
+            check(&mut scanner);
+            let replacement = path.with_extension("replacement");
+            fs::write(&replacement, append).unwrap();
+            fs::rename(replacement, path).unwrap();
+            check(&mut scanner);
+            // Each edit lies in one sample and outside the other.
+            for offset in [10, 190000] {
+                let mut bytes = vec![b' '; 200000];
+                bytes.push(b'\n');
+                fs::write(path, &bytes).unwrap();
+                check(&mut scanner);
+                bytes[offset] = b'x';
+                bytes.extend_from_slice(append);
+                fs::write(path, &bytes).unwrap();
+                check(&mut scanner);
+                assert_eq!(scanner.stats.bytes, bytes.len() as u64);
+            }
+        }
+    }
+
+    #[test]
+    fn cache_revalidates_same_length_rewrite_with_restored_mtime() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("file");
+        fs::write(&path, "old").unwrap();
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        let mut cache = Cache::<String>::default();
+        let mut stats = ParseStats::default();
+        assert_eq!(
+            cache
+                .read(&path, &mut stats, || fs::read_to_string(&path))
+                .unwrap(),
+            "old"
+        );
+        fs::write(&path, "new").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        assert_eq!(
+            cache
+                .read(&path, &mut stats, || fs::read_to_string(&path))
+                .unwrap(),
+            "new"
+        );
+    }
 
     #[test]
     fn disk_cache_reuses_parses_and_preserves_reports() {
@@ -1343,7 +2725,7 @@ mod tests {
     }
 
     #[test]
-    fn shared_pass_matches_independent_window_all_links_and_resolver() {
+    fn shared_pass_resolves_once_and_matches_fresh_window_all_links_and_resolver() {
         let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
         for (fixture, now) in [
             ("sessions-phase8", "2026-11-06T18:00:00Z"),
@@ -1368,11 +2750,24 @@ mod tests {
                     state_dir: PathBuf::new(),
                     ..opts
                 };
-                let (sessions, links) = old.refresh(&root, &all).unwrap();
-                let resolver = old.open_resolver(&root).unwrap();
+                let mut fresh_all = Scanner::default();
+                let (sessions, links) = fresh_all.refresh(&root, &all).unwrap();
+                let resolver = fresh_all.open_resolver(&root).unwrap();
                 let mut new = Scanner::default();
+                crate::link::resolve_counts::CALLS.set(0);
                 let (actual, actual_sessions, actual_links) =
                     new.overview_all(&root, &opts, &mut { plans }).unwrap();
+                assert_eq!(crate::link::resolve_counts::CALLS.get(), 1);
+                assert_eq!(new.output_paths, fresh_all.output_paths);
+                assert_eq!(new.stats, fresh_all.stats);
+                assert_eq!(actual.links.hook_conflicts, expected.links.hook_conflicts);
+                assert_eq!(actual_links.hook_conflicts, links.hook_conflicts);
+                if minutes == 1 {
+                    assert!(
+                        actual.sessions.report.sessions.len()
+                            < actual_sessions.report.sessions.len()
+                    );
+                }
                 let actual_resolver = new.open_resolver(&root).unwrap();
                 assert_eq!(
                     serde_json::to_value(&actual.report).unwrap(),

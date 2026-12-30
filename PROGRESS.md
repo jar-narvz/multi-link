@@ -1,26 +1,31 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**HANDOFF (Claude, 2026-12-29): Release 1.23 is in progress; resume at Step 29.10b.** Read PLAN.md "Phase 29, round 4".
+**HANDOFF (Claude, 2026-12-29): Release 1.23 is in progress; Step 29.10b is done: 1.12 % of a core closed (target 1.5 %, 1.22 was 9.0 %).** Next: Step 29.10c.
 - **Where:** worktree `.claude/worktrees/project-status-roadmap-3a41c9`, branch `claude/project-status-roadmap-3a41c9`.
   The unfinished code exists only there, uncommitted; a new worktree would not have it. Commits after `v1.22` are
   local only: nothing is pushed or tagged. The owner's installed app is 1.22. Test app and web server are stopped.
 - **Committed and reviewed:** 29.6-29.9, 29.11. One small unreviewed edit: "needs you" before "stuck" in the timeline legend.
-- **Uncommitted, two steps mixed in one tree:** 29.10 (menu bar data, height and sizing are good; its card look was
-  rejected by the owner) and 29.10b (incomplete, not reviewed by Claude). `App.swift` and `PROGRESS.md` hold both.
+- **Uncommitted:** only 29.10 (menu bar data, height and sizing are good; its card look was rejected by the owner):
+  `MenubarCore/{Model,Presentation}.swift`, `App.swift`, `PresentationTests.swift`, `QuietBoardTests.swift`. 29.10b is committed.
 - **Next, in order:**
-  1. 29.10b: Codex does (c), append-only parsing, and closes the fingerprint gaps. PLAN.md now allows the parser files.
-     So far 4.287 % -> 1.874 % of a core on synthetic data; target <= 1.5 %. Then Claude reviews, re-runs Verify and
-     measures the real watcher (CPU time over 90 s, popover closed, a session working; 29.10 build: 5.7 %, 1.22: 9.0 %).
-     The benchmark files in `/tmp/29-10b-*` may be gone.
+  1. 29.10b: done. Owner's look in 29.10c also checks that every open and close of the menu reaches the watcher.
   2. 29.10c: menu bar in **variant B** of `docs/boards/board29-menubar-terminal.html` (owner's pick). Compare the render
      with the board, then the owner looks at the real menu; computer use can't reach a menu-bar-only app.
-  3. Commit 29.10, 29.10b, 29.10c in small pieces.
+  3. Commit 29.10 and 29.10c in small pieces.
   4. 29.12: README and reference still describe 1.22 (blue working, green "your turn", no 7 / 60 min rule); version
      1.23, check doc, before/after power table. The owner sees the menu bar, TUI and web page before the tag.
   5. Owner publishes, one command at a time. Then Phase 28 (phone, Release 1.24).
 
 **Phase 29 round 4, step notes:**
+- Step 29.10b round 3: epoch-millisecond gaps and one link resolution shared by window/all-time assembly;
+  no new cache. Workspace 877 passed, 0 failed, 2 ignored; Swift 60/60; web 42/42; release build,
+  all 13 answer-key invocations, clippy/fmt/diff passed. Real history: 1.12 % closed.
+- Step 29.10b review round 2: no fingerprint snapshots/post-check, shared one pid batch, 16-byte hash keys,
+  one lstat (stat only for symlinks), Git directory identity only, and retained validated turn-text cache.
+  Workspace 876 passed, 0 failed, 2 ignored (one is the explicit profiler); Swift 60/60 on isolated rerun;
+  web 42/42; all keys, clippy/fmt/diff pass. Synthetic RepoMode::Real pipeline 118.850 -> 78.471 ms, raw turn reads
+  1,200 -> 0; real own+child CPU remains for Claude. Round 1 fixes accepted; menu-bar look preserved.
 - Step 29.11: web uses wire-owned repo outlines/counts, done/idle words and symbols, muted Q1 / shared light
   colours and board spacing. Node 42/42 (including CSS contrast); web answer key unchanged; workspace
   843 passed, 0 failed, 1 ignored. Board 27 T updated.
@@ -1258,7 +1263,405 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
 
 ## Log (newest first)
 
-### 2026-12-28 — Step 29.10b: Quieter watcher — Codex (incomplete; scope stop)
+### 2026-12-29 — Step 29.10b: Quieter watcher — Codex (round 3, reviewed)
+
+- Did (round 3): Read Step 29.10b's Round 3 bullet and newest Review log. Replaced timestamp
+  formatting/parsing in `link::gap_ms` with `later.epoch_ms() - earlier.epoch_ms()` and removed the
+  unused production time imports. Extracted resolution from report assembly so `overview_all`
+  resolves once, cloning the unfiltered links for the window and moving them into all-time assembly,
+  sharing the conflict count. `refresh`/`overview` retain their resolution path. Output-path tracking,
+  cached output reads/read stats and error propagation remain in that single resolution helper.
+  No new cache, other optimization, fixture/key change, menu appearance change or 29.10c work.
+- Changed (round 3 only): `crates/core/src/link.rs`, `crates/core/src/scanner.rs`, `PROGRESS.md`.
+  All earlier mixed uncommitted work is preserved; nothing staged or committed.
+- Review authority / correction: Claude's newest PLAN review withdraws the round 2 open-cost
+  regression claim because those runs were at different moments. Same-time 90 s comparisons
+  (new vs before, own + children) were open **9.06 vs 10.44 %** and **5.44 vs 6.22 %**; closed
+  **2.37 vs 8.52 %** and **1.61 vs 5.45 %**. These are Claude's supplied measurements, not new
+  Codex measurements. Profile: 321 of 701 working samples in `link::resolve`. Earlier observations
+  below are retained as historical evidence; their cross-time regression inference is superseded.
+- Verify (tests first; `/tmp/29-10b-r3-red.log`, `gap-before.log`, `core.log`):
+  ```text
+  TZ=UTC cargo test -p multi-link-core --locked shared_pass_resolves_once
+  test scanner::tests::shared_pass_resolves_once_and_matches_fresh_window_all_links_and_resolver ... FAILED
+  assertion `left == right` failed
+    left: 2
+   right: 1
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 91 filtered out
+  TZ=UTC cargo test -p multi-link-core --locked gap_matches_text
+  test link::tests::gap_matches_text_round_trip_at_epoch_and_millisecond_boundaries ... ok
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 91 filtered out
+  ```
+  The parity test passed before replacement, as expected for an equivalent optimization; no invented
+  red is claimed for it. It asserts exact negative/zero/boundary/pre-1970 gaps and matches the old
+  RFC3339 round-trip, including crossing the epoch. After replacement the full core suite passed:
+  92 unit tests plus all integration tests. The shared-pass test covers three committed fixture homes
+  at 1/30/120-minute windows, including windows hiding sessions, equal fresh window overview and
+  all-time refresh reports/links, equal conflict counts, output_paths and read stats, and open actions.
+- Verify (final frozen sources; actual output excerpts, `/tmp/29-10b-r3-*.log`):
+  ```text
+  cargo build --release -p multi-link --locked -> exit 0
+  Finished `release` profile [optimized] target(s) in 9.51s
+  TZ=UTC cargo test --workspace --locked -> exit 0
+  Aggregated test-result lines: 877 passed; 0 failed; 2 ignored
+  cargo clippy --workspace --all-targets --locked -- -D warnings -> exit 0
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.70s
+  cargo fmt --all --check -> exit 0
+  git diff --check -> exit 0
+  node --test crates/cli/web/tests/*.test.mjs -> exit 0
+  # tests 42
+  # pass 42
+  # fail 0
+  (cd apps/menubar && swift test --disable-sandbox) -> exit 0
+  ✔ Test run with 60 tests in 0 suites passed after 11.887 seconds.
+  bash fixtures/expected/menubar/check.sh -> exit 0
+  bash fixtures/expected/open-jump/check.sh -> exit 0
+  bash fixtures/expected/phase12/check.sh -> exit 0
+  bash fixtures/expected/phase13/check.sh -> exit 0
+  bash fixtures/expected/phase14/check.sh -> exit 0
+  bash fixtures/expected/phase29/check.sh -> exit 0
+  bash fixtures/expected/phase9/check.sh 1 -> exit 0
+  bash fixtures/expected/phase9/check.sh 2 -> exit 0
+  bash fixtures/expected/phase9/check.sh 3 -> exit 0
+  bash fixtures/expected/phase9/check.sh 4 -> exit 0
+  bash fixtures/expected/phase9/check.sh 5 -> exit 0
+  bash fixtures/expected/phase9/check.sh 6 -> exit 0
+  bash fixtures/expected/web/check.sh -> exit 0
+  ```
+- Review (Claude, 2026-12-29, round 3): accepted, no findings. Diff limited to the two requested changes. Re-run:
+  workspace 877 passed, 0 failed, 2 ignored; clippy, fmt, diff clean; web 42/42; all 13 key runs exit 0; Swift 60/60;
+  no fixture change. Real history, own + children: closed alone 120 s 1.05 + 0.07 = **1.12 %**; three builds at once,
+  60 s x 2: closed 1.18 / 1.22 % (round 2 1.57 / 1.58, before 4.70 / 4.75), open 3.96 / 3.95 % (round 2 5.20 / 5.15,
+  before 4.75 / 4.83). 0 errors. CPU follows live session activity, so a busier moment can pass 1.5 %. Not checked: that
+  the real MenuBarExtra reports every open and close (owner's look, 29.10c).
+- Gotchas: Existing round 1/2 cache limits remain. Production scope this round is only the two
+  requested changes. PLAN.md and menu-bar appearance were untouched, and no agent-data writes were made.
+
+#### Round 2 implementation and evidence (accepted; round 3 above supersedes the cross-time CPU inference)
+
+
+
+
+- Review round 2 evidence / authority: Read AGENTS.md and PLAN.md Review log table (2026-12-29).
+  Claude accepts round 1 fixes but measured a working session at **closed 2.20 % own + 1.05 % children,
+  open 7.27 % + 3.50 %**, versus `/tmp/29-10b-before` **4.19 % + 0.20 %** at 3 s ticks. Open remained
+  worse. These are Claude's real-history measurements, not a new Codex run. Every active changed tick
+  pays fingerprint overhead; a fixture-only steady number could not establish this acceptance.
+- Did (round 2, the four decisions):
+  1. Fingerprinting no longer calls `ps -axo`, captures ancestry, or stores a process snapshot. It
+     batches pid/start liveness once. A rebuild calls the existing resolver snapshot path only when
+     a session needs it; unchanged ticks have zero snapshots, a changed tick at most one. A current
+     record-cache preflight uses metadata already obtained by the walk, so a new/changed pid joins
+     the same batch instead of starting a second one in assembly. That work is included in parse
+     stats. Assembly uses the captured batch; a record racing after the sample is noticed next tick.
+     A live process reparenting waits for the next rebuild/60 s clock deadline, per the review table.
+  2. Store the fingerprint taken BEFORE rebuilding and delete the second fingerprint. Rebuild reads
+     follow that sample. A change during or after them changes the next key; a newly learned PLAN,
+     Git or output dependency enters the next key and costs one additional rebuild. A deterministic
+     FIFO PLAN read barrier mutates a transcript inside assembly, after parsing but before the plan
+     read returns: the first result retains its old title and pre-key, the next check reads the new
+     title. Another test adds a previously unknown cwd and proves one stabilization rebuild then reuse.
+  3. Metadata walks do one lstat per path, follow only symlinks with stat, and reuse the same metadata
+     for directory traversal and record-cache checks. No formatted String per metadata file remains.
+     Fields/path/type/missing markers hash directly into two separately initialized RandomState
+     hashers. Sorted/deduplicated 16-byte records form a fixed 16-byte key; local day/offset are also
+     fixed fields. Both 64-bit hashes must collide for a false hit. Such accidental 128-bit hits are
+     negligible for machine-scale, non-adversarial metadata. This process-local, disposable cache
+     key is not an identity/security guarantee. Preserved inputs include link AND target metadata,
+     dev/inode/length/nanosecond mtime/ctime/mode/uid, error policy, file lists, record/hook/plan/output
+     paths, canonical cwd and Git boundaries/config, timezone and liveness (ancestry is intentionally
+     deferred by decision 1). Common Git ancestors/config paths and duplicate real plan paths are
+     sampled once, and identical cwd strings are deduplicated before allocating PathBufs.
+  4. `.git` directories (including common/redirected directories) hash only device, inode and type;
+     HEAD/config/commondir files retain full stamps. Writing `.git/index.lock` keeps the key and starts
+     zero Git children/remaps in the counter test; changing HEAD changes the key and remaps again.
+- Profile-discovered local waste and fix: a changed rebuild cleared `TurnCache`, so enriching rows
+  reparsed all 1,200 UNCHANGED Codex rollouts. The profiler measured 51.680 ms in row projection with
+  1,200 raw turn reads. Retaining the cache reduces that to **0** raw turn reads and **28.957 ms** in
+  the final captured run. Before retention, added a regression proving the unnecessary 3 rereads in
+  a small changed-Claude case. Also first reproduced stale text for a same-length rewrite with its
+  mtime restored. The retained cache now validates device/inode/size/mtime/ctime/mode/uid, so rewrites,
+  replacement, permissions/errors and compressed-file changes invalidate as before. It prunes paths
+  of removed sessions. Raw turn text is reused; derived rows/deadlines are still rebuilt. Whole JSON
+  equality with the independent/current report path is asserted, and all existing keys stayed unchanged.
+- Changed (round 2): `crates/core/src/{scanner,repo}.rs`, `crates/cli/src/{menubar,rows}.rs`,
+  `docs/{design,output-schema}.md`, `PROGRESS.md`. The repo.rs additions are test counters.
+  PLAN.md was left as amended by Claude. Prior mixed work and the menu-bar appearance are retained;
+  no 29.10c work, staging or commits.
+- Verify (red before fixes; actual excerpts from `/tmp/29-10b-r2-*-red.log`):
+  ```text
+  fingerprint_uses_one_liveness_batch_and_snapshot_only_in_rebuild ... FAILED
+    left: 1
+   right: 0
+  watch_keeps_pre_rebuild_key_and_rechecks_new_dependencies_and_mid_read_change ... FAILED
+  keep the pre-read key even when a file changes inside assembly
+  fingerprint_metadata_uses_lstat_and_follows_only_symlinks ... FAILED
+    left: 1
+   right: 0
+  git_directory_activity_preserves_maps_but_head_edit_invalidates ... FAILED
+  assertion `left == right` failed
+  changed_record_adds_pid_without_a_second_liveness_batch ... FAILED
+    left: 2
+   right: 1
+  changed_claude_tick_keeps_unchanged_codex_turn_text_cached ... FAILED
+    left: 3
+   right: 0
+  turn_cache_detects_restored_mtime_rewrites_and_replacement ... FAILED
+    left: Some("one")
+   right: Some("two")
+  ```
+  The metadata failure is the extra stat for an ordinary file; the git failure is unequal keys
+  after index.lock creation (the verbose String keys are not pasted). Counters additionally prove
+  a directory/plain-file/symlink walk needs 3 lstats and 1 target stat, key size is 16 bytes, and key
+  order is immaterial. The final FIFO barrier replaced an earlier probe-based mutation after the
+  one-batch preflight moved that probe before assembly. Normal and newly added pid cases each use
+  one batch; the resolver only adds a snapshot when needed. Core focused suite: 91 passed.
+- Verify (synthetic real-mode changed-tick profile, release test, output unchanged):
+  ```text
+  TZ=UTC cargo test --release -p multi-link profile_real_changed_tick --locked -- --ignored --nocapture
+  # Before round 2:
+PROFILE real=true transcripts=1206 repos=6 fingerprint_ms=14.968 rebuild_ms=36.209 resolver_ms=0.003 projection_ms=49.882 json_ms=1.669 post_ms=16.118 total_ms=118.850
+  # Four decisions applied, cache-reset waste instrumented:
+PROFILE real=true transcripts=1206 repos=6 fingerprint_ms=8.367 rebuild_ms=40.027 resolver_ms=0.241 projection_ms=51.680 turn_reads=1200 json_ms=1.698 post_ms=0.000 total_ms=102.016
+  # Final:
+PROFILE real=true transcripts=1206 repos=6 fingerprint_ms=8.543 rebuild_ms=38.381 resolver_ms=0.148 projection_ms=28.957 turn_reads=0 json_ms=1.811 post_ms=0.000 total_ms=78.471
+  ```
+  These are captured wall-time samples of fingerprint/shared rebuild/resolver/row projection/JSON
+  work for a changed tick, not CPU percentages or watch sleep/transport/cache-publication timing.
+  Each uses a generated RepoMode::Real home with 1,200 Codex + 6 Claude transcripts and 6 real Git
+  repos, warmed before appending to one Claude transcript (resumable state also seeded). The visible
+  report is compared in full. The profiler is explicitly ignored in ordinary runs and run separately.
+  Liveness is injected Alive for the synthetic recorded pids; native snapshot execution is sandbox-
+  limited, so resolver/child timings are not a substitute for real-machine power measurements.
+  The baseline pre/post fingerprints were 14.968/16.118 ms. Final pre-key is 8.543 ms and there is no
+  post-key. The complete measured pipeline is 118.850 -> 78.471 ms; rebuild itself is 36.209 -> 38.381
+  ms and JSON is 1.669 -> 1.811 ms (single-run noise/remaining legitimate work is not hidden).
+  A separate four-decision-only capture was 96.981 ms (projection 50.460 ms); the counter-instrumented
+  pre-retention capture above was 102.016 ms. Earlier final capture 78.596 ms is superseded by the
+  final frozen-source capture above; raw logs remain under `/tmp/29-10b-r2-*`.
+  `/tmp/29-10b-r2-before` retains the pre-round release executable; `/tmp/29-10b-before` is unchanged.
+- Verify (full final checks, frozen production sources; actual output excerpts):
+  ```text
+  TZ=UTC cargo test --workspace --locked
+  workspace exit: 0
+  Workspace totals: 876 passed; 0 failed; 2 ignored
+  (cd apps/menubar && swift test --disable-sandbox)
+  Swift final exit: 0
+  ✔ Test run with 60 tests in 0 suites passed after 11.225 seconds.
+  node --test crates/cli/web/tests/*.test.mjs
+  Web tests exit: 0
+  # pass 42
+  # fail 0
+  cargo clippy --workspace --all-targets --locked -- -D warnings
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.23s
+  clippy exit: 0
+  cargo fmt --all --check
+  fmt exit: 0
+  cargo build --release -p multi-link --locked
+      Finished `release` profile [optimized] target(s) in 0.09s
+  release build exit: 0
+  git diff --check
+  Diff check exit: 0
+  git diff --cached --quiet
+  Staged diff check exit: 0
+  ```
+  One ignored test is the explicit new profiler; the prior ignored test remains. Existing report
+  append/truncate/delete/new-session/record/hook/PLAN/process/minute/7/60-minute differential tests,
+  both parser split suites and all unchanged keys are included. An initial overlapping Swift run
+  failed `startupWatchesWithoutRequestingAuthorization` (nil report) and
+  `exitingChildPublishesStoppedAndRestartsWithMainActorFree` (missing stopped/start evidence), 3
+  issues total. After Rust/key/build activity ended, the full isolated 60-test rerun passed above;
+  no Swift code or appearance changes were made. A targeted run without TZ=UTC also exposed the old
+  midnight test's UTC assumption; it now tests effective LOCAL midnight. Clippy's initial nested-if
+  warning was fixed before final checks. No failed run is being counted as a pass.
+- Verify (answer keys; no edits):
+  ```text
+bash fixtures/expected/menubar/check.sh -> exit 0
+bash fixtures/expected/open-jump/check.sh -> exit 0
+bash fixtures/expected/phase12/check.sh -> exit 0
+bash fixtures/expected/phase13/check.sh -> exit 0
+bash fixtures/expected/phase14/check.sh -> exit 0
+bash fixtures/expected/phase29/check.sh -> exit 0
+bash fixtures/expected/phase9/check.sh 1 -> exit 0
+bash fixtures/expected/phase9/check.sh 2 -> exit 0
+bash fixtures/expected/phase9/check.sh 3 -> exit 0
+bash fixtures/expected/phase9/check.sh 4 -> exit 0
+bash fixtures/expected/phase9/check.sh 5 -> exit 0
+bash fixtures/expected/phase9/check.sh 6 -> exit 0
+bash fixtures/expected/web/check.sh -> exit 0
+  ```
+- Review (Claude, 2026-12-29, round 2): code accepted, no open findings; **CPU target narrowly missed, owner decides.**
+  Re-ran Verify: workspace 876 passed, 0 failed, 2 ignored; Swift 60/60 three times in a row; web 42/42; all 13 key
+  checks exit 0; clippy, fmt, diff check clean. Real history, a session working, own + reaped children, 25 s warm-up:
+  ```text
+  closed  90 s own=1.52% children=0.06%   closed 180 s own=1.52% children=0.06%   closed 180 s own=1.52% children=0.06%
+  open    60 s own=5.00% children=0.21%   before the step (3 s ticks) 60 s own=4.23% children=0.20%
+  ```
+  Closed 1.58 % against <= 1.5 %. Open costs slightly more than before the step (5.21 % against 4.43 %).
+  Not checked: that the real menu sends open / closed on every click, not only the first (needs the owner's look).
+- Review: Round 1 fixes accepted by Claude. Round 2 code/measurements ready for Claude review and
+  real-history own + child CPU measurement, closed AND open. No new real-power acceptance claim.
+- Gotchas: unchanged ticks no longer notice reparenting until a rebuild (60 s deadline). The round 1
+  include-only Git and outside-both-samples transcript limits remain. The pre-key policy intentionally
+  permits a change during reads to be corrected on the next tick; newly learned dependencies cause
+  one extra rebuild. Remaining measured rebuild/projection work has not been represented as eliminated.
+
+#### Round 1 implementation and evidence (accepted; round 2 above supersedes fingerprint/post-check policy)
+
+- Review round 1 evidence (Claude, 2026-12-29): the first resumed build was **worse on real history**:
+  **2.69 % own + 6.42 % children**, versus **4.32 % own + 0.22 % children** for `/tmp/29-10b-before`,
+  popover closed. These are Claude's measurements, not a Codex run. The original synthetic 1.605 %
+  measured fixture mode, skipping Git; it could not expose repeated Git subprocesses from missing
+  cwds and incidental config text. That synthetic result did not prove the real power target.
+- Did (round 1, seven findings; regressions before fixes):
+  1. Git fingerprints use stamps of known files, not config text classification. Missing/deleted
+     cwds are stable inputs; lexical and canonical git boundaries are still tracked. Includes,
+     conditional/worktree config, backslashes, branch names such as `worktree-x`, and unavailable
+     git inputs no longer disable reuse or clear maps every tick. Only changed known Git identities
+     invalidate repo mappings. Branch invalidation is scoped to this source's checkouts, avoiding
+     cross-source cache churn. Real-mode tests use a temp home, deleted cwd, real Git repo and
+     include: from pass three onward, no rebuild and zero Git children by the existing counters;
+     changed HEAD, edited config and recreated cwd each invalidate. Limit accepted by the amended
+     plan: an included-config-only edit can remain unseen until restart.
+  2. Set `F_SETNOSIGPIPE` on each stdin write end before launching/writing. Failure to configure it
+     aborts that launch safely. EPIPE can now be caught rather than terminating the app. The test
+     spawns the current test runner with default SIGPIPE disposition, an immediately exiting child,
+     and visibility toggles while a descendant holds stdout open; the unfixed child test died by
+     signal 13. It now exits successfully, without changing the parent suite's signal disposition.
+  3. Incremental reads consume exactly the initial descriptor stamp's length. Later growth with the
+     same device/inode and no shrink is accepted, retaining the original parsed end/stamp; the next
+     tick reads the rest. Shrink, replacement, short read or a speculative read failure calls the
+     legacy `parse_file` once. Failed incremental state is dropped; the fallback has no reusable
+     stamp, so it cannot claim unparsed bytes. Tests mutate during feed, assert captured byte counts
+     and cache lengths, and count one full fallback with no cached entry. No new public read error.
+  4. Per-harness LRU caches hold up to eight recently changed/grown parser states instead of one.
+     Two files growing in alternation, for each harness, each feed exactly their appended 3 bytes
+     after seeding; slot-count and total-budget eviction are tested separately.
+  5. Drop the full prefix witness and the 32 MiB file limit. Witnesses retain only the first 4 KiB
+     and last 64 KiB before the old end, checking those bytes, device/inode and strict growth.
+     **Limit:** an in-place edit in the middle, outside both samples, combined with growth between
+     two checks is missed until restart. Tests now cover each sample independently, compare whole
+     scanner reports to fresh scans, bound witness size, and read a generated 40 MiB input.
+  6. `CallState` tracks kept Bash-launch ids. It drops early result text once a seen call proves
+     unusable and ignores later results for those ids. Unseen ids retain their text so a result
+     preceding a kept Bash call still joins correctly with later result text (`early\nlate`).
+  7. `ReaderRuntime` starts its stdin thread only for non-terminal stdin. A foreground PTY regression
+     first reproduced an unwanted immediate tick after typing a visibility line; the fixed process
+     ignores that protocol on a tty. A background job-control PTY case stays running, avoiding tty
+     reads/SIGTTIN. Pipe visibility/cadence and EOF/parent-lifetime tests remain green.
+- Changed (round 1): `crates/core/src/{scanner,repo}.rs`, `crates/claude/src/{lib,invocation}.rs`,
+  `crates/codex/src/lib.rs`, `crates/cli/src/menubar.rs`, `crates/cli/tests/reader_terminal.rs`,
+  `apps/menubar/Sources/MenubarCore/Watcher.swift`,
+  `apps/menubar/Tests/MenubarCoreTests/CoreTests.swift`, `docs/{design,output-schema}.md`, `PROGRESS.md`.
+  All prior 29.10/29.10b changes remain; no App.swift/appearance work or 29.10c work this round.
+  PLAN.md was left as amended by Claude. Nothing staged or committed.
+- State / I/O costs: each harness has a 32 MiB **logical retained-state** budget: serialized parser
+  fields plus unused pending-buffer capacity and sample bytes, with at most eight slots. Actual
+  heap collection/allocation overhead and published report copies are additional; this is not a
+  process RSS cap. A counting writer measures state without building a serialized buffer. Pending
+  buffers release large consumed-line capacity. Over-budget states are returned but not retained;
+  the next changed read parses fully. Sizing and snapshots still visit existing summary data.
+  Samples cost <= 68 KiB per retained file, included in that budget. A successful grown read checks
+  the old samples and records new samples (<= 2 * 68 KiB sample I/O), plus reads only the appended
+  range into the parser; one read buffer is 64 KiB. No full prefix copy or prefix-sized validation
+  remains. Compressed rollouts still decode/parse fully on changes; disk cache remains result-only.
+  The independent post-rebuild fingerprint/list/stat check remains as previously justified; process
+  evidence is shared with reconstruction. Synthetic timing below includes all these costs.
+- Verify (red evidence; actual excerpts, `/tmp/29-10b-r1-*-red*.log`):
+  ```text
+  real_watch_reuses_report_with_missing_cwd_and_include ... FAILED
+    left: 4
+   right: 3
+  real_watch_deleted_cwd_and_included_config_stabilize_without_git_children ... FAILED
+  assertion failed: before.is_some()
+  immediateExitVisibilityCannotRaiseSIGPIPE() recorded an issue:
+  Expectation failed: (child.terminationStatus → 13) == 0
+  append_during_resume_read_keeps_exact_parsed_end ... FAILED
+  called `Result::unwrap()` on an `Err` value: Custom { kind: Other, error: "transcript changed while parsing" }
+  two_alternating_grown_transcripts_each_parse_only_suffixes ... FAILED
+    left: 76
+   right: 3
+  resume_witness_is_sampled_and_large_files_are_supported ... FAILED
+  assertion failed: witness.unwrap().prefix.len() <= 4096 + 65536
+  call_state_discards_results_for_seen_unkept_tools ... FAILED
+  assertion failed: state.results.is_empty()
+  terminal_watch_does_not_consume_visibility_protocol ... FAILED
+  AssertionError: bytearray(b'popover open\r\n{"v":1,"tick":"2026-12-28T20:00:30.000Z"}\r\n')
+  ```
+  The fallback test also failed to compile before `Cache::read_transcript` existed. All final cases
+  passed in the workspace run. An initial parallel core run exposed global branch invalidation
+  leaking across scanners (`warm_shared_pass_counts_directory_enumerations_and_real_children`,
+  1 Git child versus expected 0); scoping invalidation fixed it. The background PTY case alone
+  did not fail before the fix in this sandbox; the foreground PTY case supplies the red proof that
+  terminal input was being consumed. The Swift subprocess test uses the current test runner,
+  avoiding recursive SwiftPM build locking. Earlier drafts' setup/compile errors were corrected.
+- Verify (final; full logs under `/tmp/29-10b-r1-*`):
+  ```text
+  TZ=UTC cargo test --workspace --locked
+  workspace exit: 0
+  Workspace totals: 869 passed; 0 failed; 1 ignored
+  (cd apps/menubar && swift test --disable-sandbox)
+  Swift exit: 0
+  ✔ Test run with 60 tests in 0 suites passed after 12.111 seconds.
+  node --test crates/cli/web/tests/*.test.mjs
+  Web tests exit: 0
+  # pass 42
+  # fail 0
+  cargo clippy --workspace --all-targets --locked -- -D warnings
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.67s
+  clippy exit: 0
+  cargo fmt --all --check
+  fmt exit: 0
+  cargo build --release -p multi-link --locked
+      Finished `release` profile [optimized] target(s) in 8.57s
+  release build exit: 0
+  git diff --check
+  Diff check exit: 0
+  ```
+  Workspace, clippy, fmt, answer keys and release build ran sequentially with frozen sources, after
+  tightening the real-mode regressions to check pass three explicitly. Swift/web tests also passed.
+  Existing append/truncate/delete/new-session/record/hook/PLAN/process/minute/7/60-minute differential
+  tests and both parser fixture split suites remain included in the full run. No answer keys edited.
+- Verify (keys):
+  ```text
+bash fixtures/expected/menubar/check.sh -> exit 0
+bash fixtures/expected/open-jump/check.sh -> exit 0
+bash fixtures/expected/phase12/check.sh -> exit 0
+bash fixtures/expected/phase13/check.sh -> exit 0
+bash fixtures/expected/phase14/check.sh -> exit 0
+bash fixtures/expected/phase29/check.sh -> exit 0
+bash fixtures/expected/phase9/check.sh 1 -> exit 0
+bash fixtures/expected/phase9/check.sh 2 -> exit 0
+bash fixtures/expected/phase9/check.sh 3 -> exit 0
+bash fixtures/expected/phase9/check.sh 4 -> exit 0
+bash fixtures/expected/phase9/check.sh 5 -> exit 0
+bash fixtures/expected/phase9/check.sh 6 -> exit 0
+bash fixtures/expected/web/check.sh -> exit 0
+  ```
+- Verify (round 1 synthetic measurement; sequential runs after builds/tests stopped):
+  ```text
+  python3 /tmp/29-10b-bench.py /tmp/29-10b-before closed
+binary=/tmp/29-10b-before transcripts=1200 large_bytes=22223726 appending_every=3s steady_wall=40.010s steady_watcher_cpu=1.663737s steady_core_percent=4.158% checks=13 total_cpu_with_children=2.757s
+  python3 /tmp/29-10b-bench.py target/release/multi-link closed
+binary=target/release/multi-link transcripts=1200 large_bytes=22224392 appending_every=3s steady_wall=40.010s steady_watcher_cpu=0.632315s steady_core_percent=1.580% checks=4 total_cpu_with_children=1.778s
+  ```
+  Same retained driver, synthetic history and calibrated Mach-time conversion: 1,200 transcripts,
+  >22 MB file appended every 3 s, fixed working turn, 15 s warm-up then 40 s measured. The steady
+  percentage is watcher-own CPU; fixture mode skips Git and does not establish real own+child CPU.
+  `total_cpu_with_children` includes cold work and the whole run, not the steady interval.
+  The fixed synthetic 1.580 % own also remains above 1.5 %; no successful power acceptance is claimed.
+  Earlier synthetic 4.060 % -> 1.605 % and the real-history regression above are retained honestly;
+  neither is overwritten by this run. The <= 1.5 % real-history target remains Claude's measurement.
+- Review: Round 1 findings addressed locally; Claude reviews and measures the real history. No
+  acceptance or real-power improvement is claimed from fixture results. No 29.10c work started.
+- Gotchas: included-config-only edits and middle edits outside both transcript samples are the
+  documented restart limits, explicitly accepted in this round. Budget eviction/cold caches may
+  parse fully, and time-only deadlines still reconstruct from cached parsed inputs.
+
+#### Pre-review history and evidence (retained; policy above supersedes the earlier implementation)
+
+The 2026-12-28 work, measurements and scope-stop evidence below are retained as history. The amended
+2026-12-29 plan lifted that stop; completion work and final measurements follow this original evidence.
 - Did: Read AGENTS.md, Q2/Q3/Q6, Steps 29.6/29.7 and their logs. Added report-reuse,
   reader-cadence and Swift stdin tests before implementation (missing fields/methods failed
   compilation). Added a same-length rewrite with restored mtime regression; observed `old`
@@ -1303,7 +1706,7 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
     rows (cannot affect the resolver), Git object contents/commit changes (mapping/branch labels
     depend on boundaries/config/HEAD), and immutable process environment (cannot change in an
     already running watcher).
-  - **Audit gaps, not accepted omissions:** Git local/conditional/indirect config inputs and
+  - **Audit gaps recorded on 2026-12-28 (resolved in the completion work below):** Git local/conditional/indirect config inputs and
     canonical ancestor boundaries through cwd symlinks need a complete proof or conservative
     fallback; timezone/local-day transitions are not explicitly fingerprinted. Q6 also needs
     review: a changed check currently lists/stats before and after reconstruction and samples
@@ -1381,7 +1784,7 @@ binary=target/release/multi-link transcripts=1200 large_bytes=22221728 appending
   These are synthetic results, not the required Claude real-home measurement. The (a)+(b)
   result exceeds 1.5 %, so (c) is required; it was not implemented or measured.
 - Review: Pending Claude. No completion approval or commit requested.
-- Gotchas / exact blocker: `multi_link_claude::parse_file` and Codex's `parse_file` initialize
+- Original scope blocker (2026-12-28; lifted by the amended plan): `multi_link_claude::parse_file` and Codex's `parse_file` initialize
   their entire parser state internally; the Codex `parse` function is private, and Claude's
   invocation/subagent/pending/exit bookkeeping is private to its parser modules. There is no
   resumable-reader API. A correct append parser should live with those parsers rather than
@@ -1390,6 +1793,162 @@ binary=target/release/multi-link transcripts=1200 large_bytes=22221728 appending
   stop and say why." Stopped (c) for that scope extension. No partial-last-line/truncate/rewrite
   equivalence claim is made for append parsing. All provisional changes remain unstaged;
   no commits, no changes under the actual agent home directories, no dependencies, no keys changed.
+
+
+- Did (resume, 2026-12-29): Read this entry first, AGENTS.md and the amended Step 29.10b. Kept
+  every pre-existing 29.10/29.10b edit. No menu-bar appearance edits, PLAN edits, staging or commits.
+  Added parser differential tests first (both APIs initially failed to compile because `Parser` did
+  not exist). Extracted Claude's metadata/pending/exit/ownership and invocation/result bookkeeping,
+  and Codex's metadata/imported-turn/prompt/turn bookkeeping into parser-owned `Parser` states.
+  `parse_file` and incremental `feed` use the same record-processing path. Claude no longer needs
+  a second transcript read to obtain invocation results. `result` is a non-consuming full snapshot.
+  Complete lines alone advance the line counter; pending raw bytes preserve unfinished JSON,
+  CRLF and UTF-8 characters across feeds.
+- Changed (resume only): `crates/claude/src/{lib,invocation}.rs`, `crates/claude/tests/resume.rs`,
+  `crates/codex/src/lib.rs`, `crates/codex/tests/resume.rs`, `crates/core/src/{scanner,repo}.rs`,
+  `crates/cli/src/menubar.rs`, `docs/{design,output-schema}.md`, `PROGRESS.md`.
+- Identity / prefix proof / costs:
+  - Resume requires the same device and inode, strictly larger size, and a byte-for-byte match
+    against the entire saved prefix, including any unparsed tail. Descriptor metadata and path
+    identity are checked again after reading; racing mutations discard the state and fail soft.
+    Truncate, replace, same-length rewrite (including restored mtime), prefix rewrite followed
+    by growth, missing/error, oversized input or eviction all cause a full parse. Changed `.zst`
+    rollouts always use the existing full validated decode. Identical files still use cached results.
+  - **Deliberate I/O tradeoff:** only appended bytes are fed to the state machine, but proving the
+    prefix unchanged rereads it. Head/tail samples or a bounded set of block hashes cannot prove
+    an arbitrary middle rewrite absent; a digest would also introduce collision assumptions.
+    Exact comparison uses 64 KiB reads and byte comparisons without JSON decoding or reconstructing
+    old state. Thus validation is O(old file bytes), parsing is O(appended bytes). This is not a
+    claim of suffix-only filesystem I/O. Its actual CPU cost is included in the measurement below.
+  - One recently changed plain transcript per harness is retained, each <= 32 MiB. Witness bytes
+    total <= 64 MiB; `reserve_exact` prevents geometric Vec growth doubling that budget. Two parser
+    states additionally retain summaries, timestamps, turns, pending tools, ownership/dedup ids,
+    invocation result text, skips and the incomplete line, all proportional to those bounded inputs;
+    a read buffer costs 64 KiB. Publishing snapshots still clones existing result data. This is
+    bounded incremental state, not constant-size report output or a universal 64 MiB process limit.
+    Switching active files evicts that harness's prior state. Files over the limit parse fully.
+    Cold parallel/disk-cache results have no resumable state: their first changed scan parses fully
+    to seed it. The disk cache remains result-only and disposable; no transcript or parser state is
+    written to agent directories. Normal cold full parsing retains its existing output-sized cost.
+- Audit closures:
+  - Config stamps and contents are checked at every lexical and canonical cwd ancestor, gitdir and
+    common gitdir, including per-worktree config; home, XDG and system config locations are included.
+    Includes (including conditional/indirect includes), worktree overrides, escaped/continued syntax,
+    invalid UTF-8 or unreadable config conservatively disable report reuse. We do not try to resolve
+    only the currently active include and miss a future condition. Missing canonical cwd coverage also
+    disables reuse. Failure clears scanner repo mappings **and** the separate branch-label memo.
+    Covered Git inputs changing invalidate both caches too. Tests include a config-only Git failure
+    with unchanged HEAD, so the old branch cannot remain cached.
+  - Cwd fingerprints visit the real canonical ancestors as well as lexical symlink ancestors and
+    their `.git` boundaries. A repo/config appearing above the symlink target invalidates reuse;
+    unprovable canonicalization rebuilds instead. Local date and the effective UTC offset used by
+    row rendering are checked each tick; `TZ` and `/etc/localtime` are fingerprinted too. Midnight
+    within a relative-minute interval and a changed offset both invalidate the report.
+  - Reconstruction shares the pre-check's batched liveness and full process snapshot. New process
+    identities missing from that batch are sampled afresh. The independent post-check remains:
+    sharing it with the pre-check would hide exits and input mutations during reconstruction and
+    bless stale output with a signature sampled after it. Likewise the two list/stat traversals
+    remain intentional: pre/post signatures bracket report reads, and new dependencies require a
+    stabilizing scan. Cost is two O(discovered paths) traversals on a rebuild (link and target
+    metadata for each path), plus the rebuild's discovery; an unchanged reused tick has one.
+    A counting regression proves reconstruction adds no batch between the two check samples and
+    ending the watch sample restores fresh probing for ordinary scanner calls.
+- Verify (new red evidence; actual excerpts):
+  ```text
+  cargo test -p multi-link-claude -p multi-link-codex --test resume --locked
+  error[E0433]: cannot find `Parser` in `multi_link_claude`
+  error[E0433]: cannot find `Parser` in `multi_link_codex`
+  cargo test -p multi-link-core transcript_resume_scanner --locked
+  test scanner::tests::transcript_resume_scanner_append_truncate_replace_and_middle_rewrite ... FAILED
+    left: 138
+   right: 68
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 76 filtered out; finished in 0.01s
+  cargo test -p multi-link-core config_invalidation --locked
+  error[E0425]: cannot find function `invalidate_place_cache` in module `super`
+  cargo test -p multi-link-core transcript_resume_scanner --locked
+  test scanner::tests::transcript_resume_scanner_append_truncate_replace_and_middle_rewrite ... FAILED
+    left: 208
+   right: 138
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 80 filtered out; finished in 0.01s
+  ```
+  The last failure checks retained witness capacity; exact reservation fixed it. Initial scanner
+  test drafting also used a non-discoverable Codex filename and a nonexistent output field; those
+  test mistakes were corrected before accepting the green scanner result. Final fixture selection
+  uses root-relative path components (not this worktree's `.claude` ancestor) and the correct
+  subagent mode. Both crate tests stream all committed plain fixtures at every line boundary and
+  in chunks of 1, 7, 97 and 4093 bytes, comparing the whole result to one full parse. A valid UTF-8
+  record is also split at every byte position and must retain `UnknownType`, not `InvalidJson`.
+  Scanner coverage compares full reports, including skips, after appends, a split UTF-8/partial
+  line completion, truncate, replace, restored-mtime same-length rewrite and middle rewrite+growth;
+  its warm append assertion checks only suffix bytes entered parsers. Existing compressed scanner
+  regressions and all previous (a)/(b) differential report/status/deadline tests also passed.
+- Verify (final commands; logs `/tmp/29-10b-resumed-*`):
+  ```text
+  TZ=UTC cargo test --workspace --locked
+  Workspace exit: 0
+  Workspace totals: 858 passed; 0 failed; 1 ignored
+  cargo test -p multi-link-claude -p multi-link-codex --test resume --locked
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.56s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+  (cd apps/menubar && swift test --disable-sandbox)
+  ✔ Test run with 59 tests in 0 suites passed after 12.316 seconds.
+  node --test crates/cli/web/tests/*.test.mjs
+  # tests 42
+  # pass 42
+  # fail 0
+  cargo clippy --workspace --all-targets --locked -- -D warnings
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.69s
+  Clippy exit: 0
+  cargo fmt --all --check
+  Fmt exit: 0
+  cargo build --release -p multi-link --locked
+      Finished `release` profile [optimized] target(s) in 10.94s
+  Release build exit: 0
+  git diff --check
+  Diff check exit: 0
+  git diff --cached --quiet
+  Staged diff check exit: 0
+  ```
+  An overlapping workspace/key run hit ENOENT launching the shared debug executable in
+  `concurrent_processes_and_mutated_transcripts_preserve_uncached_output` while cargo was
+  relinking it (inferred cause). The isolated rerun passed in 8.87 s; the final sequential workspace
+  run passed with the totals above. Initial clippy flagged a needless borrow and a let-else that
+  should use `?`; both were fixed. No failure is being counted as a passing run.
+- Verify (keys, unchanged):
+  ```text
+bash fixtures/expected/menubar/check.sh -> exit 0
+bash fixtures/expected/open-jump/check.sh -> exit 0
+bash fixtures/expected/phase12/check.sh -> exit 0
+bash fixtures/expected/phase13/check.sh -> exit 0
+bash fixtures/expected/phase14/check.sh -> exit 0
+bash fixtures/expected/phase29/check.sh -> exit 0
+bash fixtures/expected/phase9/check.sh 1 -> exit 0
+bash fixtures/expected/phase9/check.sh 2 -> exit 0
+bash fixtures/expected/phase9/check.sh 3 -> exit 0
+bash fixtures/expected/phase9/check.sh 4 -> exit 0
+bash fixtures/expected/phase9/check.sh 5 -> exit 0
+bash fixtures/expected/phase9/check.sh 6 -> exit 0
+bash fixtures/expected/web/check.sh -> exit 0
+  ```
+- Verify (final measurement, same retained driver/history/baseline; both runs request closed):
+  ```text
+  python3 /tmp/29-10b-bench.py /tmp/29-10b-before closed
+binary=/tmp/29-10b-before transcripts=1200 large_bytes=22222394 appending_every=3s steady_wall=40.005s steady_watcher_cpu=1.624330s steady_core_percent=4.060% checks=13 total_cpu_with_children=2.670s
+  python3 /tmp/29-10b-bench.py target/release/multi-link closed
+binary=target/release/multi-link transcripts=1200 large_bytes=22223060 appending_every=3s steady_wall=40.005s steady_watcher_cpu=0.641893s steady_core_percent=1.605% checks=4 total_cpu_with_children=1.447s
+  ```
+  These sequential runs followed verification, without competing builds/tests. The unchanged driver
+  uses 1,200 synthetic transcripts, one >22 MB transcript appended every 3 s, a fixed working turn,
+  15 s warm-up and 40 s steady measurement with the previously calibrated Mach-time conversion.
+  **1.605 % misses <= 1.5 %.** The earlier 1.874 % was the (a)+(b) result; 4.060 % is this run's
+  baseline, not a replacement for the historical 4.287 % run. No real-home power claim is made.
+- Review: Pending Claude, who did not author this code, and the requested 90-second real-watcher
+  measurement. Implementation and local verification are finished; the performance acceptance
+  target remains unmet. No Step 29.10c work, menu-bar look changes, staging or commits.
+- Gotchas: Exact prefix proof requires prefix I/O and saved bytes; bounded state can be evicted or
+  refused. Time-only deadlines still reconstruct from cached parsed inputs rather than introducing
+  a new time-only report projector. Both costs are included in the result above, not hidden by a
+  claim of universal suffix-only reads or a successful CPU target.
 
 ### 2026-12-28 — Step 29.11: Web page look — Codex
 - Did: test first, then switched repo outlines and per-repo counts to wire `status` / `statuses`.

@@ -857,14 +857,28 @@ fn read_calls(
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
     };
-    let start = calls.len();
-    let mut seen = HashSet::new();
-    let mut results: HashMap<String, Vec<String>> = HashMap::new();
+    let mut state = CallState::default();
     for record in reader {
         let Ok((_, value)) = record? else { continue };
+        state.record(&value, main_id, subagent);
+    }
+    calls.extend(state.result());
+    Ok(())
+}
+
+/// Invocation bookkeeping shared by full reads and transcript resume.
+#[derive(Default, serde::Serialize)]
+pub(crate) struct CallState {
+    seen: HashSet<String>,
+    kept: HashSet<String>,
+    calls: Vec<Invocation>,
+    results: HashMap<String, Vec<String>>,
+}
+impl CallState {
+    pub(crate) fn record(&mut self, value: &Value, main_id: &str, subagent: bool) {
         let kind = value.get("type").and_then(Value::as_str);
         let Some(blocks) = value.pointer("/message/content").and_then(Value::as_array) else {
-            continue;
+            return;
         };
         let single_result = blocks
             .iter()
@@ -876,19 +890,25 @@ fn read_calls(
                 let Some(id) = block.get("id").and_then(Value::as_str) else {
                     continue;
                 };
-                if !seen.insert(id.to_owned()) {
+                if !self.seen.insert(id.to_owned()) {
                     continue;
                 }
                 if block["name"] == "Bash"
-                    && let Some(call) = parse_call(&value, block, main_id, subagent)
+                    && let Some(call) = parse_call(value, block, main_id, subagent)
                 {
-                    calls.push(call);
+                    self.kept.insert(id.to_owned());
+                    self.calls.push(call);
+                } else {
+                    self.results.remove(id);
                 }
             } else if kind == Some("user") && block["type"] == "tool_result" {
                 let Some(id) = block.get("tool_use_id").and_then(Value::as_str) else {
                     continue;
                 };
-                let text = results.entry(id.to_owned()).or_default();
+                if self.seen.contains(id) && !self.kept.contains(id) {
+                    continue;
+                }
+                let text = self.results.entry(id.to_owned()).or_default();
                 collect_text(&block["content"], text);
                 if let Some(stdout) = value
                     .pointer("/toolUseResult/stdout")
@@ -900,10 +920,16 @@ fn read_calls(
             }
         }
     }
-    for call in &mut calls[start..] {
-        call.result_text = results.remove(&call.invocation).map(|text| text.join("\n"));
+    pub(crate) fn result(&self) -> Vec<Invocation> {
+        let mut calls = self.calls.clone();
+        for call in &mut calls {
+            call.result_text = self
+                .results
+                .get(&call.invocation)
+                .map(|text| text.join("\n"));
+        }
+        calls
     }
-    Ok(())
 }
 
 fn parse_call(value: &Value, block: &Value, main_id: &str, subagent: bool) -> Option<Invocation> {
@@ -953,5 +979,45 @@ fn collect_text(content: &Value, output: &mut Vec<String>) {
                 output.push(text.to_owned());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod retention_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn call(id: &str, name: &str, command: &str) -> Value {
+        json!({"type":"assistant","cwd":"/synthetic","timestamp":"2026-12-28T20:00:00Z","message":{"content":[{"type":"tool_use","id":id,"name":name,"input":{"command":command}}]}})
+    }
+    fn result(id: &str, text: &str) -> Value {
+        json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":id,"content":text}]}})
+    }
+    #[test]
+    fn call_state_discards_results_for_seen_unkept_tools() {
+        let mut state = CallState::default();
+        state.record(&result("read", "early"), "parent", false);
+        assert_eq!(state.results.len(), 1);
+        state.record(&call("read", "Read", ""), "parent", false);
+        assert!(state.results.is_empty());
+        state.record(&result("read", "late"), "parent", false);
+        state.record(&call("shell", "Bash", "echo ignored"), "parent", false);
+        state.record(&result("shell", "large ignored result"), "parent", false);
+        assert!(state.results.is_empty());
+    }
+    #[test]
+    fn call_state_preserves_results_before_kept_bash_calls() {
+        let mut state = CallState::default();
+        state.record(&result("launch", "early"), "parent", false);
+        state.record(
+            &call("launch", "Bash", "codex exec 'Step 1.2: task'"),
+            "parent",
+            false,
+        );
+        state.record(&result("launch", "late"), "parent", false);
+        let calls = state.result();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].result_text.as_deref(), Some("early\nlate"));
+        assert_eq!(state.result()[0].result_text, calls[0].result_text);
     }
 }

@@ -487,3 +487,68 @@ private func eventually(_ condition: () async -> Bool) async throws {
     #expect(model.blocks.count == 1)
     #expect(model.blocks[0].id == "/synthetic")
 }
+
+@Test func watcherSendsVisibilityOnLaunchAndChanges() async throws {
+    let dir = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let binary = dir.appendingPathComponent("reader")
+    try script(at: binary, body: """
+    cd "$(dirname "$0")"
+    echo '\(emptyReport)'
+    while IFS= read -r line; do echo "$line" >> visibility; done
+    """)
+    let updates = Updates()
+    let watcher = Watcher(binary: binary.path, permission: Permission()) { await updates.add($0) }
+    await watcher.start()
+    try await eventually { await updates.statuses().contains(.watching) }
+    await watcher.setPopoverOpen(true)
+    await watcher.setPopoverOpen(false)
+    try await eventually {
+        (try? String(contentsOf: dir.appendingPathComponent("visibility"), encoding: .utf8)) ==
+            "popover closed\npopover open\npopover closed\n"
+    }
+    await watcher.quit()
+}
+
+@Test func immediateExitVisibilityCannotRaiseSIGPIPE() async throws {
+    let dir = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    if ProcessInfo.processInfo.environment["MULTI_LINK_SIGPIPE_TEST"] != "child" {
+        // Restore SIGPIPE's default in an isolated process, never in the suite.
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+        child.arguments = Array(CommandLine.arguments.dropFirst()) + ["--filter", "immediateExitVisibilityCannotRaiseSIGPIPE"]
+        child.currentDirectoryURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../..").standardized
+        var environment = ProcessInfo.processInfo.environment
+        environment["MULTI_LINK_SIGPIPE_TEST"] = "child"
+        child.environment = environment
+        let output = dir.appendingPathComponent("output")
+        _ = FileManager.default.createFile(atPath: output.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: output)
+        child.standardOutput = handle; child.standardError = handle
+        try child.run(); child.waitUntilExit(); try handle.close()
+        let diagnostic = try String(contentsOf: output, encoding: .utf8)
+        #expect(child.terminationStatus == 0, "\(diagnostic)")
+        return
+    }
+    signal(SIGPIPE, SIG_DFL)
+    let binary = dir.appendingPathComponent("exits")
+    // A descendant holds stdout open after the child exits, exercising the
+    // interval before supervise clears the dead child's stdin handle.
+    try script(at: binary, body: """
+    echo '\(emptyReport)'
+    sleep 0.15 &
+    exit 0
+    """)
+    let updates = Updates()
+    let watcher = Watcher(binary: binary.path, permission: Permission(),
+                          timing: .init(initialBackoff: 0.01, maximumBackoff: 0.02)) { await updates.add($0) }
+    await watcher.start()
+    try await eventually { await updates.statuses().contains(.watching) }
+    for n in 0..<100 {
+        await watcher.setPopoverOpen(n.isMultiple(of: 2))
+        try await Task.sleep(for: .milliseconds(2))
+    }
+    await watcher.quit()
+    #expect(await updates.statuses().contains(.quit))
+}

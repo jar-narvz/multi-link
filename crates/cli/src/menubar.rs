@@ -270,7 +270,7 @@ fn watch(
 }
 
 pub fn run(args: MenubarArgs) -> Result<(), WatchError> {
-    let mut runtime = Runtime {
+    let runtime = Runtime {
         start: Instant::now(),
         fixed_now: args.now,
     };
@@ -283,10 +283,89 @@ pub fn run(args: MenubarArgs) -> Result<(), WatchError> {
     let mut pass = |now| source.pass(now, args.notify);
     let mut out = io::stdout().lock();
     if args.watch {
-        watch(&mut out, &mut runtime, parent, args.notify, &markers, pass)
+        let mut reader = ReaderRuntime::new(runtime);
+        watch(&mut out, &mut reader, parent, args.notify, &markers, pass)
     } else {
         super::json(&mut out, &pass(runtime.now()?)?.0)?;
         Ok(())
+    }
+}
+
+/// Optional bounded line protocol. EOF is deliberately ignored: older apps and
+/// terminal invocations keep the original parent-lifetime behavior.
+struct ReaderRuntime {
+    clock: Runtime,
+    messages: std::sync::mpsc::Receiver<bool>,
+    open: Option<bool>,
+}
+impl ReaderRuntime {
+    fn new(clock: Runtime) -> Self {
+        use std::io::{IsTerminal, Read};
+        let (send, messages) = std::sync::mpsc::channel();
+        if io::stdin().is_terminal() {
+            return Self {
+                clock,
+                messages,
+                open: None,
+            };
+        }
+        std::thread::spawn(move || {
+            let mut line = Vec::new();
+            let mut overflow = false;
+            for byte in io::stdin().lock().bytes() {
+                let Ok(byte) = byte else {
+                    break;
+                };
+                if byte == b'\n' {
+                    if !overflow {
+                        let open = match line.as_slice() {
+                            b"popover open" => Some(true),
+                            b"popover closed" => Some(false),
+                            _ => None,
+                        };
+                        if let Some(open) = open
+                            && send.send(open).is_err()
+                        {
+                            break;
+                        }
+                    }
+                    line.clear();
+                    overflow = false;
+                } else if line.len() < 64 {
+                    line.push(byte);
+                } else {
+                    overflow = true;
+                }
+            }
+        });
+        Self {
+            clock,
+            messages,
+            open: None,
+        }
+    }
+}
+impl WatchRuntime for ReaderRuntime {
+    fn parent(&self) -> u32 {
+        self.clock.parent()
+    }
+    fn elapsed(&self) -> Duration {
+        self.clock.elapsed()
+    }
+    fn now(&self) -> Result<Timestamp, WatchError> {
+        self.clock.now()
+    }
+    fn reader_open(&self) -> Option<bool> {
+        self.open
+    }
+    fn wait(&mut self, duration: Duration) {
+        match self.messages.recv_timeout(duration) {
+            Ok(open) => {
+                self.open = Some(open);
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => self.clock.wait(duration),
+        }
     }
 }
 
@@ -297,7 +376,19 @@ pub(crate) struct MenubarSource {
     scanner: Scanner,
     cache: TurnCache,
     real_probe: RealProcessProbe,
+    previous: Option<CachedReport>,
+    sessions: Vec<Session>,
+    #[cfg(test)]
+    rebuilds: usize,
 }
+struct CachedReport {
+    fingerprint: ([u64; 2], (i64, i32)),
+    report: Value,
+    runs: Vec<DoneRun>,
+    deadline: i64,
+    notify: bool,
+}
+
 impl MenubarSource {
     pub(crate) fn new(root: Option<PathBuf>) -> Result<Self, WatchError> {
         let (root, mode) = match root {
@@ -310,6 +401,10 @@ impl MenubarSource {
             scanner: Scanner::default(),
             cache: TurnCache::default(),
             real_probe: RealProcessProbe::default(),
+            previous: None,
+            sessions: Vec::new(),
+            #[cfg(test)]
+            rebuilds: 0,
         })
     }
     pub(crate) fn pass(
@@ -317,10 +412,19 @@ impl MenubarSource {
         now: Timestamp,
         notify: bool,
     ) -> Result<(Value, Vec<DoneRun>), WatchError> {
-        let probe: &dyn ProcessProbe = match self.mode {
-            RepoMode::Fixture => &FixtureProcessProbe,
-            RepoMode::Real => &self.real_probe,
-        };
+        let probe = self.real_probe.clone();
+        match self.mode {
+            RepoMode::Fixture => self.pass_with_probe(now, notify, &FixtureProcessProbe),
+            RepoMode::Real => self.pass_with_probe(now, notify, &probe),
+        }
+    }
+
+    fn pass_with_probe(
+        &mut self,
+        now: Timestamp,
+        notify: bool,
+        probe: &dyn ProcessProbe,
+    ) -> Result<(Value, Vec<DoneRun>), WatchError> {
         let options = Options {
             state_dir: super::state_dir(&self.root),
             now,
@@ -328,9 +432,52 @@ impl MenubarSource {
             repo_mode: self.mode,
             probe,
         };
+        let fingerprint = self
+            .scanner
+            .watch_fingerprint(&self.root, &options, &self.sessions)
+            .map(|key| {
+                (
+                    key,
+                    watch_clock(now, multi_link_tui::view::local_offset(now).whole_seconds()),
+                )
+            });
+        let previous = self.previous.take();
+        if let Some(CachedReport {
+            fingerprint: key,
+            mut report,
+            runs,
+            deadline,
+            notify: was_notify,
+        }) = previous
+            && fingerprint.as_ref() == Some(&key)
+            && now.epoch_ms()
+                >= report["now"]
+                    .as_str()
+                    .and_then(|s| Timestamp::parse(s).ok())
+                    .unwrap()
+                    .epoch_ms()
+            && now.epoch_ms() < deadline
+            && notify == was_notify
+        {
+            report["now"] = json!(now);
+            self.previous = Some(CachedReport {
+                fingerprint: key,
+                report: report.clone(),
+                runs: runs.clone(),
+                deadline,
+                notify,
+            });
+            self.scanner.end_watch_sample();
+            return Ok((report, runs));
+        }
+        #[cfg(test)]
+        {
+            self.rebuilds += 1;
+        }
         let (refresh, sessions, links) =
             super::tui::refresh_parts(&mut self.scanner, &self.root, &options, None, false)?;
         let sessions = sessions.report.sessions;
+        self.cache.retain_sessions(&self.root, &sessions);
         let resolver = self.scanner.open_resolver(&self.root)?;
         let report = project(
             &refresh,
@@ -352,14 +499,580 @@ impl MenubarSource {
                 ));
             }
         }
-        Ok((serde_json::to_value(report)?, runs))
+        let report = serde_json::to_value(report)?;
+        let deadline = report_deadline(&sessions, now).min(self.scanner.watch_deadline(now));
+        self.scanner.end_watch_sample();
+        // Reads happen after this sample. A later change or a newly discovered
+        // dependency changes the next key and forces another rebuild.
+        if let Some(key) = fingerprint {
+            self.previous = Some(CachedReport {
+                fingerprint: key,
+                report: report.clone(),
+                runs: runs.clone(),
+                deadline,
+                notify,
+            });
+        }
+        self.sessions = sessions;
+        Ok((report, runs))
     }
+}
+
+// Local day and effective offset affect row date/clock labels independently
+// of relative minute deadlines. Sample each check, including fixed --now runs.
+fn watch_clock(now: Timestamp, offset: i32) -> (i64, i32) {
+    (
+        (now.epoch_ms().div_euclid(1000) + i64::from(offset)).div_euclid(86400),
+        offset,
+    )
+}
+
+/// Time is an input even when bytes are unchanged. Reassemble at the next
+/// relative minute, activity/window/status limit, or future timestamp, whichever
+/// comes first. Strict limits change one millisecond after equality.
+fn report_deadline(sessions: &[Session], now: Timestamp) -> i64 {
+    let now = now.epoch_ms();
+    let mut next = now + 60_000;
+    for session in sessions {
+        for at in [
+            Some(session.last_activity),
+            session.status_since,
+            session.state_since,
+            Some(session.started_at),
+        ]
+        .into_iter()
+        .flatten()
+        .chain(
+            session
+                .activity
+                .iter()
+                .flat_map(|burst| [burst.from, burst.to]),
+        ) {
+            let at = at.epoch_ms();
+            let minute = at + ((now - at).max(0) / 60_000 + 1) * 60_000;
+            if minute > now {
+                next = next.min(minute);
+            }
+            for limit in [0, 300_000, 420_000, 3_600_000, 7_200_000, 86_400_000] {
+                for boundary in [at + limit, at + limit + 1] {
+                    if boundary > now {
+                        next = next.min(boundary);
+                    }
+                }
+            }
+        }
+    }
+    next
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use multi_link_model::State;
+
+    fn copy_watch_fixture(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            if entry.path().is_dir() {
+                copy_watch_fixture(&entry.path(), &to.join(entry.file_name()));
+            } else {
+                std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+            }
+        }
+    }
+
+    fn assert_fresh(source: &mut MenubarSource, root: &Path, now: Timestamp) -> Value {
+        let actual = source.pass(now, true).unwrap();
+        let expected = MenubarSource::new(Some(root.into()))
+            .unwrap()
+            .pass(now, true)
+            .unwrap();
+        assert_eq!(actual, expected);
+        actual.0
+    }
+
+    #[test]
+    fn changed_claude_tick_keeps_unchanged_codex_turn_text_cached() {
+        use std::{fs, io::Write};
+        let root = tempfile::tempdir().unwrap();
+        let project = root.path().join(".claude/projects/test");
+        let rollouts = root.path().join(".codex/sessions");
+        fs::create_dir_all(&project).unwrap();
+        fs::create_dir_all(&rollouts).unwrap();
+        let path = project.join("a.jsonl");
+        fs::write(
+            &path,
+            b"{\"type\":\"user\",\"cwd\":\"/synthetic\",\"timestamp\":\"2026-12-28T20:00:00Z\"}\n",
+        )
+        .unwrap();
+        for i in 0..3 {
+            fs::write(rollouts.join(format!("rollout-{i}.jsonl")),format!("{{\"type\":\"session_meta\",\"timestamp\":\"2026-12-28T20:00:00Z\",\"payload\":{{\"id\":\"codex-{i}\",\"cwd\":\"/synthetic\"}}}}\n")).unwrap();
+        }
+        let now = Timestamp::parse("2026-12-28T20:00:30Z").unwrap();
+        let mut source = MenubarSource::new(Some(root.path().into())).unwrap();
+        rows::read_counts::reset();
+        for _ in 0..3 {
+            source.pass(now, false).unwrap();
+        }
+        assert!(rows::read_counts::get() > 0);
+        rows::read_counts::reset();
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap()
+            .write_all(b"{}\n")
+            .unwrap();
+        let actual = source.pass(now, false).unwrap();
+        assert_eq!(rows::read_counts::get(), 0);
+        assert_eq!(
+            actual,
+            MenubarSource::new(Some(root.path().into()))
+                .unwrap()
+                .pass(now, false)
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn watch_keeps_pre_rebuild_key_and_rechecks_new_dependencies_and_mid_read_change() {
+        use std::{cell::Cell, fs, io::Write};
+        struct Alive(Cell<usize>);
+        impl ProcessProbe for Alive {
+            fn probe(&self, _: u32, _: &str) -> multi_link_core::Liveness {
+                multi_link_core::Liveness::Alive
+            }
+            fn batch(&self, r: &[(u32, &str)]) -> Vec<multi_link_core::Liveness> {
+                self.0.set(self.0.get() + 1);
+                vec![multi_link_core::Liveness::Alive; r.len()]
+            }
+        }
+        let root = tempfile::tempdir().unwrap();
+        let project = root.path().join(".claude/projects/test");
+        fs::create_dir_all(&project).unwrap();
+        let path = project.join("a.jsonl");
+        fs::write(
+            &path,
+            b"{\"type\":\"user\",\"cwd\":\"/synthetic\",\"timestamp\":\"2026-12-28T20:00:00Z\"}\n",
+        )
+        .unwrap();
+        let records = root.path().join(".claude/sessions");
+        fs::create_dir_all(&records).unwrap();
+        fs::write(records.join("42.json"),r#"{"pid":42,"sessionId":"a","cwd":"/synthetic","procStart":"start","startedAt":1798488000000,"status":"busy","updatedAt":1798488000000,"statusUpdatedAt":1798488000000}"#).unwrap();
+        let folder = root.path().join("repos/synthetic");
+        fs::create_dir_all(&folder).unwrap();
+        let fifo = folder.join("PLAN.md");
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let target = path.clone();
+        let plan = fifo.clone();
+        let writer = std::thread::spawn(move || {
+            // Open completes only when overview reads PLAN, after session parsing.
+            let mut output = fs::OpenOptions::new().write(true).open(plan).unwrap();
+            fs::OpenOptions::new().append(true).open(target).unwrap().write_all(b"{\"type\":\"custom-title\",\"sessionId\":\"a\",\"customTitle\":\"during rebuild\"}\n").unwrap();
+            output.write_all(b"### Step 1.1 - Synthetic\n").unwrap();
+        });
+        let probe = Alive(Cell::new(0));
+        let now = Timestamp::parse("2026-12-28T20:00:30Z").unwrap();
+        let mut source = MenubarSource::new(Some(root.path().into())).unwrap();
+        source.pass_with_probe(now, false, &probe).unwrap();
+        writer.join().unwrap();
+        assert!(
+            source
+                .sessions
+                .iter()
+                .find(|s| s.id == "a")
+                .unwrap()
+                .title
+                .is_none()
+        );
+        assert!(
+            source.previous.is_some(),
+            "store the key from before assembly"
+        );
+        fs::remove_file(&fifo).unwrap();
+        fs::write(&fifo, b"### Step 1.1 - Synthetic\n").unwrap();
+        let old = source.rebuilds;
+        source.pass_with_probe(now, false, &probe).unwrap();
+        assert_eq!(source.rebuilds, old + 1);
+        assert_eq!(
+            source
+                .sessions
+                .iter()
+                .find(|s| s.id == "a")
+                .unwrap()
+                .title
+                .as_deref(),
+            Some("during rebuild")
+        );
+        let old = source.rebuilds;
+        probe.0.set(0);
+        source.pass_with_probe(now, false, &probe).unwrap();
+        assert_eq!(source.rebuilds, old);
+        assert_eq!(probe.0.get(), 1);
+        fs::write(project.join("new.jsonl"),b"{\"type\":\"user\",\"cwd\":\"/new-dependency\",\"timestamp\":\"2026-12-28T20:00:00Z\"}\n").unwrap();
+        source.pass_with_probe(now, false, &probe).unwrap();
+        let old = source.rebuilds;
+        source.pass_with_probe(now, false, &probe).unwrap();
+        assert_eq!(source.rebuilds, old + 1);
+        source.pass_with_probe(now, false, &probe).unwrap();
+        assert_eq!(source.rebuilds, old + 1);
+    }
+
+    #[test]
+    #[ignore = "synthetic real-mode changed-tick profiler; run explicitly with --release --nocapture"]
+    fn profile_real_changed_tick() {
+        use std::{fs, io::Write, time::Instant};
+        struct Alive;
+        impl ProcessProbe for Alive {
+            fn probe(&self, _: u32, _: &str) -> multi_link_core::Liveness {
+                multi_link_core::Liveness::Alive
+            }
+        }
+        let home = tempfile::tempdir().unwrap();
+        let claude_dir = home.path().join(".claude/projects/test");
+        let records = home.path().join(".claude/sessions");
+        let rollouts = home.path().join(".codex/sessions");
+        for path in [&claude_dir, &records, &rollouts] {
+            fs::create_dir_all(path).unwrap();
+        }
+        let now = Timestamp::parse("2026-12-28T20:00:30Z").unwrap();
+        for i in 0..6 {
+            let repo = home.path().join(format!("repo-{i}"));
+            fs::create_dir(&repo).unwrap();
+            assert!(
+                std::process::Command::new("git")
+                    .env("HOME", home.path())
+                    .args(["init", "-q", "-b", "main"])
+                    .arg(&repo)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+            fs::write(
+                claude_dir.join(format!("claude-{i}.jsonl")),
+                format!(
+                    "{{\"type\":\"user\",\"cwd\":{},\"timestamp\":\"2026-12-28T20:00:00Z\"}}\n",
+                    serde_json::to_string(&repo).unwrap()
+                ),
+            )
+            .unwrap();
+            fs::write(records.join(format!("{}.json",i+42)),serde_json::json!({"pid":i+42,"sessionId":format!("claude-{i}"),"cwd":repo,"procStart":"synthetic","startedAt":1798488000000_i64,"status":"busy","updatedAt":1798488000000_i64,"statusUpdatedAt":1798488000000_i64}).to_string()).unwrap();
+            for j in 0..200 {
+                fs::write(rollouts.join(format!("rollout-{i}-{j}.jsonl")),format!("{{\"type\":\"session_meta\",\"timestamp\":\"2026-12-28T20:00:00Z\",\"payload\":{{\"id\":\"codex-{i}-{j}\",\"cwd\":{}}}}}\n",serde_json::to_string(&repo).unwrap())).unwrap();
+            }
+        }
+        let mut source = MenubarSource::new(Some(home.path().into())).unwrap();
+        source.mode = RepoMode::Real;
+        for _ in 0..4 {
+            source.pass_with_probe(now, false, &Alive).unwrap();
+        }
+        let active = claude_dir.join("claude-0.jsonl");
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&active)
+            .unwrap()
+            .write_all(b"{}\n")
+            .unwrap();
+        source.pass_with_probe(now, false, &Alive).unwrap(); // seed resumable state before profiling
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&active)
+            .unwrap()
+            .write_all(b"{}\n")
+            .unwrap();
+        let options = Options {
+            state_dir: super::super::state_dir(home.path()),
+            now,
+            since: Some(WINDOW),
+            repo_mode: RepoMode::Real,
+            probe: &Alive,
+        };
+        let start = Instant::now();
+        let pre = source
+            .scanner
+            .watch_fingerprint(home.path(), &options, &source.sessions);
+        let fingerprint_ms = start.elapsed().as_secs_f64() * 1000.0;
+        let stage = Instant::now();
+        let (refresh, sessions, _) = super::super::tui::refresh_parts(
+            &mut source.scanner,
+            home.path(),
+            &options,
+            None,
+            false,
+        )
+        .unwrap();
+        let rebuild_ms = stage.elapsed().as_secs_f64() * 1000.0;
+        let sessions = sessions.report.sessions;
+        source.cache.retain_sessions(home.path(), &sessions);
+        let stage = Instant::now();
+        let resolver = source.scanner.open_resolver(home.path()).unwrap();
+        let resolver_ms = stage.elapsed().as_secs_f64() * 1000.0;
+        let stage = Instant::now();
+        rows::read_counts::reset();
+        let report = project(
+            &refresh,
+            &sessions,
+            home.path(),
+            RepoMode::Real,
+            &resolver,
+            &mut source.cache,
+        )
+        .unwrap();
+        let projection_ms = stage.elapsed().as_secs_f64() * 1000.0;
+        let turn_reads = rows::read_counts::get();
+        let stage = Instant::now();
+        let report = serde_json::to_value(report).unwrap();
+        let json_ms = stage.elapsed().as_secs_f64() * 1000.0;
+        let stage = Instant::now();
+        let post_ms = stage.elapsed().as_secs_f64() * 1000.0;
+        source.scanner.end_watch_sample();
+        let total_ms = start.elapsed().as_secs_f64() * 1000.0;
+        assert!(pre.is_some());
+        let fresh = source.pass_with_probe(now, false, &Alive).unwrap().0;
+        assert_eq!(report, fresh);
+        println!(
+            "PROFILE real=true transcripts=1206 repos=6 fingerprint_ms={fingerprint_ms:.3} rebuild_ms={rebuild_ms:.3} resolver_ms={resolver_ms:.3} projection_ms={projection_ms:.3} turn_reads={turn_reads} json_ms={json_ms:.3} post_ms={post_ms:.3} total_ms={total_ms:.3}"
+        );
+    }
+
+    #[test]
+    fn real_watch_reuses_report_with_missing_cwd_and_include() {
+        use std::fs;
+        let home = tempfile::tempdir().unwrap();
+        let repo = home.path().join("repo");
+        fs::create_dir(&repo).unwrap();
+        assert!(
+            std::process::Command::new("git")
+                .env("HOME", home.path())
+                .args(["init", "-q", "-b", "worktree-x"])
+                .arg(&repo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        use std::io::Write;
+        fs::OpenOptions::new()
+            .append(true)
+            .open(repo.join(".git/config"))
+            .unwrap()
+            .write_all(b"[include]\npath = external\n[branch \"worktree-x\"]\nremote = origin\n")
+            .unwrap();
+        let project = home.path().join(".claude/projects/test");
+        fs::create_dir_all(&project).unwrap();
+        let missing = home.path().join("deleted");
+        for (id, cwd) in [("a", &repo), ("b", &missing)] {
+            fs::write(
+                project.join(format!("{id}.jsonl")),
+                format!(
+                    "{{\"type\":\"user\",\"cwd\":{},\"timestamp\":\"2026-12-28T20:00:00Z\"}}\n",
+                    serde_json::to_string(cwd).unwrap()
+                ),
+            )
+            .unwrap();
+        }
+        let now = Timestamp::parse("2026-12-28T20:00:30Z").unwrap();
+        let mut source = MenubarSource::new(Some(home.path().into())).unwrap();
+        source.mode = RepoMode::Real;
+        for _ in 0..2 {
+            source
+                .pass_with_probe(now, false, &FixtureProcessProbe)
+                .unwrap();
+        }
+        let stable = source.rebuilds;
+        for _ in 0..3 {
+            source
+                .pass_with_probe(now, false, &FixtureProcessProbe)
+                .unwrap();
+            assert_eq!(source.rebuilds, stable);
+        }
+        for path in [repo.join(".git/HEAD"), repo.join(".git/config")] {
+            fs::OpenOptions::new()
+                .append(true)
+                .open(path)
+                .unwrap()
+                .write_all(b"\n")
+                .unwrap();
+            let old = source.rebuilds;
+            source
+                .pass_with_probe(now, false, &FixtureProcessProbe)
+                .unwrap();
+            assert_eq!(source.rebuilds, old + 1);
+        }
+        fs::create_dir(missing).unwrap();
+        let old = source.rebuilds;
+        source
+            .pass_with_probe(now, false, &FixtureProcessProbe)
+            .unwrap();
+        assert_eq!(source.rebuilds, old + 1);
+    }
+
+    #[test]
+    fn watch_clock_changes_at_midnight_and_timezone_change() {
+        let before = Timestamp::parse("2026-12-28T23:59:59Z").unwrap();
+        let after = Timestamp::parse("2026-12-29T00:00:01Z").unwrap();
+        assert_ne!(watch_clock(before, 0), watch_clock(after, 0));
+        assert_ne!(watch_clock(before, 0), watch_clock(before, 3600));
+        // Test midnight in the effective local zone, even without TZ=UTC.
+        let offset = i64::from(multi_link_tui::view::local_offset(before).whole_seconds());
+        let before = Timestamp::from_epoch_ms(before.epoch_ms() - offset * 1000).unwrap();
+        let after = Timestamp::from_epoch_ms(before.epoch_ms() + 2000).unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let mut source = MenubarSource::new(Some(root.path().into())).unwrap();
+        source.pass(before, false).unwrap();
+        source.pass(before, false).unwrap();
+        let rebuilds = source.rebuilds;
+        source.pass(after, false).unwrap();
+        assert_eq!(source.rebuilds, rebuilds + 1);
+    }
+
+    #[test]
+    fn fingerprint_changes_follow_files_records_hooks_plans_outputs_and_app_metadata() {
+        use std::fs;
+        use std::io::Write;
+        let root = tempfile::tempdir().unwrap();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sessions-phase8");
+        copy_watch_fixture(&fixture, root.path());
+        fn relocate(path: &Path, home: &Path) {
+            for entry in std::fs::read_dir(path).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    relocate(&path, home);
+                } else if let Ok(text) = std::fs::read_to_string(&path) {
+                    std::fs::write(&path, text.replace("/home/dev", home.to_str().unwrap()))
+                        .unwrap();
+                }
+            }
+        }
+        relocate(root.path(), root.path());
+        let now = Timestamp::parse("2026-11-06T18:00:00Z").unwrap();
+        let mut source = MenubarSource::new(Some(root.path().into())).unwrap();
+        assert_fresh(&mut source, root.path(), now);
+        assert_fresh(&mut source, root.path(), now);
+        let project = root.path().join(".claude/projects/-home-dev-repo-g");
+        let path = project.join("81010000-0000-4000-8000-000000008101.jsonl");
+        let original = fs::read(&path).unwrap();
+        let mut mutations = vec![
+            (path.clone(), original.clone()),
+            (root.path().join(".claude/sessions/42.json"), br#"{"pid":42,"sessionId":"81010000-0000-4000-8000-000000008101","cwd":"/home/dev/repo-g","procStart":"synthetic","startedAt":1793988000000,"status":"waiting","updatedAt":1793988000000,"statusUpdatedAt":1793988000000}"#.to_vec()),
+            (root.path().join(".multi-link/hook/81010000-0000-4000-8000-000000008101.jsonl"), b"{\"v\":1,\"session_id\":\"81010000-0000-4000-8000-000000008101\",\"event\":\"Stop\",\"at\":\"2026-11-06T17:59:00Z\"}\n".to_vec()),
+            (root.path().join("repos/repo-g/PLAN.md"), "### Step 1.1 — Changed title\n- Verify: `true`\n".as_bytes().to_vec()),
+            (root.path().join("repos/repo-g/PROGRESS.md"), "### 2026-11-06 — Step 1.1: Changed progress — Test\n".as_bytes().to_vec()),
+            (root.path().join("Library/Application Support/Claude/claude-code-sessions/a/b/local_test.json"), br#"{"cliSessionId":"81010000-0000-4000-8000-000000008101","sessionId":"local_test"}"#.to_vec()),
+            (root.path().join("task-output/new.output"), b"session id: 81010000-0000-4000-8000-000000008101\n".to_vec()),
+            (project.join("new.jsonl"), b"{\"type\":\"user\",\"cwd\":\"/new-session\",\"timestamp\":\"2026-11-06T17:59:00Z\"}\n".to_vec()),
+        ];
+        // Append, truncate, same-size in-place rewrite with a restored mtime,
+        // then delete. Every result is compared to an independent fresh source.
+        fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(b"{\"type\":\"custom-title\",\"sessionId\":\"81010000-0000-4000-8000-000000008101\",\"customTitle\":\"appended\"}\n").unwrap();
+        assert_fresh(&mut source, root.path(), now);
+        fs::write(
+            &path,
+            &original[..original.iter().position(|b| *b == b'\n').unwrap() + 1],
+        )
+        .unwrap();
+        assert_fresh(&mut source, root.path(), now);
+        for (path, bytes) in mutations.drain(..) {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, bytes).unwrap();
+            assert_fresh(&mut source, root.path(), now);
+            assert_fresh(&mut source, root.path(), now);
+        }
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        let text = String::from_utf8(original)
+            .unwrap()
+            .replace("Carry on", "Go ahead");
+        fs::write(&path, text).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        assert_fresh(&mut source, root.path(), now);
+        fs::remove_file(&path).unwrap();
+        assert_fresh(&mut source, root.path(), now);
+    }
+
+    #[test]
+    fn fingerprint_process_exit_and_probe_recovery_match_fresh_scan() {
+        use multi_link_core::Liveness;
+        use std::cell::Cell;
+        struct Probe(Cell<Liveness>);
+        impl ProcessProbe for Probe {
+            fn probe(&self, _: u32, _: &str) -> Liveness {
+                self.0.get()
+            }
+        }
+        let root = tempfile::tempdir().unwrap();
+        let records = root.path().join(".claude/sessions");
+        std::fs::create_dir_all(&records).unwrap();
+        std::fs::write(records.join("42.json"), br#"{"pid":42,"sessionId":"synthetic","cwd":"/synthetic","procStart":"synthetic","startedAt":1798488000000,"status":"busy","updatedAt":1798488000000,"statusUpdatedAt":1798488000000}"#).unwrap();
+        let now = Timestamp::parse("2026-12-28T20:00:00Z").unwrap();
+        let probe = Probe(Cell::new(Liveness::Alive));
+        let mut source = MenubarSource::new(Some(root.path().into())).unwrap();
+        for live in [
+            Liveness::Alive,
+            Liveness::Alive,
+            Liveness::Gone,
+            Liveness::Unavailable,
+            Liveness::Alive,
+        ] {
+            probe.0.set(live);
+            let actual = source.pass_with_probe(now, false, &probe).unwrap();
+            let fresh = MenubarSource::new(Some(root.path().into()))
+                .unwrap()
+                .pass_with_probe(now, false, &probe)
+                .unwrap();
+            assert_eq!(actual, fresh);
+            assert_eq!(actual.0["running"], live != Liveness::Gone);
+        }
+    }
+
+    #[test]
+    fn unchanged_watch_reuses_report_but_refreshes_minutes_and_limits() {
+        let root = tempfile::tempdir().unwrap();
+        let project = root.path().join(".codex/sessions");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("rollout-test.jsonl"), concat!(
+            "{\"type\":\"session_meta\",\"timestamp\":\"2026-12-28T20:00:00Z\",\"payload\":{\"id\":\"test\",\"cwd\":\"/synthetic\",\"originator\":\"codex_cli_rs\"}}\n",
+            "{\"type\":\"event_msg\",\"timestamp\":\"2026-12-28T20:00:00Z\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"turn\"}}\n",
+            "{\"type\":\"event_msg\",\"timestamp\":\"2026-12-28T20:00:00Z\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"turn\"}}\n"
+        )).unwrap();
+        let mut source = MenubarSource::new(Some(root.path().into())).unwrap();
+        for seconds in [0, 1, 3, 59, 60, 420, 421, 3600, 3601] {
+            let now = Timestamp::from_epoch_ms(
+                Timestamp::parse("2026-12-28T20:00:00Z").unwrap().epoch_ms() + seconds * 1000,
+            )
+            .unwrap();
+            let actual = source.pass(now, true).unwrap();
+            let expected = MenubarSource::new(Some(root.path().into()))
+                .unwrap()
+                .pass(now, true)
+                .unwrap();
+            assert_eq!(actual, expected, "second {seconds}");
+            if seconds == 3 {
+                assert_eq!(source.rebuilds, 2, "unchanged checks must reuse the report");
+            }
+            if seconds == 420 {
+                assert_eq!(actual.0["statuses"]["your_turn"], 1);
+            }
+            if seconds == 421 {
+                assert_eq!(actual.0["statuses"]["idle"], 1);
+            }
+            if seconds == 3600 {
+                assert_eq!(actual.0["repos"].as_array().unwrap().len(), 1);
+            }
+            if seconds == 3601 {
+                assert_eq!(actual.0["repos"], json!([]));
+            }
+        }
+    }
 
     #[test]
     fn menu_web_repo_projection_shares_visibility_boundaries_without_activity() {
