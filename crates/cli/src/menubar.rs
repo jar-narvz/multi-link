@@ -178,6 +178,14 @@ fn project_with_repos(
         if rows.is_empty() {
             continue;
         }
+        let inputs: Vec<_> = rows
+            .iter()
+            .map(|r| (r["id"].as_str().unwrap(), r["started_by"].as_str()))
+            .collect();
+        rows = multi_link_model::rules::nesting(&inputs)
+            .into_iter()
+            .map(|(i, _)| rows[i].clone())
+            .collect();
         let last_activity = sessions
             .iter()
             .filter(|s| shown.contains(s.id.as_str()))
@@ -928,6 +936,93 @@ mod tests {
         source.pass(before, false).unwrap();
         let rebuilds = source.rebuilds;
         source.pass(after, false).unwrap();
+        assert_eq!(source.rebuilds, rebuilds + 1);
+    }
+
+    #[test]
+    fn started_family_wire_and_app_record_change_rebuild_report() {
+        let root = tempfile::tempdir().unwrap();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sessions-started");
+        copy_watch_fixture(&fixture, root.path());
+        let now = Timestamp::parse("2026-11-08T09:55:00Z").unwrap();
+        let mut source = MenubarSource::new(Some(root.path().into())).unwrap();
+        let (report, _) = source.pass(now, false).unwrap();
+        let rows: Vec<_> = report["repos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|repo| repo["rows"].as_array().unwrap())
+            .collect();
+        let child = rows
+            .iter()
+            .find(|row| row["id"] == "84c00002-0000-4000-8000-000000008402")
+            .unwrap();
+        assert_eq!(child["depth"], 1);
+        assert_eq!(child["started_by"], "84c00001-0000-4000-8000-000000008401");
+        let grandchild = rows
+            .iter()
+            .find(|row| row["id"] == "84c00004-0000-4000-8000-000000008404")
+            .unwrap();
+        assert_eq!(grandchild["depth"], 2);
+        let family = report["repos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|repo| repo["repo"] == "/home/dev/repo-k")
+            .unwrap()["rows"]
+            .as_array()
+            .unwrap();
+        assert_eq!(
+            family
+                .iter()
+                .take(4)
+                .map(|row| row["id"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "84c00001-0000-4000-8000-000000008401",
+                "84c00002-0000-4000-8000-000000008402",
+                "84c00004-0000-4000-8000-000000008404",
+                "84c00003-0000-4000-8000-000000008403",
+            ]
+        );
+        for row in &rows {
+            if row.get("depth").is_none() {
+                assert!(row.get("started_by").is_none());
+            }
+        }
+        source.pass(now, false).unwrap();
+        source.pass(now, false).unwrap();
+        let rebuilds = source.rebuilds;
+        let directory = root
+            .path()
+            .join("Library/Application Support/Claude/claude-code-sessions");
+        fn change(dir: &Path) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    change(&path);
+                } else if let Ok(text) = std::fs::read_to_string(&path) {
+                    let mut value: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+                    if value["cliSessionId"] == "84c00002-0000-4000-8000-000000008402" {
+                        value.as_object_mut().unwrap().remove("spawnedFrom");
+                        std::fs::write(path, value.to_string()).unwrap();
+                    }
+                }
+            }
+        }
+        change(&directory);
+        let (changed, _) = source.pass(now, false).unwrap();
+        assert_eq!(source.rebuilds, rebuilds + 1);
+        let child = changed["repos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|repo| repo["rows"].as_array().unwrap())
+            .find(|row| row["id"] == "84c00002-0000-4000-8000-000000008402")
+            .unwrap();
+        assert!(child.get("depth").is_none());
+        assert!(child.get("started_by").is_none());
+        source.pass(now, false).unwrap();
         assert_eq!(source.rebuilds, rebuilds + 1);
     }
 

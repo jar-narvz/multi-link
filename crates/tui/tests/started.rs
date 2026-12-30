@@ -217,8 +217,9 @@ fn waiting_nested_grandchild_rings_the_bell() {
 fn select_and_open_the_grandchild() {
     let mut app = App::default();
     app.update(Event::Refresh(refresh(report())));
-    // Home stays flat by urgency: busy A2 is repo-k's one attention card, so enter opens the
-    // repo view with A2 selected.
+    // Home follows N1: K, A, then busy A2. Enter preserves the chosen id in the repo view.
+    app.update(Event::Key(KeyCode::Down));
+    app.update(Event::Key(KeyCode::Down));
     app.update(Event::Key(KeyCode::Enter));
     assert_eq!(app.selection, 16);
     assert_eq!(
@@ -274,6 +275,8 @@ fn refresh_that_reparents_keeps_the_selection_by_id() {
 fn hidden_grandchild_falls_back_to_its_nearest_ancestor() {
     let mut app = App::default();
     app.update(Event::Refresh(refresh(report())));
+    app.update(Event::Key(KeyCode::Down));
+    app.update(Event::Key(KeyCode::Down));
     app.update(Event::Key(KeyCode::Enter));
     assert_eq!(app.selection, 16);
     // A2 loses its activity, so it has no lane; the selection moves to A, not K.

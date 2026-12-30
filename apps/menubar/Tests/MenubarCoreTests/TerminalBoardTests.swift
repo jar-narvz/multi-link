@@ -150,3 +150,61 @@ private func terminalRow(_ id: String, status: String, tool: String = "claude",
     #expect(mixed.items.last?.text == "3 codex runs finished (2 likely)")
     #expect(mixed.items.compactMap(\.session).map(\.id) == ["parent", "live"])
 }
+
+@Test func startedFamilyUsesWireDepthAndKeepsEndedAncestor() throws {
+    var child = terminalRow("child", status: "ended"); child["started_by"] = "parent"; child["depth"] = 1
+    var grandchild = terminalRow("grandchild", status: "working", children: [terminalRow("run", status: "working", tool: "codex")])
+    grandchild["started_by"] = "child"; grandchild["depth"] = 2
+    var folded = terminalRow("folded", status: "ended"); folded["depth"] = 2; folded["started_by"] = "child"
+    let block = RepoBlock(try terminalRepo([terminalRow("parent", status: "ended"), child, grandchild, folded]))
+    #expect(block.items.compactMap(\.session).map(\.id) == ["parent", "child", "grandchild", "run"])
+    #expect(block.items.compactMap(\.session).map(\.depth) == [0, 1, 2, 3])
+    #expect(block.items.compactMap(\.session)[1].ancestry == "started by Full title parent")
+    #expect(block.items.last?.text == "1 other session ended")
+}
+
+@Test func startedFamilyFoldsStayLocalAndAccessibilityKeepsOwnWords() throws {
+    var child = terminalRow("child", status: "ended"); child["depth"] = 1; child["started_by"] = "parent"
+    var grandchild = terminalRow("grandchild", status: "needs_you", children: [terminalRow("old-run", status: "ended", tool: "codex")])
+    grandchild["depth"] = 2; grandchild["started_by"] = "child"
+    grandchild["detail"] = "Approve this command"; grandchild["phrase"] = "needs you · 1 min"
+    let repo = try terminalRepo([terminalRow("before", status: "idle"), terminalRow("parent", status: "ended"),
+        child, grandchild, terminalRow("after", status: "ended")])
+    #expect(repo.rows[0].depth == nil); #expect(repo.rows[0].started_by == nil)
+    #expect(repo.rows[2].depth == 1); #expect(repo.rows[2].started_by == "parent")
+    let block = RepoBlock(repo)
+    #expect(block.items.compactMap(\.session).map(\.id) == ["before", "parent", "child", "grandchild"])
+    #expect(block.items.map(\.depth) == [0, 0, 0, 0, 2, 0])
+    #expect(block.items[4].text == "1 codex run finished, last 1:32am")
+    #expect(block.items[4].action == nil)
+    #expect(block.items.last?.text == "1 other session ended")
+    let row = block.items[3].session!
+    #expect(row.accessibilityText == "claude · Full title grandchild, needs you · 1 min, Approve this command, started by Full title child, Open in app")
+    #expect(row.symbol == "◆"); #expect(row.title == "Full title grandchild")
+}
+
+@Test func startedFamilyAtAnyDepthKeepsAncestorAndCapsOnlyIndentation() throws {
+    for status in ["working", "idle", "your_turn", "unknown", nil] {
+        var rows = [terminalRow("root", status: "ended")]
+        for depth in 1...5 {
+            var row = terminalRow("d\(depth)", status: "ended")
+            row["depth"] = depth; row["started_by"] = depth == 1 ? "root" : "d\(depth - 1)"
+            if depth == 5 {
+                var run = terminalRow("run", status: status ?? "unknown", tool: "codex")
+                if status == nil { run.removeValue(forKey: "status") }
+                row["children"] = [run]
+            }
+            rows.append(row)
+        }
+        let block = RepoBlock(try terminalRepo(rows))
+        #expect(block.items.compactMap(\.session).map(\.id) == ["root", "d1", "d2", "d3", "d4", "d5", "run"])
+        #expect(block.rows.last?.depth == 6)
+    }
+    for depth in [1, 2, 3, 4, 12] {
+        let widths = TerminalColumns.row(width: 386, phrase: 108, depth: depth)
+        #expect(widths.indent == CGFloat(min(3, depth)) * 14)
+        #expect(widths.branch == 14); #expect(widths.phrase == 108)
+        #expect(widths.title + widths.indent + widths.branch + widths.glyph + widths.tool + widths.phrase + 8 == 386)
+        #expect(TerminalColumns.row(width: 100, phrase: 108, depth: depth).phrase == 108)
+    }
+}

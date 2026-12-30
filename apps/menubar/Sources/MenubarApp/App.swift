@@ -340,7 +340,7 @@ private struct RepositoryBox: View {
                         Text(item.text).foregroundStyle(color(palette.dim))
                             .lineLimit(1).truncationMode(.tail)
                             .frame(maxWidth: .infinity, minHeight: 19, alignment: .leading)
-                            .padding(.leading, 16).help(item.text).accessibilityLabel(item.text)
+                            .padding(.leading, 16 + CGFloat(min(3, max(0, item.depth))) * 14).help(item.text).accessibilityLabel(item.text)
                     }
                 }
             }
@@ -399,9 +399,10 @@ private struct SessionRow: View {
     var body: some View {
         Button(action: activate) {
             VStack(alignment: .leading, spacing: 0) {
-                SessionColumns(child: row.isChild) {
-                    Text(row.isChild ? "" : row.symbol).foregroundStyle(color(palette.color(row.tint)))
-                    (Text(row.labelPrefix).foregroundColor(color(palette.dim))
+                SessionColumns(child: row.isChild, depth: row.depth) {
+                    Text(row.nested ? "└" : "").foregroundStyle(color(palette.dim))
+                    Text(row.isChild && !row.nested ? "" : row.symbol).foregroundStyle(color(palette.color(row.tint)))
+                    (Text(row.nested ? "" : row.labelPrefix).foregroundColor(color(palette.dim))
                         + Text(row.toolName ?? "").foregroundColor(color(palette.toolColor(row) ?? palette.foreground)))
                     Text(row.title).foregroundStyle(color(row.status == "idle" ? palette.dim : palette.foreground))
                         .lineLimit(1).truncationMode(.tail)
@@ -409,7 +410,8 @@ private struct SessionRow: View {
                 }
                 if row.status == "needs_you", let detail = row.detail, !detail.isEmpty {
                     Text("“\(detail)”").foregroundStyle(color(palette.dim))
-                        .lineLimit(1).truncationMode(.tail).padding(.leading, 16)
+                        .lineLimit(1).truncationMode(.tail)
+                        .padding(.leading, 16 + (row.nested ? CGFloat(min(3, row.depth)) * 14 + 14 : 0))
                         .frame(maxWidth: .infinity, minHeight: 19, alignment: .leading)
                 }
             }
@@ -418,25 +420,26 @@ private struct SessionRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help([row.label, row.isChild ? row.title : nil, row.phrase, row.detail, row.action.title].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityLabel([row.label, row.isChild ? row.title : nil, row.phrase, row.detail, row.action.title].compactMap { $0 }.joined(separator: ", "))
+        .help(row.accessibilityText)
+        .accessibilityLabel(row.accessibilityText)
     }
 }
 
 private struct SessionColumns: Layout {
     let child: Bool
+    let depth: Int
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         CGSize(width: proposal.width ?? 386, height: 19)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let widths = TerminalColumns.row(width: bounds.width, phrase: subviews[3].sizeThatFits(.unspecified).width, child: child)
-        let sizes = [widths.glyph, widths.tool, widths.title, widths.phrase]
-        var x = bounds.minX
-        for index in 0..<4 {
-            let inset = index == 2 ? widths.titleInset : 0
+        let widths = TerminalColumns.row(width: bounds.width, phrase: subviews[4].sizeThatFits(.unspecified).width, child: child, depth: depth)
+        let sizes = [widths.branch, widths.glyph, widths.tool, widths.title, widths.phrase]
+        var x = bounds.minX + widths.indent
+        for index in 0..<5 {
+            let inset = index == 3 ? widths.titleInset : 0
             subviews[index].place(at: .init(x: x + inset, y: bounds.midY), anchor: .leading,
                                  proposal: .init(width: max(0, sizes[index] - inset), height: 19))
-            x += sizes[index] + (index == 2 ? 8 : 0)
+            x += sizes[index] + (index == 3 ? 8 : 0)
         }
     }
 }

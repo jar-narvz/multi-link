@@ -640,3 +640,107 @@ fn quiet_home_fallback_palettes_match_styled_goldens() {
         );
     }
 }
+
+#[test]
+fn home_started_family_uses_shared_order_depth_and_single_selection() {
+    use multi_link_model::{Row, State, Status};
+    let mut report = load("fixtures/expected/overview.json");
+    report.repos.truncate(1);
+    let group = &mut report.repos[0];
+    let mut parent = multi_link_tui::view::sessions(group)
+        .next()
+        .unwrap()
+        .clone();
+    parent.children.clear();
+    parent.id = "parent".into();
+    parent.title = Some("Family parent".into());
+    parent.state = State::Unknown;
+    parent.status = Status::Ended;
+    parent.last_activity = report.now;
+    parent.started_by = None;
+    let mut child = parent.clone();
+    child.id = "child".into();
+    child.title = Some("Family child".into());
+    child.started_by = Some("parent".into());
+    let mut grandchild = child.clone();
+    grandchild.id = "grandchild".into();
+    grandchild.title = Some("Family grandchild".into());
+    grandchild.started_by = Some("child".into());
+    grandchild.state = State::Busy;
+    grandchild.status = Status::Working;
+    let mut run = grandchild.clone();
+    run.id = "run".into();
+    run.harness = multi_link_model::Harness::Codex;
+    run.title = Some("Family run".into());
+    run.started_by = None;
+    grandchild.children.push(run);
+    child.children.push(grandchild);
+    parent.children.push(child);
+    group.rows = vec![Row::Session(parent)];
+    let rows = multi_link_tui::view::attention(group, report.now);
+    assert_eq!(
+        rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+        ["parent", "child", "grandchild", "run"]
+    );
+    let group = &report.repos[0];
+    let targets = multi_link_tui::selectable_home(&report, &std::collections::HashSet::new());
+    assert_eq!(targets.len(), 4);
+    assert_eq!(
+        multi_link_tui::view::attention_depth(group, report.now)
+            .iter()
+            .map(|(r, depth)| (r.id.as_str(), *depth))
+            .collect::<Vec<_>>(),
+        [("parent", 0), ("child", 1), ("grandchild", 2), ("run", 3)]
+    );
+    // Refresh moves the selected grandchild from flat urgency order into its
+    // family without changing which id the open action addresses.
+    use crossterm::event::KeyCode;
+    use multi_link_tui::{App, Effect, Event, Refresh};
+    let refresh = |overview| {
+        Event::Refresh(Ok(Box::new(Refresh {
+            overview,
+            links: multi_link_model::LinksReport {
+                links: vec![],
+                unparented: vec![],
+            },
+            diagnostics: String::new(),
+            live: None,
+            graph: None,
+            graph_live: vec![],
+            graph_steps: vec![],
+            codex_steps: Default::default(),
+            started_steps: Default::default(),
+        })))
+    };
+    let mut flat = report.clone();
+    flat.repos[0].rows = multi_link_tui::view::sessions(&report.repos[0])
+        .map(|row| {
+            let mut row = row.clone();
+            row.children.clear();
+            row.started_by = None;
+            multi_link_model::Row::Session(row)
+        })
+        .collect();
+    let mut app = App::default();
+    app.update(refresh(flat));
+    app.update(refresh(report.clone()));
+    assert_eq!(app.selection, 2);
+    assert_eq!(
+        app.update(Event::Key(KeyCode::Char('o'))),
+        [Effect::FreshOpen {
+            id: "grandchild".into(),
+            fork: false
+        }]
+    );
+    for width in [80, 120] {
+        let area = Rect::new(0, 0, width, 30);
+        let mut buf = Buffer::empty(area);
+        render_home_with_options(&report, Some(2), &HomeOptions::default(), area, &mut buf);
+        let rendered = text(&buf);
+        assert!(rendered.contains("└ ○ claude"), "{rendered}");
+        assert!(rendered.contains("└ ● claude"), "{rendered}");
+        assert!(rendered.contains("└ ● codex"), "{rendered}");
+        assert!(rendered.contains("working"));
+        assert!(!rendered.contains("other session"));
+    }
+}

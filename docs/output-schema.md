@@ -1386,18 +1386,40 @@ Each repo has `repo`, `name` (last path part), `tier`, `last_activity`, `step`, 
 `rows`, in that order. Repositories come from all-time sessions. Only repositories
 with visible rows are included. A row is visible when it is not imported and has
 activity in the 2-hour window, or is a non-imported `waiting` or `stale` session.
-Every Claude session, including a started Claude child, is a top-level row. A Codex
+Every Claude session, including a started Claude child, is an entry in the flat `rows` list. A Codex
 session nests under its overview placing Claude parent only when that parent is
 visible in the same repo; otherwise it is promoted to a top-level row. Cross-repo
 children appear only in their own repo. Each session appears once.
 
 Rows flatten sections in `working` (busy), `waiting` (waiting or stale), `recent`
 (all other states) order. Within each section, sort by `started_at` descending, then
-id ascending; children use the same sort. No current session gets priority.
+id ascending; children use the same sort. No current session gets priority. Step 29.11b then applies
+model rule N1 to this order: a shown same-repo started parent precedes its descendants. A family occupies
+its earliest member's former position; sibling branches use the same earliest-member rule. Missing,
+hidden or cross-repo parents leave a row at depth zero. Self-links and all edges on a cycle are dropped;
+every shown session still appears exactly once. Without started-by links the order and JSON are unchanged.
+
+Nested entries add `started_by` (the direct parent's transcript id) and `depth` (positive integer, any
+depth). **Both keys are omitted at depth zero**, rather than serialized as null or zero. These are
+presentation fields on the flat list; `section` remains the row's own state section and `children`
+continues to contain only its Codex runs. The links and counts retain their existing meanings. Older
+clients can ignore the added fields. Swift and web consume this order/depth without sorting or building
+a separate tree. Display indentation caps at three levels, including Codex runs under nested rows;
+status phrases retain their space, and help/accessibility adds `started by <parent title>`.
+
+An ended menu row is retained while a shown descendant or Codex run at any depth is not ended. Other
+ended started sessions join the repo's `N other sessions ended` fold, counted once per session. Codex
+finished-run folds stay with their containing row and indentation; a fully folded row has no orphan
+run summary. Closed web cards and home attention cards retain the ancestors of shown rows and do not
+count these drawn family members again in recent/other-session summaries. Home navigation follows N1's
+drawn order and preserves the selected session id across refreshes. Visibility clocks, repo order,
+box status/counts, notifications and row actions are unchanged by Step 29.11b. App-record metadata is
+part of the watch fingerprint: a changed `spawnedFrom` relationship rebuilds the report, even when
+transcripts and process records are unchanged; subsequent unchanged checks can reuse it again.
 
 A row contains `section`, `id`, `harness`, `label`, `step`, `state`, `phrase`,
 `asked`, `said`, `openable`, `opens`, `children`, `handoffs`. Every field is present; absent
-optional values are null and empty collections are `[]`.
+optional values are null and empty collections are `[]`, except the depth-zero omissions above.
 - `id`, `harness`, `state`: session id and the shared report enum values.
 - `label`: the repo view's home label (session title when present, otherwise its
   step or fallback label). `step`: Claude's first `made` step; for Codex, the placing

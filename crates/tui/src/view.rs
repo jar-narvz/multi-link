@@ -113,6 +113,14 @@ pub fn link_words(link: &Link) -> String {
 }
 /// Home attention rows are individual sessions; imports never affect presentation counts.
 pub fn attention(group: &RepoGroup, now: Timestamp) -> Vec<&SessionRow> {
+    attention_depth(group, now)
+        .into_iter()
+        .map(|(row, _)| row)
+        .collect()
+}
+
+/// N1 owns both the order and the depth used by home rendering and selection.
+pub fn attention_depth(group: &RepoGroup, now: Timestamp) -> Vec<(&SessionRow, usize)> {
     let mut rows: Vec<_> = sessions(group)
         .filter(|r| {
             multi_link_model::rules::row_visible(r, now)
@@ -127,7 +135,36 @@ pub fn attention(group: &RepoGroup, now: Timestamp) -> Vec<&SessionRow> {
         })
         .collect();
     rows.sort_by_key(|r| (rank(r.state), r.started_at, &r.id));
-    rows
+    let inputs: Vec<_> = rows
+        .iter()
+        .map(|r| {
+            // Codex keeps its existing flat home appearance without started families.
+            // Within a family, supply its placing parent to the same N1 rule.
+            let parent = r.started_by.as_deref().or_else(|| {
+                (r.harness == Harness::Codex)
+                    .then(|| {
+                        rows.iter()
+                            .copied()
+                            .find(|p| {
+                                p.children.iter().any(|c| c.id == r.id)
+                                    && (rows
+                                        .iter()
+                                        .any(|c| c.started_by.as_deref() == Some(p.id.as_str()))
+                                        || p.started_by
+                                            .as_deref()
+                                            .is_some_and(|id| rows.iter().any(|r| r.id == id)))
+                            })
+                            .map(|p| p.id.as_str())
+                    })
+                    .flatten()
+            });
+            (r.id.as_str(), parent)
+        })
+        .collect();
+    multi_link_model::rules::nesting(&inputs)
+        .into_iter()
+        .map(|(i, depth)| (rows[i], depth))
+        .collect()
 }
 
 pub fn minutes(milliseconds: i64) -> i64 {

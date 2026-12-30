@@ -1,7 +1,15 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**HANDOFF (Claude, 2026-12-30): Release 1.23 is in progress; 29.10, 29.10b and 29.10c are committed. The owner approved the real menu's look. Next: the owner's look at the TUI and web page, then Step 29.12.**
+**IMPLEMENTED (Codex, 2026-12-30): Step 29.11b is ready for Claude review.**
+Shared N1 ordering/depth is wired through menu/web and home. Review findings, Swift nesting/folds/accessibility,
+and schema/board sync are implemented. Final workspace: 882 passed, 0 failed, 2 ignored; Swift 71/71; web 45/45;
+all 13 answer-key invocations, clippy, fmt and diff checks pass. Answer keys/goldens/PLAN.md are unchanged.
+Three-level family input `/tmp/step29-11b-family.json`; inspected light/dark images in `/tmp/step29-11b-family/`.
+Browser host unavailable, so live narrow-web inspection remains unverified. Owner real-session/CPU checks remain
+Claude's. Nothing staged or committed; Step 29.11c has not been started. Details and actual output in newest log.
+
+**HANDOFF (Claude, 2026-12-30): Release 1.23 is in progress; 29.10-29.10c and 29.11b (nested sessions) are committed. Next: 29.11c (box colour, counts, 15 min idle, Codex rows), 29.11d (edge-case review), the owner's checklist, 29.12.**
 - **Where:** worktree `.claude/worktrees/project-status-roadmap-3a41c9`, branch `claude/project-status-roadmap-3a41c9`.
   Commits after `v1.22` are local only: nothing is pushed or tagged. The owner's installed app is 1.22. Test app and web server are stopped.
 - **Committed and reviewed:** 29.6-29.9, 29.11. One small unreviewed edit: "needs you" before "stuck" in the timeline legend.
@@ -1262,6 +1270,172 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-30 — Step 29.11b: Shared started-session nesting, completed implementation — Codex
+
+- Did: Re-read AGENTS.md, the amended Step 29.11b and Current state. Kept the original order of work:
+  pure model N1/tests, wire, home, web, then Swift. N1 returns preorder indices and uncapped depths, places
+  families and sibling branches at their earliest former member, and drops missing/self/cycle parent edges.
+  It uses iterative traversal (including cycle detection), retaining each shown row once. The wire preserves
+  each row's state section and Codex children, adds started_by/depth only when nested, and uses N1 for the
+  flattened menu/web order. The watcher regression changes only spawnedFrom in an app record, proves one
+  report rebuild with changed nesting, then reuse on the next unchanged check. No scanner/cache changes.
+  - Fixed the review findings: CSP-safe nest-1/2/3 classes and no-style-attribute assertions; attention_depth
+    computes N1 once and attention drops depth; home_targets and draw_group share other_session, which uses
+    N1 depths to avoid counting drawn families again. Home's Codex rows within started families use N1 too;
+    unrelated rows retain the previous appearance. Selection/open follows the drawn order and survives refresh.
+  - Web filters the wire preorder by depth to retain ancestors, without sorting or building another tree.
+    Drawn ancestors are excluded from recent/more-working folds. Nested rows have named accessibility groups
+    and tooltips containing their own words plus started-by context. Codex runs and handoffs indent with their
+    session; external CSS caps at three. Synced only the source CSS/script portions of board27-mockup-t.html.
+  - Swift decodes optional depth/started_by, consumes wire order, and keeps every ended ancestor of a non-ended
+    shown descendant (including a Codex run) at arbitrary depth. Ended nested sessions join the repo fold;
+    no orphan run folds. Separate ancestry mark precedes the row's own glyph, capped indentation applies to
+    rows/details/folds, and phrase width is reserved before title truncation. Help and accessibility share the
+    full description with parent title. Documented the additive wire contract and report invalidation.
+  - Updated two historical started-view tests to navigate K, A, A2 on home before entering the repo view;
+    their repo-view expected selection/open/fallback results are unchanged. No keys or goldens changed.
+- Changed: `crates/model/src/rules.rs`, `crates/model/tests/rules.rs`, `crates/cli/src/{menubar,rows}.rs`,
+  `crates/tui/src/{view,home}.rs`, `crates/tui/tests/{home,started}.rs`,
+  `crates/cli/web/{app.mjs,app.css,tests/render.test.mjs}`,
+  `apps/menubar/Sources/MenubarCore/{Model,Presentation}.swift`, `apps/menubar/Sources/MenubarApp/App.swift`,
+  `apps/menubar/Tests/MenubarCoreTests/TerminalBoardTests.swift`, `docs/output-schema.md`,
+  `docs/boards/board27-mockup-t.html`, `PROGRESS.md`.
+- Verify (test-first evidence):
+  - Model/wire/home initial failures and passes are in the preceding scope-stop entry. New home Codex regression
+    additionally failed with actual depths `[("parent", 0), ("child", 1), ("grandchild", 2), ("run", 0)]` versus
+    expected run depth 3. Final home suite: `test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s`.
+    Covers 80/120-column glyphs/phrases, drawn targets once, and id-preserving refresh/open.
+  - Web review regression: `# tests 44`, `# pass 40`, `# fail 4` before the class/sync fixes. Additional fold and
+    accessibility assertions each reproduced `# tests 45`, `# pass 44`, `# fail 1` before their fixes.
+  - Isolated Swift red run reached the compiler and reported missing RowPresentation `depth` and `ancestry`.
+    Focused green: `✔ Test run with 3 tests in 0 suites passed after 0.002 seconds.` Covers optional old JSON,
+    wire depth/context, ended ancestors and working Codex at arbitrary depth, fold ownership/actions, own status
+    and phrases, and 432 pt column allocation with indentation capped at 3 and phrase widths retained.
+- Verify (full, final):
+  - `export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"` before cargo commands.
+    `RUST_TEST_THREADS=1 cargo test --workspace` → exit 0. Full log `/tmp/step29-11b-workspace-final-pass.log`.
+    Actual summary computed from its 78 completed test-result lines:
+    ```text
+    Workspace: 882 passed; 0 failed; 2 ignored; 78 completed test groups
+    ```
+    Model rule tests: `test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s`.
+    Includes the existing answer-key comparisons and TUI styled/text golden comparisons, unchanged.
+  - `cargo clippy --workspace --all-targets -- -D warnings` → exit 0. Actual output:
+    ```text
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.56s
+    ```
+    Full output, including Cargo's local workspace path: `/tmp/step29-11b-clippy-verified.log`.
+    `cargo fmt --all -- --check`, `git diff --check`, and
+    `git diff --exit-code -- fixtures/expected PLAN.md` → exit 0, no output.
+  - `node --test crates/cli/web/tests/*.mjs` → exit 0 (`/tmp/step29-11b-web-final.log`):
+    ```text
+    1..45
+    # tests 45
+    # suites 0
+    # pass 45
+    # fail 0
+    # cancelled 0
+    # skipped 0
+    # todo 0
+    # duration_ms 91.742583
+    ```
+  - Swift used isolated paths throughout the successful runs:
+    ```sh
+    HOME=/tmp/step29-11b-swift-home CFFIXED_USER_HOME=/tmp/step29-11b-swift-home CLANG_MODULE_CACHE_PATH=/tmp/step29-11b-modules swift test --package-path apps/menubar --disable-sandbox --scratch-path /tmp/multi-link-step29-11b-swift --cache-path /tmp/step29-11b-swift-cache --config-path /tmp/step29-11b-swift-config --security-path /tmp/step29-11b-swift-security --no-parallel
+    ```
+    Exit 0. Actual final output (`/tmp/step29-11b-swift-serial.log`):
+    ```text
+    ✔ Test run with 71 tests in 0 suites passed after 33.236 seconds.
+    ```
+  - Ran `bash fixtures/expected/<name>/check.sh` for menubar, open-jump, phase12, phase13, phase14, phase29,
+    web, then `bash fixtures/expected/phase9/check.sh <N>` for each N=1..6. Every invocation exited 0.
+    Actual final line (`/tmp/step29-11b-answer-keys.log`): `All 13 answer-key invocations passed.`
+    Rechecked web after the final embedded asset rebuild: exit 0 (`/tmp/step29-11b-web-key-final.log`), including:
+    ```text
+    ok   header content-security-policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'
+    ok   no CORS headers
+    ```
+- Verify (render):
+  Input `/tmp/step29-11b-family.json` contains a three-level Claude family with an ended root, done child,
+  needs-you grandchild, working Codex run, likely finished-run fold and ended nested sibling. Ran with HOME
+  and CFFIXED_USER_HOME redirected to `/tmp/step29-11b-swift-home`:
+  ```sh
+  /tmp/multi-link-step29-11b-swift/debug/multi-link-menubar --render-popover /tmp/step29-11b-family.json /tmp/step29-11b-family
+  ```
+  Exit 0, actual paths:
+  ```text
+  /tmp/step29-11b-family/popover-light.png
+  /tmp/step29-11b-family/popover-dark.png
+  ```
+  Opened and inspected both images: 864 x 550 pixels (432 pt at 2x). The ended ancestor remains above its
+  descendants; each started row and nested Codex run has its own glyph; title elision gives way to complete
+  phrases. Need detail and the likely fold stay indented; header/footer, square outline and measured 29.10c
+  layout remain. AppKit emitted its sandbox XPC warnings; the renderer still exited successfully.
+- Review: Awaiting Claude. Step 29.11c was not started: box/count ownership rules are unchanged. The owner's
+  real-session comparison against the sidebar and closed CPU measurement remain Claude's checks under the plan.
+- Gotchas:
+  - Browser host returned `The browser access host is unavailable`; live narrow-web visual inspection could
+    not be performed. HTML/CSS tests cover class caps, no inline styles, readable phrase structure and folds;
+    this is not a claim of a browser screenshot or measured narrow-browser layout.
+  - Initial parallel Swift runs had startup/watcher timing failures; the complete explicit serial run passed.
+    Rust's existing 500 ms jump deadline test intermittently lacked its child pid file, including on an isolated
+    recheck; full serial workspace runs pass without changing that test or runner. An earlier web contract run
+    also compared embedded pre-edit assets with edited source; the final run rebuilt stable assets.
+  - No agent-data or user-Library writes requested; Swift cache/config/security/module/scratch paths and HOME
+    were isolated under /tmp. PLAN.md, answer keys and goldens are unchanged; nothing staged or committed.
+- Review (Claude, 2026-12-30): first hand-off stopped on scope (board 27 not listed; added). Findings on the partial work,
+  all fixed: inline `style` blocked by the page's CSP, nesting computed twice, a copied condition. Re-run: workspace 882
+  passed, 0 failed, 2 ignored; clippy, fmt, diff clean; web 45/45; Swift 71/71; 13 key runs exit 0; no key or golden
+  changed. Real sessions (three levels, 8 rows): menu render, web page in a browser and TUI home at 120 and 80 columns
+  match the app's sidebar. Closed watcher 90 s: 1.03 + 0.06 = 1.09 %. Seen and left to 29.11c: TUI home draws a grey box
+  around a working nested session. For 29.11d: siblings are oldest-first in the TUI and newest-first in menu and web.
+
+### 2026-12-30 — Step 29.11b: Shared nesting, scope stop at web mockup sync — Codex
+
+- Did: Read AGENTS.md, Current state, Step 29.11b and Step 8.4c. Implemented the pure N1 function and model tests
+  first, then initial wire projection and an app-record-only watcher regression, followed by initial home/web work.
+  N1 discards cycle edges, keeps every input once and sorts families/branches by their earliest input member.
+  Wire fields are omitted at depth zero. Home draws N1 depth and orders selection through the same attention rows.
+  Web consumes wire depth/order and retains ancestors in closed cards. Added a Swift family/fold regression before
+  implementation; Swift implementation remains pending. No stage, commit, PLAN.md, board, key or golden edits.
+- Changed: `crates/model/src/rules.rs`, `crates/model/tests/rules.rs`, `crates/cli/src/{menubar,rows}.rs`,
+  `crates/tui/src/{view,home}.rs`, `crates/tui/tests/home.rs`, `crates/cli/web/{app.mjs,app.css}`,
+  `crates/cli/web/tests/render.test.mjs`, `apps/menubar/Tests/MenubarCoreTests/TerminalBoardTests.swift`, `PROGRESS.md`.
+- Verify: targeted commands and actual output (full Verify not run because of scope stop):
+  - `cargo test -p multi-link-model --test rules nesting` initially failed with
+    `error[E0432]: unresolved import multi_link_model::rules::nesting`.
+  - `cargo test -p multi-link-model --test rules` after implementation:
+    `test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s`.
+  - Initial CLI test used the nonexistent package name `multi-link-cli`; reran with `multi-link`.
+    The initial wire test failed at the missing child lookup; its original noon clock hid old ancestors outside the
+    two-hour report window. Corrected the synthetic test clock to 09:55, retaining the fixture's existing window rules.
+    `cargo test -p multi-link --bin multi-link started_family_wire -- --nocapture`:
+    `test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 79 filtered out; finished in 0.37s`.
+    This checks depth 1/2, link removal, one rebuild after an app-record-only change and reuse on the next pass.
+  - Home test initially referenced a private module; corrected to the public `selectable_home` API.
+    Its preimplementation assertion then failed with actual `["grandchild", "child", "parent"]` versus expected
+    `["parent", "child", "grandchild"]`.
+    `cargo test -p multi-link-tui --test home home_started_family -- --nocapture` after implementation:
+    `test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 0.01s`.
+    Note: a subsequent adjustment restricts summary exclusion to families to preserve no-link output; not rerun yet.
+  - `node --test crates/cli/web/tests/*.mjs` before web implementation: `# tests 43`, `# pass 42`, `# fail 1`.
+    After implementation: `# tests 43`, `# pass 41`, `# fail 2`, `# duration_ms 121.462833`.
+    The new family regression passes. Failures are existing exact-copy assertions:
+    `not ok 32 - shipped stylesheet is copied from the mockup excluding board controls` and
+    `not ok 34 - mockup renderer stays in sync with the live renderer`.
+    Actual output: `/tmp/step29-11b-web.log`; initial red output: `/tmp/step29-11b-web-red.log`.
+  - `cd apps/menubar && swift test --scratch-path /tmp/multi-link-step29-11b-swift` could not compile the manifest:
+    `sandbox-exec: sandbox_apply: Operation not permitted`.
+    Actual output: `/tmp/step29-11b-swift-red.log`. No test or render success claimed.
+- Review: Pending Claude. Partial changes are not ready for approval. Workspace suite, answer-key/golden checks,
+  clippy/fmt and Swift renders remain unperformed. Existing expected files were not edited.
+- Gotchas: Scope blocker: `crates/cli/web/tests/render.test.mjs` checks the CSS against the board's style section
+  and checks all of `app.mjs` against its embedded script. Both require updating
+  `docs/boards/board27-mockup-t.html`, absent from Step 29.11b's file list. AGENTS.md says to stop if another file
+  must change; did not weaken tests or alter the reference board. Resume needs that scope resolved. Swift needs
+  isolated cache/config/module paths and sandbox-compatible invocation before testing; never write user Library or
+  agent data. No three-level render fixture or light/dark images have been produced yet.
 
 ### 2026-12-29 — Step 29.10c: Review round 1 fixes — Codex
 

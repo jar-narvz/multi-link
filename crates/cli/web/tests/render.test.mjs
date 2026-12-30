@@ -453,3 +453,48 @@ test('missing or null repo status falls back to existing ranking and counts are 
     assert.ok(!html.includes('class="status-count'));
   }
 });
+
+test('wire family keeps ancestors in closed cards, depths and recent counts', () => {
+  const report = structuredClone(multi);
+  const repo = report.repos[0]; report.repos = [repo];
+  const base = structuredClone(repo.rows[0]);
+  const row = (id, state, depth, started_by) => ({ ...base, id, label: `Title ${id}`, state, status: state === 'busy' ? 'working' : 'ended', children: [], handoffs: [], depth, started_by });
+  repo.rows = [row('p', 'finished'), row('c', 'finished', 1, 'p'), row('g', 'busy', 2, 'c'), row('other', 'finished')];
+  const html = render(report);
+  assert.ok(html.indexOf('data-id="p"') < html.indexOf('data-id="c"'));
+  assert.ok(html.indexOf('data-id="c"') < html.indexOf('data-id="g"'));
+  assert.match(html, /started by Title p/);
+  assert.match(html, /role="group"/);
+  assert.ok(html.includes(`aria-label="${base.harness}, Title c, ${base.phrase}, started by Title p"`));
+  assert.match(html, /nest-2/);
+  assert.doesNotMatch(html, /\sstyle\s*=/i);
+  assert.match(html, /1 recent/);
+  assert.ok(!html.includes('data-id="other"'));
+});
+
+
+test('family indentation caps at three without inline styles, including Codex runs and handoffs', () => {
+  const report = structuredClone(multi); report.repos = [report.repos[0]];
+  const repo = report.repos[0];
+  const row = repo.rows[0]; row.depth = 12; row.started_by = 'p';
+  row.children = [{ ...row.children[0], id: 'deep-run', harness: 'codex', phrase: 'working · 1 min', children: [] }];
+  row.handoffs = [{ outcome: 'no run found' }];
+  const html = render(report, { open: allOpen(report) });
+  assert.doesNotMatch(html, /\sstyle\s*=/i);
+  assert.match(html, /nest-3/);
+  assert.doesNotMatch(html, /nest-(?:4|12|13)\b/);
+  assert.match(html, /class="hand nest-3"/);
+});
+
+test('a shown descendant retains a working ancestor beyond the closed-card limit', () => {
+  const report = structuredClone(multi); const repo = report.repos[0]; report.repos = [repo];
+  const base = repo.rows[0];
+  repo.rows = [0, 1, 2, 3].map(depth => ({ ...base, id: `d${depth}`, label: `Depth ${depth}`, depth,
+    started_by: depth > 0 ? `d${depth - 1}` : undefined, state: depth === 3 ? 'waiting' : 'busy',
+    status: depth === 3 ? 'needs_you' : 'working', children: [], handoffs: [] }));
+  const html = render(report);
+  for (let depth = 0; depth <= 3; depth++) assert.ok(html.includes(`data-id="d${depth}"`));
+  assert.doesNotMatch(html, /more working/);
+  assert.doesNotMatch(html, /recent/);
+  assert.doesNotMatch(html, /\sstyle\s*=/i);
+});

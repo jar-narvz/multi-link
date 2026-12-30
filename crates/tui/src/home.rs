@@ -65,19 +65,15 @@ pub fn home_targets<'a>(
 ) -> Vec<(&'a str, Target<'a>)> {
     let mut out = Vec::new();
     for group in ordered_groups(report) {
-        let rows = view::attention(group, report.now);
+        let rows = view::attention_depth(group, report.now);
         if rows.is_empty() {
             out.push((group.repo.as_str(), Target::Repo(group)));
         } else {
             out.extend(
-                rows.into_iter()
-                    .map(|r| (group.repo.as_str(), Target::Session(r))),
+                rows.iter()
+                    .map(|(r, _)| (group.repo.as_str(), Target::Session(r))),
             );
-            if view::sessions(group).any(|r| {
-                !r.imported
-                    && multi_link_model::rules::row_visible(r, report.now)
-                    && view::rank(r.state) >= 3
-            }) {
+            if view::sessions(group).any(|r| other_session(r, &rows, report.now)) {
                 out.push((group.repo.as_str(), Target::Hidden(group)));
             }
         }
@@ -90,6 +86,23 @@ pub fn selectable_home<'a>(
 ) -> Vec<(&'a str, Target<'a>)> {
     home_targets(report, &HomeOptions::default())
 }
+/// A drawn family member is not also an "other session". Preserve the existing
+/// summaries for reports without started-by links.
+fn other_session(
+    row: &SessionRow,
+    shown: &[(&SessionRow, usize)],
+    now: multi_link_model::Timestamp,
+) -> bool {
+    let drawn_family = shown.iter().any(|(r, depth)| r.id == row.id && *depth > 0)
+        || shown.iter().any(|(child, depth)| {
+            *depth > 0 && child.started_by.as_deref() == Some(row.id.as_str())
+        });
+    !row.imported
+        && multi_link_model::rules::row_visible(row, now)
+        && view::rank(row.state) >= 3
+        && !drawn_family
+}
+
 fn category(g: &RepoGroup, now: multi_link_model::Timestamp) -> u8 {
     if !view::attention(g, now).is_empty() {
         0
@@ -362,7 +375,8 @@ fn draw_group(
     cursor: &mut SelectionCursor,
 ) -> u16 {
     let (w, t) = (body.area.width, o.theme);
-    let rows = view::attention(g, report.now);
+    let nested = view::attention_depth(g, report.now);
+    let rows: Vec<_> = nested.iter().map(|(row, _)| *row).collect();
     let card = !rows.is_empty();
     let status = multi_link_model::rules::box_status(
         g.rows
@@ -416,9 +430,17 @@ fn draw_group(
         draw_counts_and_plan(body, y, g, &rows, o, bg, px);
         y += 2;
         let sx = status_column(w, &rows, report, o);
-        for row in &rows {
+        for &(row, depth) in &nested {
             cursor.mark(y);
-            draw_session(body, y, (row, &view::home_label(g, row)), report, o, bg, sx);
+            draw_session(
+                body,
+                y,
+                (row, &view::home_label(g, row), depth),
+                report,
+                o,
+                bg,
+                sx,
+            );
             y += 1;
         }
         if !g.concurrency.is_empty() {
@@ -440,11 +462,7 @@ fn draw_group(
             y += 1;
         }
         let rest: Vec<_> = view::sessions(g)
-            .filter(|r| {
-                !r.imported
-                    && multi_link_model::rules::row_visible(r, report.now)
-                    && view::rank(r.state) >= 3
-            })
+            .filter(|r| other_session(r, &nested, report.now))
             .collect();
         if !rest.is_empty() {
             cursor.mark(y);
@@ -654,7 +672,7 @@ fn status_column(
 fn draw_session(
     buf: &mut Buffer,
     y: u16,
-    (row, label): (&SessionRow, &str),
+    (row, label, depth): (&SessionRow, &str, usize),
     report: &OverviewReport,
     o: &HomeOptions<'_>,
     bg: Color,
@@ -662,7 +680,12 @@ fn draw_session(
 ) {
     let (w, t) = (buf.area.width, o.theme);
     let fg = t.status_color(row.status);
-    write(buf, 3, y, view::status_glyph(row.status), 1, fg, bg);
+    let indent = (depth.min(3) * 2) as u16;
+    if depth > 0 {
+        write(buf, 3 + indent, y, "└", 1, t.secondary, bg);
+    }
+    let shift = indent + if depth > 0 { 2 } else { 0 };
+    write(buf, 3 + shift, y, view::status_glyph(row.status), 1, fg, bg);
     let harness = if row.harness == Harness::Claude {
         "claude"
     } else {
@@ -670,7 +693,7 @@ fn draw_session(
     };
     write(
         buf,
-        5,
+        5 + shift,
         y,
         harness,
         6,
@@ -685,8 +708,16 @@ fn draw_session(
     let branch = session_branch(row, w, Span::raw(&phrase).width() as u16);
     let bw = Span::raw(&branch).width() as u16;
     let bx = w.saturating_sub(4 + bw);
-    let label = label_fit(label, usize::from(sx.saturating_sub(17)));
-    write(buf, 15, y, &label, sx.saturating_sub(17), t.text, bg);
+    let label = label_fit(label, usize::from(sx.saturating_sub(17 + shift)));
+    write(
+        buf,
+        15 + shift,
+        y,
+        &label,
+        sx.saturating_sub(17 + shift),
+        t.text,
+        bg,
+    );
     let available = bx.saturating_sub(sx + u16::from(!branch.is_empty()) * 2);
     let phrase = fit(&phrase, usize::from(available));
     buf.set_stringn(

@@ -4486,6 +4486,84 @@ Decisions (they replace V2-V5 where they differ):
 - Files: `crates/cli/web/{app.mjs,app.css}`, `crates/cli/web/tests/*`, `docs/boards/board27-mockup-t.html`, `PROGRESS.md`
 - Verify: node tests 0 failures; `sh fixtures/expected/web/check.sh` exit 0; Claude: light and dark beside the board.
 
+### Step 29.11b — Sessions nest under the session that started them, everywhere (Codex)
+- Need (owner, 2026-12-30): the app's sidebar nests started sessions; menu bar, TUI home and web list them flat. The
+  link is already read (`started_by`, Step 8.4c, always exact), but only the repo timeline draws it. This replaces
+  8.4c's "home is unchanged". Owner chose all three surfaces, in 1.23.
+- **N1 One rule in Rust.** A pure function in `crates/model/src/rules.rs` takes a repo's shown rows in today's order with
+  each row's parent id and returns that list in tree order with a depth. A parent counts only if it is shown in the
+  same repo; otherwise the child is depth 0. A family sits where its earliest member stood; siblings likewise. Every row
+  appears exactly once, also with a self-link or a cycle. No link: order and output are byte-identical to today.
+- **N2 Wire.** Menu-bar / web rows stay a flat list in N1's order. A nested row gains `started_by` and `depth` (1, 2, ...);
+  both are omitted at depth 0, so existing answer keys do not change. `section`, `children` (Codex) and counts keep
+  their meaning. Older clients ignore the fields and see the same rows, flat.
+- **N3 Unchanged:** 7 / 60 min rules, box colour, counts (each session once), repo order, notifications, clicks. A parent
+  stays while a session under it is visible (`row_visible` already does this).
+- **N4 Look.** A nested row is indented and starts `└`, then its own status glyph, tool, title, phrase:
+  ```
+  ✓ claude  Resume previous session     done · 1 min
+    └ ✓ claude  Finish readability…     done · 1 min
+        └ ● claude  Fix 1: stars…    working · 1 min
+  ```
+  Its Codex runs, need detail and fold line indent with it. Indentation stops growing at depth 3; the phrase is never
+  cut. Accessibility label and tooltip add "started by <parent title>".
+- **N5 Folds.** Menu bar: an ended session keeps its row while a shown session under it is not ended; ended nested
+  sessions join the repo's "N other sessions ended". Web closed card and TUI home card: a shown row brings its ancestors
+  with it, and they are not counted again in "recent" / "other sessions". Home selection follows the drawn order and
+  survives a refresh by session id.
+- Files: `crates/model/src/rules.rs`, `crates/cli/src/{menubar,rows}.rs`, `crates/tui/src/{view,home}.rs`,
+  `crates/cli/web/{app.mjs,app.css}`, `apps/menubar/Sources/MenubarCore/{Model,Presentation}.swift`,
+  `apps/menubar/Sources/MenubarApp/App.swift`, their tests, `docs/output-schema.md`, `docs/boards/board27-mockup-t.html`
+  (added 2026-12-30: the web test compares its CSS with the page's), `PROGRESS.md`
+- Web indentation uses classes: the page's CSP (`default-src 'self'`) blocks inline `style` attributes.
+- Verify: tests first for N1 (three levels, parent in another repo, hidden parent, two families, cycle, self-link, no
+  links = same order), N2 on `fixtures/sessions-started`, N5 on each surface, 432 pt / 80 and 120 columns / narrow web.
+  Workspace, web and Swift tests, clippy, fmt; every answer key and TUI golden **unchanged**. Claude: the owner's real
+  sessions on all three surfaces against N4 and the app's sidebar; closed CPU still <= 1.5 %.
+
+### Step 29.11c — A box is not done while something under it works (Codex)
+- Owner, 2026-12-30, real menu: a green "1 done" box held a Codex run that was still working. Cause: `box_status` and the
+  counts read top-level rows only; Codex children are left out. **Amends Q4.** Starts after 29.11b (same files).
+- **B1 Box colour** reads every row drawn in the box: sessions, nested sessions and Codex runs at any depth. The rule is
+  unchanged otherwise (working is active now; then the latest activity; ties to the more urgent).
+- **B2 Counts** (box, header, icon) read the same rows, so colour and words agree: here `1 working · 1 done`, orange.
+  A folded finished run is `ended` and still not counted. Legacy `waiting` / `running` / `tier` keep their meaning.
+- **B3** A row keeps its own status: the parent stays `✓ done`, because its turn did end.
+- **B4 Not idle while something under it works** (owner, 2026-12-30, second screenshot: `idle · 10 min` over a Codex run
+  at `working · 17 min`). A session stays `your_turn` while any session or Codex run under it is working. The idle clock
+  starts at the later of its own `status_since` and the last activity under it, so it does not jump to idle the moment
+  the work ends. The minutes shown stay its own.
+- **B5 Idle after 15 minutes**, not 7 (owner; amends Q2). One constant in `rules.rs`; exactly 15:00 is still done. The
+  60-minute hide limit is unchanged. Cost: finished sessions, and boxes with nothing newer, stay green 8 min longer.
+- **B6 Codex runs look and age like Claude sessions** (owner, 2026-12-30). Cause: `state::status` maps a completed
+  `codex_exec` run straight to `ended`. Drop that case: a completed run is `your_turn` (`✓ done · 3 min`), then `idle` at
+  15 min, hidden at 60, like any Codex session. `state`, evidence, links, reopening and notifications do not change.
+- **B7 Same row format.** A run under a session is a nested row: `└`, status glyph, `codex`, title, phrase, indented one
+  level, whether or not its parent is nested. Title: `home_label`'s text (the hand-off's step, else its prompt), sent as
+  an additive `label` on the wire's child; ` · likely` stays for a time match. All three surfaces.
+  ```
+  ✓ claude  Resuming previous session   done · 3 min
+    └ ✓ codex  step 29.11b              done · 2 min
+    └ ● codex  step 29.11c           working · 1 min
+  ```
+- **B8 Fold.** A run keeps its row while working, needing you, stuck or done. Once idle it folds into its parent's
+  "2 codex runs finished, last 1:33am" (clock from `status_since`), so a busy hour stays short; folded runs are not
+  counted. A Codex session without a parent keeps its idle row. One predicate in `rules.rs`, used by every surface.
+- One shared list of rows in Rust for B1 and B2; menu bar, web and TUI home use it; the live grid only if it draws
+  boxes from the same rule.
+- Files: as 29.11b, plus `crates/core/src/{state,sessions,overview,live}.rs` (B4) and answer keys / goldens whose `status`
+  or counts change (Claude checks each by hand).
+- Verify: done parent + working Codex run -> working, both counted; done parent + ended run -> done, one counted; a
+  needs-you child; three levels; the same on all three surfaces. A completed exec run at 1, 15:00, 15:01
+  and 60:01 min; the notification for a finished run still fires once. 15:00 / 15:01; working child at 20 min, then ended:
+  done until 15 min after its last activity; the cached report crosses both limits with no file change. Workspace, web, Swift tests, clippy, fmt, keys.
+
+### Step 29.11d — Edge-case review of statuses on every surface (Claude, then Codex for fixes)
+- Owner, 2026-12-30: look for other cases like 29.11c, as one full review, later. After 29.11c, before 29.12.
+- List every combination that can mislead (parent / child status, idle and hidden limits, folds, counts, icon,
+  notifications, links that are only time matches), show the owner the ones that look wrong, fix what they choose.
+- Files: named after the review. Verify: each accepted case has a test that failed first.
+
 ### Step 29.12 — Real check, docs, Release 1.23 (Claude)
 - Files: `README.md`, `docs/{design,reference}.md`, `docs/history/phase29-check.md`, `apps/menubar/Info.plist`,
   `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`

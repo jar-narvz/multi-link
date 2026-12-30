@@ -72,3 +72,77 @@ fn urgency(status: Status) -> u8 {
         Status::Ended => 6,
     }
 }
+
+/// Return indices and depths for one repo's shown rows. Each family (and sibling
+/// branch) occupies its earliest input position. Missing parents are roots;
+/// every edge within a cycle is discarded, retaining descendants of its members.
+pub fn nesting(rows: &[(&str, Option<&str>)]) -> Vec<(usize, usize)> {
+    use std::collections::HashMap;
+    let ids: HashMap<_, _> = rows.iter().enumerate().map(|(i, r)| (r.0, i)).collect();
+    let mut parents: Vec<_> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, r)| r.1.and_then(|id| ids.get(id).copied()).filter(|p| *p != i))
+        .collect();
+    // Visit each parent chain once; the watcher also calls this on changed ticks.
+    let mut visited = vec![0_u8; rows.len()];
+    for start in 0..rows.len() {
+        if visited[start] != 0 {
+            continue;
+        }
+        let mut path = Vec::new();
+        let mut cursor = Some(start);
+        while let Some(i) = cursor {
+            if visited[i] != 0 {
+                if visited[i] == 1 {
+                    let at = path.iter().position(|p| *p == i).expect("current chain");
+                    for &member in &path[at..] {
+                        parents[member] = None;
+                    }
+                }
+                break;
+            }
+            visited[i] = 1;
+            path.push(i);
+            cursor = parents[i];
+        }
+        for i in path {
+            visited[i] = 2;
+        }
+    }
+    let mut children = vec![Vec::new(); rows.len()];
+    let mut roots = Vec::new();
+    for (i, parent) in parents.into_iter().enumerate() {
+        if let Some(parent) = parent {
+            children[parent].push(i);
+        } else {
+            roots.push(i);
+        }
+    }
+    // Reverse traversal propagates the minimum position without imposing any
+    // ordering other than the caller's existing order.
+    let mut traversal = roots.clone();
+    let mut cursor = 0;
+    while cursor < traversal.len() {
+        let i = traversal[cursor];
+        traversal.extend(&children[i]);
+        cursor += 1;
+    }
+    let mut earliest: Vec<_> = (0..rows.len()).collect();
+    for &i in traversal.iter().rev() {
+        for &child in &children[i] {
+            earliest[i] = earliest[i].min(earliest[child]);
+        }
+    }
+    roots.sort_by_key(|i| earliest[*i]);
+    for siblings in &mut children {
+        siblings.sort_by_key(|i| earliest[*i]);
+    }
+    let mut stack: Vec<_> = roots.into_iter().rev().map(|i| (i, 0)).collect();
+    let mut out = Vec::with_capacity(rows.len());
+    while let Some((i, depth)) = stack.pop() {
+        out.push((i, depth));
+        stack.extend(children[i].iter().rev().map(|&child| (child, depth + 1)));
+    }
+    out
+}

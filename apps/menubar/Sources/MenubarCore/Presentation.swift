@@ -127,6 +127,12 @@ public struct RowPresentation: Identifiable, Sendable {
     public let symbol: String
     public let tint: BoardTint
     public let isChild: Bool
+    public let depth: Int
+    public let ancestry: String?
+    public var nested: Bool { depth > 0 && (!isChild || depth > 1) }
+    public var accessibilityText: String {
+        [label, isChild ? title : nil, phrase, detail, ancestry, action.title].compactMap { $0 }.joined(separator: ", ")
+    }
     public let action: RowAction
     public let opens: String?
     public let status: String?
@@ -142,7 +148,10 @@ public struct RowPresentation: Identifiable, Sendable {
     public let labelSuffix: String
 
     public init(id: String, label: String, phrase: String, state: String, harness: String,
-                opens: String?, isChild: Bool = false, status: String? = nil, needs: String? = nil, detail: String? = nil) {
+                opens: String?, isChild: Bool = false, status: String? = nil, needs: String? = nil, detail: String? = nil,
+                depth: Int = 0, ancestry: String? = nil) {
+        self.depth = max(0, depth)
+        self.ancestry = ancestry
         self.id = id
         self.label = label
         self.phrase = phrase
@@ -238,42 +247,60 @@ public struct RepoBlock: Identifiable, Sendable {
         }
         items = Self.displayItems(repo)
         rows = repo.rows.flatMap { row in
-            [RowPresentation(id: row.id, label: row.harness + " · " + row.label, phrase: row.phrase, state: row.state,
-                             harness: row.harness, opens: row.opens, status: row.status, needs: row.needs, detail: row.detail)] + row.children.map { child in
-                RowPresentation(id: child.id, label: RowPresentation.childLabel(harness: child.harness, match: child.match),
-                                phrase: child.phrase, state: child.state, harness: child.harness,
-                                opens: child.opens, isChild: true, status: child.status, needs: child.needs, detail: child.detail)
-            }
+            [Self.presentation(row, in: repo)] + row.children.map { Self.presentation($0, parent: row) }
         }
+    }
+
+    private static func presentation(_ row: Row, in repo: Repository) -> RowPresentation {
+        let parent = repo.rows.first { $0.id == row.started_by }
+        return RowPresentation(id: row.id, label: row.harness + " · " + row.label,
+            phrase: row.phrase, state: row.state, harness: row.harness, opens: row.opens,
+            status: row.status, needs: row.needs, detail: row.detail, depth: row.depth ?? 0,
+            ancestry: parent.map { "started by " + $0.label })
+    }
+
+    private static func presentation(_ child: Child, parent: Row) -> RowPresentation {
+        RowPresentation(id: child.id, label: RowPresentation.childLabel(harness: child.harness, match: child.match),
+            phrase: child.phrase, state: child.state, harness: child.harness, opens: child.opens,
+            isChild: true, status: child.status, needs: child.needs, detail: child.detail,
+            depth: (parent.depth ?? 0) + 1)
     }
 
     private static func displayItems(_ repo: Repository) -> [RepoItem] {
         var result: [RepoItem] = []
         var ended = 0
+        // Filter the Rust preorder without rebuilding or sorting a tree. A shown
+        // row keeps the preceding ancestors described by its wire depth.
+        var shown = Set<String>()
+        var ancestors: [String] = []
         for row in repo.rows {
-            if row.status == "ended", row.children.allSatisfy({ $0.status == "ended" }) {
+            let depth = max(0, row.depth ?? 0)
+            ancestors = Array(ancestors.prefix(depth))
+            if row.status != "ended" || row.children.contains(where: { $0.status != "ended" }) {
+                shown.insert(row.id)
+                shown.formUnion(ancestors)
+            }
+            ancestors.append(row.id)
+        }
+        for row in repo.rows {
+            if !shown.contains(row.id) {
                 // Count the parent session once, including all of its ended runs.
                 ended += 1
                 continue
             }
-            let session = RowPresentation(id: row.id, label: row.harness + " · " + row.label,
-                phrase: row.phrase, state: row.state, harness: row.harness, opens: row.opens,
-                status: row.status, needs: row.needs, detail: row.detail)
+            let session = presentation(row, in: repo)
             result.append(RepoItem(id: row.id, text: session.title, session: session))
             var finished: [Child] = []
             for child in row.children {
                 if child.status == "ended", child.harness == "codex" { finished.append(child) }
                 else if child.status == "ended" { ended += 1 }
                 else {
-                    let session = RowPresentation(id: child.id,
-                        label: RowPresentation.childLabel(harness: child.harness, match: child.match),
-                        phrase: child.phrase, state: child.state, harness: child.harness,
-                        opens: child.opens, isChild: true, status: child.status, needs: child.needs, detail: child.detail)
+                    let session = presentation(child, parent: row)
                     result.append(RepoItem(id: child.id, text: session.title, session: session))
                 }
             }
             if !finished.isEmpty {
-                result.append(RepoItem(id: row.id + ":finished", text: finishedSummary(finished), session: nil))
+                result.append(RepoItem(id: row.id + ":finished", text: finishedSummary(finished), session: nil, depth: row.depth ?? 0))
             }
         }
         if ended > 0 {
@@ -357,6 +384,7 @@ public struct RepoItem: Identifiable, Sendable {
     public let id: String
     public let text: String
     public let session: RowPresentation?
+    public var depth: Int = 0
     public var action: RowAction? { session?.action }
 }
 
@@ -364,13 +392,19 @@ public enum TerminalColumns {
     public struct RowWidths {
         public let glyph: CGFloat, tool: CGFloat, title: CGFloat, phrase: CGFloat
         public let titleInset: CGFloat
+        public let indent: CGFloat, branch: CGFloat
     }
     public struct HeaderWidths {
         public let name: CGFloat, step: CGFloat
         public let countsBelow: Bool
     }
-    public static func row(width: CGFloat, phrase: CGFloat, child: Bool = false) -> RowWidths {
-        RowWidths(glyph: 16, tool: 56, title: max(0, width - 16 - 56 - phrase - 8), phrase: phrase, titleInset: child ? 8 : 0)
+    public static func row(width: CGFloat, phrase: CGFloat, child: Bool = false, depth: Int = 0) -> RowWidths {
+        let nested = depth > 0 && (!child || depth > 1)
+        let indent = nested ? CGFloat(min(3, max(0, depth))) * 14 : 0
+        let branch: CGFloat = nested ? 14 : 0
+        return RowWidths(glyph: 16, tool: 56,
+            title: max(0, width - indent - branch - 16 - 56 - phrase - 8), phrase: phrase,
+            titleInset: child && !nested ? 8 : 0, indent: indent, branch: branch)
     }
     public static func header(width: CGFloat, name: CGFloat, step: CGFloat, counts: CGFloat) -> HeaderWidths {
         let below = counts > max(0, width - min(name, 72) - 8)

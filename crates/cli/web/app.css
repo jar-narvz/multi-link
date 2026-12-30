@@ -152,3 +152,10 @@ button { font: inherit; color: inherit; }
 .b-row[class*="s-"].child { margin-top: 8px; }
 .b-row.s-idle .ph { font-weight: 400; }
 .repo-counts { display: flex; flex-wrap: wrap; min-width: 0; max-width: 100%; justify-content: flex-end; gap: 4px 12px; }
+
+/* Rust supplies family depth; cap only the visual indentation. */
+.nest-1 { margin-left: 2ch !important; }
+.nest-2 { margin-left: 4ch !important; }
+.nest-3 { margin-left: 6ch !important; }
+.b-row:is(.nest-1, .nest-2, .nest-3) { position: relative; }
+.b-row .ancestry { position: absolute; left: -2ch; color: var(--dim); }

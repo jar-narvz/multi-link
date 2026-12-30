@@ -28,6 +28,8 @@ public struct RepoStep: Decodable, Equatable, Sendable {
 }
 
 public struct Row: Decodable, Equatable, Sendable {
+    public var depth: Int? = nil
+    public var started_by: String? = nil
     public let section: String
     public let id: String
     public let harness: String

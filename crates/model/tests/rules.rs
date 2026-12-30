@@ -110,3 +110,55 @@ fn box_inactive_rows_use_recency_then_urgency() {
         Status::Unknown
     );
 }
+
+#[test]
+fn families_follow_earliest_member_and_preserve_sibling_order() {
+    use multi_link_model::rules::nesting;
+    // Child appears before its parent; the grandchild brings its branch forward.
+    assert_eq!(
+        nesting(&[
+            ("g", Some("c")),
+            ("x", None),
+            ("p", None),
+            ("s", Some("p")),
+            ("c", Some("p")),
+            ("y", Some("x"))
+        ]),
+        vec![(2, 0), (4, 1), (0, 2), (3, 1), (1, 0), (5, 1)]
+    );
+}
+
+#[test]
+fn nesting_missing_cross_repo_self_and_cycles_are_safe() {
+    use multi_link_model::rules::nesting;
+    assert_eq!(
+        nesting(&[
+            ("a", Some("other-repo")),
+            ("b", Some("hidden")),
+            ("c", Some("c")),
+            ("d", Some("e")),
+            ("e", Some("d")),
+            ("f", Some("d"))
+        ]),
+        vec![(0, 0), (1, 0), (2, 0), (3, 0), (5, 1), (4, 0)]
+    );
+    assert_eq!(
+        nesting(&[("z", None), ("a", None), ("b", None)]),
+        vec![(0, 0), (1, 0), (2, 0)]
+    );
+}
+
+#[test]
+fn nesting_keeps_wire_depth_beyond_the_display_cap() {
+    use multi_link_model::rules::nesting;
+    assert_eq!(
+        nesting(&[
+            ("e", Some("d")),
+            ("d", Some("c")),
+            ("c", Some("b")),
+            ("b", Some("a")),
+            ("a", None)
+        ]),
+        vec![(4, 0), (3, 1), (2, 2), (1, 3), (0, 4)]
+    );
+}

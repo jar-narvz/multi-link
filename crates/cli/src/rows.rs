@@ -25,6 +25,10 @@ struct Section {
 }
 #[derive(Debug, Serialize)]
 struct Row {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    started_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    depth: Option<usize>,
     status: multi_link_model::Status,
     needs: Option<multi_link_model::Needs>,
     detail: Option<String>,
@@ -288,6 +292,8 @@ fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
             _ => 2,
         };
         rows.sections[section].rows.push(Row {
+            started_by: row.started_by.clone(),
+            depth: None,
             status: row.status,
             needs: row.needs,
             detail: row.detail.clone(),
@@ -309,6 +315,22 @@ fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
             children,
             handoffs,
         });
+    }
+    let shown: Vec<_> = rows.sections.iter().flat_map(|s| &s.rows).collect();
+    let inputs: Vec<_> = shown
+        .iter()
+        .map(|r| (r.id.as_str(), r.started_by.as_deref()))
+        .collect();
+    let depths: HashMap<_, _> = multi_link_model::rules::nesting(&inputs)
+        .into_iter()
+        .map(|(i, depth)| (shown[i].id.clone(), depth))
+        .collect();
+    for row in rows.sections.iter_mut().flat_map(|s| &mut s.rows) {
+        let depth = depths[&row.id];
+        row.depth = (depth > 0).then_some(depth);
+        if depth == 0 {
+            row.started_by = None;
+        }
     }
     rows
 }
