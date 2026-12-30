@@ -197,6 +197,8 @@ pub fn attention_depth(group: &RepoGroup, now: Timestamp) -> Vec<(&SessionRow, u
                         r.status,
                         multi_link_model::Status::YourTurn | multi_link_model::Status::Idle
                     )
+                    // Raised to working while its own state stays idle.
+                    || r.subagents_running.is_some()
                     || r.children
                         .iter()
                         .any(|c| multi_link_model::rules::row_visible(c, now)))
@@ -246,6 +248,23 @@ pub fn status(row: &SessionRow, now: Timestamp, offset: UtcOffset) -> String {
         row.status_since,
         now,
         offset,
+    )
+}
+
+/// Words of a session's running-subagents row (S1), the same on every surface.
+pub fn subagent_words(count: usize) -> String {
+    format!("{count} subagent{}", if count == 1 { "" } else { "s" })
+}
+
+/// Age of the earliest running subagent; it needs no clock time, so no offset.
+pub fn subagent_phrase(since: Timestamp, now: Timestamp) -> String {
+    status_phrase(
+        multi_link_model::Status::Working,
+        None,
+        Harness::Claude,
+        Some(since),
+        now,
+        UtcOffset::UTC,
     )
 }
 

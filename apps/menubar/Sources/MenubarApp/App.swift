@@ -336,6 +336,8 @@ private struct RepositoryBox: View {
                     if let row = item.session {
                         SessionRow(row: row, palette: palette) { activate(row) }
                             .padding(.top, index == 0 ? 0 : 6)
+                    } else if let phrase = item.phrase {
+                        SubagentRow(item: item, phrase: phrase, palette: palette).padding(.top, 6)
                     } else {
                         Text(item.text).foregroundStyle(color(palette.dim))
                             .lineLimit(1).truncationMode(.tail)
@@ -422,6 +424,31 @@ private struct SessionRow: View {
         .onHover { hovering = $0 }
         .help(row.accessibilityText)
         .accessibilityLabel(row.accessibilityText)
+    }
+}
+
+/// The nested-row look without a button: there is nothing to open or copy.
+private struct SubagentRow: View {
+    let item: RepoItem
+    let phrase: String
+    let palette: BoardPalette
+
+    var body: some View {
+        let widths = TerminalColumns.row(width: 0, phrase: 0, depth: item.depth)
+        HStack(spacing: 0) {
+            Text("└").foregroundStyle(color(palette.dim))
+                .frame(width: widths.branch, alignment: .leading)
+            Text("●").foregroundStyle(color(palette.color(.working)))
+                .frame(width: widths.glyph, alignment: .leading)
+            Text(item.text).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 8)
+            Text(phrase).foregroundStyle(color(palette.color(.working))).fixedSize()
+        }
+        .padding(.leading, widths.indent)
+        .frame(height: 19)
+        .help(item.accessibilityText)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.accessibilityText)
     }
 }
 

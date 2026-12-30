@@ -12,7 +12,7 @@ use std::{
     time::SystemTime,
 };
 
-use multi_link_claude::{AppRecordRead, ClaudeScan, ParsedFile, SessionRecord, SubagentFile};
+use multi_link_claude::{AppRecordRead, ClaudeScan, ParsedFile, SessionRecord};
 use multi_link_codex::{Discovery, ReadFailure, Rollout};
 use multi_link_model::{HookSummary, OverviewReport, RepoSteps, Skipped, Timestamp};
 
@@ -1132,14 +1132,7 @@ impl Scanner {
                         Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
                         Err(error) => return Err(error),
                     };
-                    transcript
-                        .activity_timestamps
-                        .extend(parsed.transcript.activity_timestamps);
-                    transcript.subagents.push(agent.to_owned());
-                    transcript.subagent_files.push(SubagentFile {
-                        id: agent.to_owned(),
-                        transcript: parsed.transcript.transcript,
-                    });
+                    transcript.add_subagent(agent, parsed.transcript);
                     timestamp = timestamp.max(parsed.latest_timestamp);
                     claude.skipped.extend(parsed.skipped);
                     invocations.extend(parsed.invocations);

@@ -88,6 +88,8 @@ fn every_claude_tool_results_ownership_and_deduplication() {
         .push(multi_link_claude::SubagentFile {
             id: "sub".into(),
             transcript: "agent-sub.jsonl".into(),
+            first_activity: None,
+            last_activity: None,
         });
     let report = multi_link_claude::calls(dir.path(), &transcript).unwrap();
     let actual: Vec<_> = report
@@ -214,6 +216,8 @@ fn missing_subagent_is_skipped_but_missing_main_is_an_error() {
         .push(multi_link_claude::SubagentFile {
             id: "gone".into(),
             transcript: "agent-gone.jsonl".into(),
+            first_activity: None,
+            last_activity: None,
         });
     let report = multi_link_claude::calls(dir.path(), &transcript).unwrap();
     assert_eq!(

@@ -1,5 +1,5 @@
 //! Pure presentation rules shared by Rust dashboard surfaces. History is never filtered.
-use crate::{SessionRow, Status, Timestamp};
+use crate::{SessionRow, Status, SubagentsRunning, Timestamp};
 
 /// Done remains done through exactly fifteen minutes.
 pub const IDLE_AFTER_MS: i64 = 15 * 60_000;
@@ -37,6 +37,73 @@ pub fn family_status(
         clock = clock.max(activity);
     }
     aged_status(status, Some(clock), last_activity, now)
+}
+
+/// A subagent that wrote nothing for longer than this died without a finish record.
+/// Exactly this long still counts as running; report caches use the same limit.
+pub const SUBAGENT_SILENT_MS: i64 = 60 * 60_000;
+
+/// A finished subagent's file can still get its last lines just after the finish record
+/// (18 s and 34 s seen on 2 of 149); without a recorded restart, only activity later
+/// than this is a resume.
+pub const SUBAGENT_RESUME_MS: i64 = 60_000;
+
+/// First and last own activity of one subagent file, and its latest finish record.
+pub struct SubagentRun {
+    pub first: Timestamp,
+    pub last: Timestamp,
+    pub finished: Option<Timestamp>,
+    /// Latest recorded restart by its parent.
+    pub resumed: Option<Timestamp>,
+}
+
+/// S2: the subagents of one live session that run at `now`. Activity well after the latest
+/// finish record is a resumed subagent, so it counts again. A future clock has zero age,
+/// as in `visible`. None when none run.
+pub fn subagents_running(
+    runs: impl IntoIterator<Item = SubagentRun>,
+    now: Timestamp,
+) -> Option<SubagentsRunning> {
+    runs.into_iter()
+        .map(
+            |run| match run.resumed.filter(|at| Some(*at) > run.finished) {
+                // Restarted since it last finished: that is this run's start.
+                Some(at) => SubagentRun {
+                    first: at,
+                    last: run.last.max(at),
+                    finished: None,
+                    ..run
+                },
+                None => run,
+            },
+        )
+        .filter(|run| {
+            run.finished
+                .is_none_or(|at| run.last.epoch_ms() - at.epoch_ms() > SUBAGENT_RESUME_MS)
+                && now.epoch_ms() - run.last.epoch_ms() <= SUBAGENT_SILENT_MS
+        })
+        .fold(None, |running: Option<SubagentsRunning>, run| {
+            Some(match running {
+                None => SubagentsRunning {
+                    count: 1,
+                    since: run.first,
+                    oldest_activity: Some(run.last),
+                },
+                Some(all) => SubagentsRunning {
+                    count: all.count + 1,
+                    since: all.since.min(run.first),
+                    oldest_activity: all.oldest_activity.min(Some(run.last)),
+                },
+            })
+        })
+}
+
+/// S3: a done or idle session goes on by itself while its subagents run.
+pub fn status_with_subagents(status: Status) -> Status {
+    match status {
+        Status::YourTurn | Status::Idle => Status::Working,
+        other => other,
+    }
 }
 
 /// Only nested runs fold; callers retain standalone idle sessions.

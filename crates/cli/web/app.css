@@ -160,5 +160,9 @@ button { font: inherit; color: inherit; }
 .b-row:is(.nest-1, .nest-2, .nest-3) { position: relative; }
 .b-row .ancestry { position: absolute; left: -2ch; color: var(--dim); }
 
+/* Running subagents: one line under their session, its age beside the words. */
+.b-row.agents[class*="s-"] { margin-top: 8px; }
+.b-row.agents .ph { grid-column: 3; grid-row: 1; }
+
 /* Rust owns the idle pick; its summary is a non-actionable final line. */
 .idle-fold { color: var(--dim); padding: 2px 0 2px 3ch; }

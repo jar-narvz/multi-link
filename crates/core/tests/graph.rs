@@ -43,6 +43,8 @@ fn session(id: &str, harness: Harness, repo: &str, bursts: &[(&str, &str)]) -> S
         state_evidence: StateEvidence::NoSignal,
         segments: Vec::new(),
         subagents: Vec::new(),
+        subagents_running: None,
+        subagents_last: None,
         activity,
         asked: None,
         last_asked: None,

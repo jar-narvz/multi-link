@@ -1,9 +1,10 @@
 # PROGRESS.md — multi-link
 
 ## Current state
+**29.11f done (2026-12-30):** one row for running subagents; core owns `subagents_running`.
 **29.11e done (2026-12-30):** at most three idle rows per repo. Open: one Swift test failed once during 29.11c, name not kept.
 
-**HANDOFF (Claude, 2026-12-30): Release 1.23 is in progress; 29.10-29.10c, 29.11b (nested sessions), 29.11c (box colour, 15 min idle, Codex rows) and 29.11e (three idle rows) are committed. Next: 29.11f (one row for running subagents), 29.11d (edge-case review), the owner's checklist, 29.12.**
+**HANDOFF (Claude, 2026-12-30): Release 1.23 is in progress; 29.10-29.10c, 29.11b (nested sessions), 29.11c (box colour, 15 min idle, Codex rows) 29.11e (three idle rows) and 29.11f (running subagents) are committed. Next: 29.11d (edge-case review), the owner's checklist, 29.12.**
 - **Where:** worktree `.claude/worktrees/project-status-roadmap-3a41c9`, branch `claude/project-status-roadmap-3a41c9`.
   Commits after `v1.22` are local only: nothing is pushed or tagged. The owner's installed app is 1.22. Test app and web server are stopped.
 - **Committed and reviewed:** 29.6-29.9, 29.11. One small unreviewed edit: "needs you" before "stuck" in the timeline legend.
@@ -1264,6 +1265,83 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-30 — Step 29.11f: One row for running subagents — Claude (subagent)
+
+- Did: Tests first, layer by layer (parser, rule, core, wire, home, web, Swift). The parser keeps the latest finish record per
+  subagent id from records it already reads; core applies the running rule, raises done / idle to working before links and
+  ages, and adds `subagents_running: {count, since}`. All three surfaces draw one actionless line under the session, above its
+  Codex rows, one level deeper. No new file reads, no new dependency.
+  - Running: latest own record later than the latest finish record (or none exists), at most 60 min old, and the session has a
+    process record that is not confirmed gone. `since` = first own record of the earliest running file.
+  - One finish form more than the step lists: a resumed agent that answers in place leaves only
+    `toolUseResult {inlineHandback, pin.id}`. Seen once in the 36 recent files checked; without it that agent would show for 60 min.
+  - The watch comparison ignores ages, so `working · 1 min` would freeze while only subagents write. Rows with running
+    subagents now also compare that age's words: about one extra report per minute, only while they run.
+- Changed (one reason per file):
+  - `crates/claude/src/lib.rs` — finish records, first / last own activity per subagent file, one `add_subagent`.
+  - `crates/claude/tests/subagent_finish.rs` (new) — finish forms; typed text, tool output, events and inherited records do not count.
+  - `crates/claude/tests/calls.rs` — new fields in literals.
+  - `crates/model/src/rules.rs`, `crates/model/tests/rules.rs` — running rule, raise rule, the one 60-minute constant.
+  - `crates/model/src/lib.rs`, `crates/model/tests/model.rs` — the additive field on Session and SessionRow.
+  - `crates/core/src/scanner.rs` — uses `add_subagent` instead of a second copy.
+  - `crates/core/src/scan_cache.rs` — cache version 1 -> 2; a version 1 cache is a miss.
+  - `crates/core/src/sessions.rs` — count and raise, before links and ages.
+  - `crates/core/src/live.rs` — a raised session is a live card, with the subagents' clock.
+  - `crates/core/src/overview.rs`, `crates/core/src/open.rs`, `crates/core/tests/graph.rs` — field copied / in literals.
+  - `crates/core/tests/subagents.rs` (new) — foreground, background, failed, killed, stopped, resume, nested, limits, forks, clocks.
+  - `crates/cli/src/rows.rs` — wire field; age words in the watch comparison.
+  - `crates/cli/src/menubar.rs` — cached report expires at each silence limit; test equals a fresh scan at every step.
+  - `crates/tui/src/view.rs` — shared words; raised rows stay in the home list.
+  - `crates/tui/src/home.rs`, `crates/tui/tests/home.rs` — the row, box height, column width; selection unchanged.
+  - `crates/cli/web/app.mjs`, `app.css`, `tests/render.test.mjs` — the row in closed and open cards, one estimated line.
+  - `apps/menubar/Sources/MenubarCore/{Model,Presentation}.swift`, `MenubarApp/App.swift`,
+    `Tests/MenubarCoreTests/TerminalBoardTests.swift` — the row; the icon no longer shows "nothing running" for a raised session.
+  - `docs/boards/board27-mockup-t.html` — same renderer and CSS. `docs/output-schema.md` — the contract.
+  - `fixtures/sessions-phase6/.../60110000-...6011.jsonl` — one synthetic finish record added (see next line).
+- Answer keys / goldens changed: **none**, but one fixture input did. Session `6011` had a subagent (06:19-06:22) with no finish
+  record, so by S2 it really was running at 06:25 and turned the session working in two keys and several TUI goldens. The
+  fixture means a finished subagent, so it now has the finish record a real one has, instead of rewriting those goldens.
+- Verify (test-first, failures seen before the code):
+  - Claude parser: 9 compile errors (missing fields). Cache: `assertion failed: !load()`. Model, core: missing API.
+  - Home: `left: 0 right: 40` rows. Web: 2 of 52 not ok. Swift: `RepoItem has no member 'phrase'`.
+  - Wire: written with the code; the four tests were then run with those lines removed and all four failed
+    (`second 120: left false right true`; `left 60000 right 5000`; `left Null`; `left None right Some(4)`).
+- Verify (full, final):
+  ```text
+  cargo test --workspace --no-fail-fast          917 passed, 0 failed, 2 ignored
+  cargo clippy --workspace --all-targets -- -D warnings   exit 0
+  cargo fmt --all --check / git diff --check     clean
+  node --test crates/cli/web/tests/*.mjs         # pass 52  # fail 0
+  swift test --disable-sandbox                   Test run with 75 tests in 0 suites passed
+  key checks menubar open-jump phase12 phase13 phase14 phase29 web, phase9 1-6   all exit 0
+  ```
+  - No test failed intermittently in this step; the Swift failure noted in 29.11c did not come back in the two final runs.
+  - Closed CPU, real history, release build, 20 s warm-up then 120 s, twice: **1.01 % and 1.26 %** (watcher's own time; its
+    short-lived children are not included, 0.07 % in 29.10b). Load average was about 6-8. No before build was measured.
+  - Real sessions: the report showed 1 running subagent in one session, and an independent script over the same files agreed
+    for all four sessions with recent subagent files (1, 0, 0, 0). The app's own on-screen count was not read.
+  - Rendered and inspected, menu dark and light: 4 subagents, done parent + 1 subagent + Codex, nested. Web dark and light too.
+- Review (Claude plus a separate Claude reviewer that wrote none of it, Codex quota LOW, 2026-12-30): **accepted after fixes**, 2 rounds.
+  - Claude, on real sessions: a subagent 2 min old said `2 h` (parent context copied to the top of its file); 2 of 149
+    finished files have a line 18 s / 34 s after the finish and would have run for an hour; done could jump to grey when
+    the last subagent finished. All fixed.
+  - Round 1: the same age bug; a subagent stopped with Esc kept its session working for up to 60 min; subagents of an earlier
+    process counted after a resume; a late `remove` of an old notice hid a resumed one (242 removed ids here, all with an
+    `enqueue`). Fixed, failing tests first.
+  - Round 2: a restart within 60 s of a finish was hidden (now read from `resumedAgentId`, which also dates the run); later
+    main-file records turned an idle session green again (now subagent activity only). Fixed with tests written from its
+    inputs; these two last fixes had no third round.
+  - Files added by the fixes: `crates/core/tests/sessions.rs` (compares the JSON contract; an internal field is not in it).
+  - Verify re-run: workspace 923 passed, 0 failed, 2 ignored; web 52/52; Swift 75/75; 13 key runs exit 0; clippy, fmt, diff clean.
+  - Power, menu closed, side by side for 100 s with one subagent running: 1.29 % + 0.08 % children; the build before this step
+    1.14 % + 0.08 %. Alone for 60 s with none running: 1.09 % + 0.07 %.
+  - Seen on real sessions in the menu render, TUI 80 columns and the web page in a browser: `1 subagent`, matching the one
+    running. More than one was seen on synthetic data only.
+- Gotchas:
+  - A session without a process record never shows the row.
+  - Legacy `running` stays by state, so with only subagents working the quiet 10 s cadence applies.
+  - Changing the cache version costs one full scan on the first start.
 
 ### 2026-12-30 — Step 29.11e: At most three idle rows per repo — Codex
 

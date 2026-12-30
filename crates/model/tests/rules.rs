@@ -311,3 +311,62 @@ fn an_ended_child_does_not_keep_its_idle_parent_for_free() {
     rows.push(("run", Some("c0"), Status::Working, None, at(0)));
     assert!(!fold_idle(&rows)[0]);
 }
+
+#[test]
+fn a_subagent_runs_until_its_latest_finish_or_an_hour_of_silence() {
+    use multi_link_model::rules::{SUBAGENT_SILENT_MS, SubagentRun, subagents_running};
+    let at = |ms| Timestamp::from_epoch_ms(ms).unwrap();
+    let run = |first, last, finished: Option<i64>| SubagentRun {
+        first: at(first),
+        last: at(last),
+        finished: finished.map(at),
+        resumed: None,
+    };
+    let count = |runs: Vec<SubagentRun>, now| {
+        subagents_running(runs, at(now)).map(|r| (r.count, r.since.epoch_ms()))
+    };
+    assert_eq!(SUBAGENT_SILENT_MS, 3_600_000);
+    assert_eq!(count(vec![], 0), None);
+    // No finish record: running, up to exactly the silence limit.
+    assert_eq!(count(vec![run(10, 1_000, None)], 1_000), Some((1, 10)));
+    assert_eq!(count(vec![run(10, 1_000, None)], 3_601_000), Some((1, 10)));
+    assert_eq!(count(vec![run(10, 1_000, None)], 3_601_001), None);
+    // Finished at or after its last record; activity after the finish is a resume.
+    assert_eq!(count(vec![run(10, 1_000, Some(1_000))], 1_000), None);
+    assert_eq!(count(vec![run(10, 1_000, Some(1_001))], 1_001), None);
+    // The last lines can land just after the finish record: a minute is not a resume.
+    assert_eq!(count(vec![run(10, 61_000, Some(1_000))], 61_000), None);
+    assert_eq!(
+        count(vec![run(10, 61_001, Some(1_000))], 61_001),
+        Some((1, 10))
+    );
+    // A recorded restart needs no minute, dates the run, and is over at the next finish.
+    let again = |last, finished: i64, resumed| {
+        let resumed = Some(at(resumed));
+        vec![SubagentRun {
+            resumed,
+            ..run(10, last, Some(finished))
+        }]
+    };
+    assert_eq!(count(again(1_000, 1_000, 1_020), 1_020), Some((1, 1_020)));
+    assert_eq!(count(again(1_030, 1_000, 1_020), 9_000), Some((1, 1_020)));
+    assert_eq!(count(again(1_030, 1_040, 1_020), 9_000), None);
+    assert_eq!(
+        count(again(1_000, 1_000, 1_020), 3_601_020),
+        Some((1, 1_020))
+    );
+    assert_eq!(count(again(1_000, 1_000, 1_020), 3_601_021), None);
+    // Only running ones are counted, dated from the earliest of them.
+    let runs = vec![
+        run(1, 900, Some(950)),
+        run(40, 2_000, None),
+        run(30, 1_500, None),
+    ];
+    let running = subagents_running(runs, at(2_000)).unwrap();
+    assert_eq!((running.count, running.since), (2, at(30)));
+    assert_eq!(running.oldest_activity, Some(at(1_500)));
+    assert_eq!(
+        serde_json::to_value(&running).unwrap(),
+        serde_json::json!({"count":2,"since":at(30)})
+    );
+}

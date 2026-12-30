@@ -323,7 +323,12 @@ pub fn render_home_with_options(
     let capacity = report
         .repos
         .iter()
-        .map(|g| view::sessions(g).count() + 10)
+        .map(|g| {
+            // A session with running subagents draws one more line.
+            10 + view::sessions(g)
+                .map(|r| 1 + usize::from(r.subagents_running.is_some()))
+                .sum::<usize>()
+        })
         .sum::<usize>()
         + 1;
     let mut body = Buffer::empty(Rect::new(0, 0, w, capacity.min(65500) as u16));
@@ -469,6 +474,10 @@ fn draw_group(
                 .iter()
                 .filter(|r| !view::finished_runs(r, report.now).is_empty())
                 .count()
+            + rows
+                .iter()
+                .filter(|r| r.subagents_running.is_some())
+                .count()
             + usize::from(g.latest_handoff.is_some())
             + usize::from(!g.concurrency.is_empty())
     } else {
@@ -526,6 +535,10 @@ fn draw_group(
             }
             draw_session(body, y, (row, &label, depth), report, o, bg, sx);
             y += 1;
+            if let Some(running) = &row.subagents_running {
+                draw_subagents(body, y, (running, depth + 1), report, o, bg, sx);
+                y += 1;
+            }
             if !view::finished_runs(row, report.now).is_empty() {
                 pending_fold = Some((row, depth));
             }
@@ -667,6 +680,41 @@ fn draw_finished_runs(
         bg,
     );
     y + 1
+}
+
+/// S1: a fact about the session above, not a session: no selection target, no count.
+fn draw_subagents(
+    buf: &mut Buffer,
+    y: u16,
+    (running, depth): (&multi_link_model::SubagentsRunning, usize),
+    report: &OverviewReport,
+    o: &HomeOptions<'_>,
+    bg: Color,
+    sx: u16,
+) {
+    let (w, t) = (buf.area.width, o.theme);
+    let working = multi_link_model::Status::Working;
+    let fg = t.status_color(working);
+    let x = 3 + (depth.min(3) * 2) as u16;
+    write(buf, x, y, "└", 1, t.secondary, bg);
+    write(buf, x + 2, y, view::status_glyph(working), 1, fg, bg);
+    write(
+        buf,
+        x + 4,
+        y,
+        &view::subagent_words(running.count),
+        sx.saturating_sub(x + 6),
+        t.text,
+        bg,
+    );
+    let available = usize::from(w.saturating_sub(4 + sx));
+    buf.set_stringn(
+        sx,
+        y,
+        fit(&view::subagent_phrase(running.since, report.now), available),
+        available,
+        t.text_style(fg, bg).add_modifier(Modifier::BOLD),
+    );
 }
 
 fn draw_counts_and_plan(
@@ -816,7 +864,16 @@ fn status_column(
         let end = w.saturating_sub(
             4 + Span::raw(&branch).width() as u16 + u16::from(!branch.is_empty()) * 2,
         );
-        sx.min(end.saturating_sub(phrase_width).max(20.min(end)))
+        let sx = sx.min(end.saturating_sub(phrase_width).max(20.min(end)));
+        let Some(running) = &row.subagents_running else {
+            return sx;
+        };
+        let phrase = view::subagent_phrase(running.since, report.now);
+        let end = w.saturating_sub(4);
+        sx.min(
+            end.saturating_sub(Span::raw(phrase).width() as u16)
+                .max(20.min(end)),
+        )
     })
 }
 fn draw_session(

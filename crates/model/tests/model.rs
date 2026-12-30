@@ -31,6 +31,8 @@ fn session_preserves_all_twenty_six_keys_and_nulls() {
         state_evidence: StateEvidence::NoSignal,
         segments: vec![],
         subagents: vec![],
+        subagents_running: None,
+        subagents_last: None,
         activity: Vec::new(),
         asked: None,
         last_asked: None,

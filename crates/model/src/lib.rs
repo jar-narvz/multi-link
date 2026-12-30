@@ -126,6 +126,13 @@ pub struct Session {
     pub state_evidence: StateEvidence,
     pub segments: Vec<Segment>,
     pub subagents: Vec<String>,
+    /// Running subagents of this session (S4 of Step 29.11f); omitted when none run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagents_running: Option<SubagentsRunning>,
+    /// Latest own record of any subagent file: work under the session for the idle clock.
+    /// Not part of the JSON contract.
+    #[serde(skip)]
+    pub subagents_last: Option<Timestamp>,
     pub activity: Vec<Activity>,
     pub asked: Option<String>,
     pub last_asked: Option<String>,
@@ -134,6 +141,18 @@ pub struct Session {
     pub started_by: Option<String>,
     pub imported: bool,
     pub state_since: Option<Timestamp>,
+}
+
+/// How many subagents of one session run now, never which ones or what they do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubagentsRunning {
+    pub count: usize,
+    /// First own activity of the running subagent that started earliest.
+    pub since: Timestamp,
+    /// The quietest one's last activity: the next to cross the silence limit. Report
+    /// caches need it; it is not part of the JSON contract.
+    #[serde(skip)]
+    pub oldest_activity: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -311,6 +330,9 @@ pub struct SessionRow {
     pub started_by: Option<String>,
     pub imported: bool,
     pub state_since: Option<Timestamp>,
+    /// Running subagents of this session (S4 of Step 29.11f); omitted when none run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagents_running: Option<SubagentsRunning>,
     pub children: Vec<SessionRow>,
 }
 

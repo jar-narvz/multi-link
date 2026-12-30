@@ -547,11 +547,22 @@ fn report_deadline(sessions: &[Session], now: Timestamp) -> i64 {
     let now = now.epoch_ms();
     let mut next = now + 60_000;
     for session in sessions {
+        let running = session.subagents_running.as_ref();
+        // Every other silence limit is later: the next rebuild finds the next one.
+        if let Some(quiet) = running.and_then(|r| r.oldest_activity) {
+            let over = quiet.epoch_ms() + multi_link_model::rules::SUBAGENT_SILENT_MS;
+            for boundary in [over, over + 1] {
+                if boundary > now {
+                    next = next.min(boundary);
+                }
+            }
+        }
         for at in [
             Some(session.last_activity),
             session.status_since,
             session.state_since,
             Some(session.started_at),
+            running.map(|r| r.since),
         ]
         .into_iter()
         .flatten()
@@ -1291,6 +1302,105 @@ mod tests {
                 .unwrap();
             assert_eq!(report, fresh.0);
         }
+    }
+
+    #[test]
+    fn cached_report_follows_subagent_starts_finishes_and_silence() {
+        use std::{fs, io::Write};
+        let root = tempfile::tempdir().unwrap();
+        let project = root.path().join(".claude/projects/synthetic");
+        let agents = project.join("main/subagents");
+        let records = root.path().join(".claude/sessions");
+        for dir in [&agents, &records] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        let start = Timestamp::parse("2026-12-28T20:00:00Z").unwrap();
+        let at = |ms: i64| Timestamp::from_epoch_ms(start.epoch_ms() + ms).unwrap();
+        let append = |path: PathBuf, record: Value| {
+            let mut file = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+                .unwrap();
+            writeln!(file, "{record}").unwrap();
+        };
+        let main = project.join("main.jsonl");
+        append(
+            main.clone(),
+            json!({"type":"user","sessionId":"main","cwd":"/synthetic","timestamp":start,"message":{"content":"Synthetic"}}),
+        );
+        fs::write(records.join("7.json"), json!({"pid":7,"sessionId":"main","cwd":"/synthetic","procStart":"synthetic","startedAt":start.epoch_ms(),"status":"idle","updatedAt":start.epoch_ms(),"statusUpdatedAt":start.epoch_ms()}).to_string()).unwrap();
+        let mut source = MenubarSource::new(Some(root.path().into())).unwrap();
+        // Status, count and box of the one session, always equal to a fresh scan.
+        let mut check = |ms: i64, status: &str, count: Option<usize>| {
+            let report = assert_fresh(&mut source, root.path(), at(ms));
+            let repo = &report["repos"][0];
+            let row = &repo["rows"][0];
+            assert_eq!(row["status"], status, "{ms}");
+            assert_eq!(repo["status"], status, "{ms}");
+            assert_eq!(report["statuses"][status], 1, "{ms}");
+            assert_eq!(row["state"], "idle");
+            assert_eq!(
+                row.get("subagents_running").map(|r| r["count"].clone()),
+                count.map(Value::from),
+                "{ms}"
+            );
+        };
+        check(1_000, "your_turn", None);
+        for (id, ms) in [("a", 2_000), ("b", 5_000), ("c", 5_000), ("d", 5_000)] {
+            append(
+                agents.join(format!("agent-{id}.jsonl")),
+                json!({"type":"assistant","sessionId":"main","timestamp":at(ms)}),
+            );
+        }
+        check(5_000, "working", Some(4));
+        let finish = |id: &str, ms: i64| json!({"type":"queue-operation","operation":"enqueue","sessionId":"main","timestamp":at(ms),"content":format!("<task-notification><task-id>{id}</task-id><status>completed</status>")});
+        append(main.clone(), finish("a", 6_000));
+        check(6_000, "working", Some(3));
+        append(main.clone(), finish("b", 7_000));
+        append(
+            agents.join("agent-c.jsonl"),
+            json!({"type":"assistant","sessionId":"main","timestamp":at(9_000)}),
+        );
+        check(9_000, "working", Some(2));
+        // No file changes from here: only the clock crosses each silence limit.
+        check(3_600_000, "working", Some(2));
+        check(3_605_000, "working", Some(2));
+        check(3_605_001, "working", Some(1));
+        check(3_609_000, "working", Some(1));
+        let hidden = assert_fresh(&mut source, root.path(), at(3_609_001));
+        assert_eq!(hidden["repos"], json!([]));
+    }
+
+    #[test]
+    fn silence_and_age_of_subagents_bound_the_cached_report() {
+        use multi_link_model::{SubagentsRunning, rules::SUBAGENT_SILENT_MS};
+        let now = Timestamp::parse("2026-11-10T22:20:00Z").unwrap();
+        let ago = |ms: i64| Timestamp::from_epoch_ms(now.epoch_ms() - ms).unwrap();
+        let mut session = candidate_sessions().remove(0);
+        // Nothing else of this session changes within the next minute.
+        for clock in [&mut session.last_activity, &mut session.started_at] {
+            *clock = ago(30 * 86_400_000);
+        }
+        session.status_since = None;
+        session.state_since = None;
+        session.activity.clear();
+        let deadline = |session: &Session| {
+            report_deadline(std::slice::from_ref(session), now) - now.epoch_ms()
+        };
+        assert_eq!(deadline(&session), 60_000);
+        session.subagents_running = Some(SubagentsRunning {
+            count: 2,
+            since: ago(10 * 3_600_000),
+            oldest_activity: Some(ago(SUBAGENT_SILENT_MS - 5_000)),
+        });
+        assert_eq!(deadline(&session), 5_000);
+        session.subagents_running = Some(SubagentsRunning {
+            count: 2,
+            since: ago(119_000),
+            oldest_activity: Some(now),
+        });
+        assert_eq!(deadline(&session), 1_000);
     }
 
     #[test]

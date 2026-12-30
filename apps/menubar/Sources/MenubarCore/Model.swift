@@ -31,6 +31,7 @@ public struct Row: Decodable, Equatable, Sendable {
     public var folded: Bool? = nil
     public var depth: Int? = nil
     public var started_by: String? = nil
+    public var subagents_running: SubagentsRunning? = nil
     public let section: String
     public let id: String
     public let harness: String
@@ -48,6 +49,12 @@ public struct Row: Decodable, Equatable, Sendable {
     public let opens: String?
     public let children: [Child]
     public let handoffs: [Handoff]
+}
+
+/// Subagents of one session that run now; Rust decides which. Absent when none.
+public struct SubagentsRunning: Decodable, Equatable, Sendable {
+    public let count: Int
+    public let since: String
 }
 
 public struct Child: Decodable, Equatable, Sendable {

@@ -4570,7 +4570,10 @@ Decisions (they replace V2-V5 where they differ):
 - **C3** Counts and box colour do not change: `7 idle` counts all of them. The 15 / 60 minute rules do not change.
 - **C4** One pure function in `rules.rs`, one constant (3). The wire keeps every row and marks the extra ones
   `folded: true` (omitted otherwise). Menu bar and TUI home draw the line; the web's closed card folds them too and its
-  opened card shows all. The repo timeline and `sessions` still list everything.
+  opened card shows all. A web repo with only idle sessions stays one closed line, as before (added in review).
+  Review decisions (2026-12-30): an ended row alone does not keep an idle parent (nothing is drawn under it), an unknown one
+  does (menu and web draw it); the web's closed card shows every working row, not two, as the owner asked ("show them all");
+  its button follows the idle line, names other hidden rows, and `Show less` appears only when it hides something. The repo timeline and `sessions` still list everything.
 - **C5** TUI home: selection skips folded rows and survives a refresh when the selected row folds (nearest shown row).
 - Example (owner's screenshot): `Resume` done, `Finish readability` working, then Fix 3 (22 min), Fix 4 (48), Fix 1 (51),
   `3 more idle`.
@@ -4578,7 +4581,43 @@ Decisions (they replace V2-V5 where they differ):
   3; equal times; a session that turns idle or wakes up; a cached report (no file change) re-picks; all three surfaces.
   Workspace, web, Swift tests, clippy, fmt, keys (each change listed and checked by hand).
 
+### Step 29.11f — One row for running subagents (runs before 29.11d)
+- Owner, 2026-12-30: four subagents were working and the dashboard gave no sign of them. Asked for one row nested under the
+  main session with the number running, not a row each and not text on the session's own row.
+- Seen on disk 2026-12-30 (undocumented; 9 files): a subagent's own file has no end record. Its parent transcript has a
+  `toolUseResult` with status `completed` for a foreground one, or `async_launched` and later a `task-notification` for a
+  background one. The four running ones had `async_launched` and no notification.
+- Counted across 57 local sessions of the last 10 days (structure only): 150 subagent files; 145 have a finish record, 3 were
+  running, 1 was launched over 60 min ago with no finish, 1 is never mentioned. Finish records: main-transcript `user` with
+  `toolUseResult {agentId, status: "completed"}`; `queue-operation` (`enqueue` / `remove`) and `user` with `origin.kind:
+  "task-notification"`, both carrying `<task-id>agent id</task-id>` and `<status>` (`completed` or `killed` seen for agents).
+  Background shell commands use the same notifications: an id without a subagent file is not a subagent.
+- **S1** Under a session with running subagents, directly below it and above its Codex rows: `└ ● 4 subagents` with
+  `working · 1 min` (since the earliest running one started), in the nested-row look. `1 subagent` when single. No action, not
+  selectable. It goes away when none run; finished ones are never listed.
+- **S2** Running = the subagent file has owned activity later than the parent's last finish record for that agent id, or there
+  is no finish record; the parent's process is alive; and the file was active in the last 60 min, so one that died silently
+  does not stay forever. A resumed subagent counts again. Subagents started by a subagent count under the same session.
+  Added in review: activity within 60 s of a finish is not a resume (2 of 149 files); one interrupted with Esc is finished by
+  its own file; one silent since before the current process started is not running; the start is its first message, not the
+  parent context copied above it; the idle clock also counts work done by subagents; a restart the parent recorded
+  (`resumedAgentId`, 28 seen here) runs at once and dates the run.
+- **S3** A session whose own status is `your_turn` or `idle` is `working` while its subagents run (it will go on by itself).
+  `needs_you` and `stuck` stay. Box colour, counts, B4 and C1-C2 then follow from that status; the subagent row itself is not
+  counted as a session. `state`, evidence, links and finished notifications do not change.
+- **S4** Core owns the count: additive `subagents_running: {count, since}` on the session and its row, omitted when none, never
+  prompts or agent names. No new file reads: use the parent and subagent records the scanner already caches.
+- Files: `crates/{model,core,claude,cli,tui}/{src,tests}/**`, `crates/cli/web/**`, `apps/menubar/{Sources,Tests}/**`,
+  `docs/output-schema.md`, `docs/boards/board27-mockup-t.html`, `PROGRESS.md`, synthetic fixtures, keys whose rows change.
+- Verify: foreground and background, finish, failed / stopped notification, resume, nested, parent gone, exactly 60 min and
+  1 ms more, inherited fork records, cached report picks up a finish; done parent + 4 running is orange on all surfaces;
+  full Verify; closed CPU <= 1.5 %; real sessions compared with the app's own subagent count.
+
 ### Step 29.11d — Edge-case review of statuses on every surface (Claude, then Codex for fixes)
+- Also list (found 2026-12-30): sibling order (oldest first in TUI, newest first elsewhere); count order (menu `working · done`,
+  TUI `done · working`); TUI header keeps an old step (`step 29.5`); repo `step 29.11e` stays after its run finished; TUI
+  counts drawn idle rows again as `N older sessions`; a session opened with a skill shows `Base directory for this skill: /…`
+  as its prompt on the web page.
 - Owner, 2026-12-30: look for other cases like 29.11c, as one full review, later. After 29.11c, before 29.12.
 - List every combination that can mislead (parent / child status, idle and hidden limits, folds, counts, icon,
   notifications, links that are only time matches), show the owner the ones that look wrong, fix what they choose.

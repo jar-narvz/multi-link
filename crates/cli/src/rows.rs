@@ -35,6 +35,8 @@ struct Row {
     needs: Option<multi_link_model::Needs>,
     detail: Option<String>,
     status_since: Option<Timestamp>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    subagents_running: Option<multi_link_model::SubagentsRunning>,
 
     id: String,
     harness: Harness,
@@ -319,6 +321,7 @@ fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
             needs: row.needs,
             detail: row.detail.clone(),
             status_since: row.status_since,
+            subagents_running: row.subagents_running.clone(),
             id: row.id.clone(),
             harness: row.harness,
             label: view::home_label(group, row),
@@ -603,16 +606,28 @@ impl WatchRuntime for Runtime {
 }
 
 /// Compare data rather than its clock or human-readable age, including nested children.
-fn without_times(value: &mut serde_json::Value) {
+/// Running subagents are the exception: only their own files move while they work, so
+/// the words of their age count as data and refresh the row about once a minute.
+fn without_times(value: &mut serde_json::Value, now: Timestamp) {
     match value {
         serde_json::Value::Object(fields) => {
             fields.remove("now");
             fields.remove("phrase");
+            if let Some(since) = fields
+                .get("subagents_running")
+                .and_then(|running| running["since"].as_str())
+                .and_then(|since| Timestamp::parse(since).ok())
+            {
+                let words = view::subagent_phrase(since, now);
+                fields.insert("subagents_phrase".into(), words.into());
+            }
             for field in fields.values_mut() {
-                without_times(field);
+                without_times(field, now);
             }
         }
-        serde_json::Value::Array(items) => items.iter_mut().for_each(without_times),
+        serde_json::Value::Array(items) => {
+            items.iter_mut().for_each(|item| without_times(item, now))
+        }
         _ => {}
     }
 }
@@ -650,7 +665,7 @@ pub(crate) struct WatchState {
 impl WatchState {
     pub(crate) fn step(&mut self, now: Timestamp, value: serde_json::Value) -> serde_json::Value {
         let mut key = value.clone();
-        without_times(&mut key);
+        without_times(&mut key, now);
         let same = self.previous.as_ref() == Some(&key);
         if same && value["running"] != true {
             self.unchanged = self.unchanged.saturating_add(1);
@@ -865,6 +880,84 @@ mod tests {
                 (i >= 3).then_some(&serde_json::Value::Bool(true))
             );
         }
+    }
+
+    #[test]
+    fn running_subagents_reach_the_wire_only_while_they_run() {
+        use multi_link_model::{Status, SubagentsRunning};
+        let mut refresh = fixture();
+        let mut parent = sample(&refresh);
+        parent.children.clear();
+        parent.state = State::Idle;
+        parent.status = Status::Working;
+        let mut child = parent.clone();
+        child.id = "nested".into();
+        child.started_by = Some(parent.id.clone());
+        child.subagents_running = Some(SubagentsRunning {
+            count: 4,
+            since: refresh.overview.now,
+            oldest_activity: Some(refresh.overview.now),
+        });
+        parent.children = vec![child];
+        let now = refresh.overview.now;
+        set_rows(&mut refresh, vec![parent]);
+        let value = serde_json::to_value(projected(&refresh)).unwrap();
+        let rows: Vec<_> = value["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|s| s["rows"].as_array().unwrap())
+            .collect();
+        let row = |id: &str| *rows.iter().find(|r| r["id"] == id).unwrap();
+        assert_eq!(
+            row("nested")["subagents_running"],
+            serde_json::json!({"count":4,"since":now})
+        );
+        assert_eq!(row("nested")["depth"], 1);
+        assert!(row(OWNER).get("subagents_running").is_none());
+    }
+
+    #[test]
+    fn watch_repeats_the_report_when_the_subagent_minute_changes() {
+        // Clients word the age from the report clock. While only subagents write,
+        // nothing else in the report moves, so a plain tick would freeze it.
+        let mut state = WatchState::default();
+        let start = Timestamp::parse("2026-12-28T20:00:00Z").unwrap();
+        let at = |s: i64| Timestamp::from_epoch_ms(start.epoch_ms() + s * 1000).unwrap();
+        let report = |now: Timestamp, running: bool| {
+            let mut row = serde_json::json!({"phrase":"working"});
+            if running {
+                row["subagents_running"] = serde_json::json!({"count":1,"since":start});
+            }
+            serde_json::json!({"now":now,"repos":[{"rows":[row]}]})
+        };
+        for (seconds, whole) in [
+            (0, true),
+            (3, false),
+            (119, false),
+            (120, true),
+            (179, false),
+            (180, true),
+            (3600, true),
+            (3720, false),
+            (7200, true),
+        ] {
+            let line = state.step(at(seconds), report(at(seconds), true));
+            assert_eq!(line.get("repos").is_some(), whole, "second {seconds}");
+        }
+        assert!(
+            state
+                .step(at(7203), report(at(7203), false))
+                .get("repos")
+                .is_some()
+        );
+        // Without subagents the age of other phrases still causes no report.
+        assert!(
+            state
+                .step(at(9999), report(at(9999), false))
+                .get("tick")
+                .is_some()
+        );
     }
 
     #[test]

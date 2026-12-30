@@ -123,6 +123,35 @@ pub(crate) fn assemble(
         } else {
             state_since
         };
+        // S2: only a live process runs subagents. As for "done", a failed check is not
+        // evidence of an exit; a session without a record has no process to ask about.
+        let subagents_running = record
+            .as_ref()
+            .filter(|(_, live)| *live != Liveness::Gone)
+            .and_then(|(record, _)| {
+                multi_link_model::rules::subagents_running(
+                    transcript.subagent_files.iter().filter_map(|file| {
+                        let resumed = transcript.resumed_subagents.get(&file.id).copied();
+                        Some(multi_link_model::rules::SubagentRun {
+                            first: file.first_activity?,
+                            // Quiet since before this process started: it went down
+                            // with the previous one.
+                            last: file
+                                .last_activity
+                                .max(resumed)
+                                .filter(|at| *at >= record.started_at)?,
+                            finished: transcript.finished_subagents.get(&file.id).copied(),
+                            resumed,
+                        })
+                    }),
+                    options.now,
+                )
+            });
+        let subagents_last = transcript
+            .subagent_files
+            .iter()
+            .filter_map(|file| file.last_activity)
+            .max();
         let (record, host_session_id) = match record {
             Some((record, _)) => (Some(record.record), record.host_session_id),
             None => (None, None),
@@ -147,6 +176,8 @@ pub(crate) fn assemble(
             state_evidence,
             segments: segment(started_at, last_activity),
             subagents: transcript.subagents,
+            subagents_running,
+            subagents_last,
             activity: activity(transcript.activity_timestamps, options.now, options.since),
             asked: transcript.asked,
             last_asked: transcript.last_asked,
@@ -191,6 +222,8 @@ pub(crate) fn assemble(
             state_evidence,
             segments: Vec::new(),
             subagents: Vec::new(),
+            subagents_running: None,
+            subagents_last: None,
         });
     }
     for rollout in codex.rollouts {
@@ -234,6 +267,8 @@ pub(crate) fn assemble(
             state_evidence,
             segments: segment(rollout.started_at, rollout.last_activity),
             subagents: Vec::new(),
+            subagents_running: None,
+            subagents_last: None,
         });
     }
     for session in &mut sessions {
@@ -243,6 +278,14 @@ pub(crate) fn assemble(
             multi_link_model::Status::Unknown => None,
             _ => session.status_since,
         };
+        // S3, before links and ages: the family rule then sees a working session.
+        if let Some(running) = &session.subagents_running {
+            let raised = multi_link_model::rules::status_with_subagents(session.status);
+            if raised != session.status {
+                session.status = raised;
+                session.status_since = Some(running.since);
+            }
+        }
     }
     // S1: only transcript-backed Claude sessions can be either end of a started-by link,
     // judged before the window so a cycle with a member outside it still counts.
@@ -658,7 +701,13 @@ pub(crate) fn apply_ages(report: &mut SessionsReport, links: &multi_link_model::
             })
         })
         .collect();
-    let mut descendants = vec![Vec::new(); report.sessions.len()];
+    // Work done by subagents counts as work under the session, also after they finish.
+    let subagent_work: Vec<_> = report.sessions.iter().map(|s| s.subagents_last).collect();
+    let mut descendants: Vec<Vec<_>> = subagent_work
+        .iter()
+        .map(|at| at.map(|at| (multi_link_model::Status::Unknown, at)))
+        .map(|own| own.into_iter().collect())
+        .collect();
     for (i, session) in report.sessions.iter().enumerate() {
         if session.imported {
             continue;
@@ -670,7 +719,8 @@ pub(crate) fn apply_ages(report: &mut SessionsReport, links: &multi_link_model::
             if !visited.insert(parent) {
                 break;
             }
-            descendants[parent].push((session.status, session.last_activity));
+            let last = subagent_work[i].max(Some(session.last_activity));
+            descendants[parent].push((session.status, last.unwrap_or(session.last_activity)));
             at = parents[parent];
         }
     }

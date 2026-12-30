@@ -1197,3 +1197,163 @@ fn an_ended_session_is_not_drawn_under_another_parent_when_its_own_folds() {
         .count();
     assert_eq!(sessions, 4);
 }
+
+/// Step 29.11f S1: one row under its session, above its Codex rows, at every depth.
+#[test]
+fn running_subagents_draw_one_row_without_a_target_or_a_count() {
+    use multi_link_model::{Harness, Row, State, Status, SubagentsRunning};
+    use multi_link_tui::{Target, selectable_home};
+    let mut report = load("fixtures/expected/overview.json");
+    report.repos.truncate(1);
+    let base = multi_link_tui::view::sessions(&report.repos[0])
+        .next()
+        .unwrap()
+        .clone();
+    let ago = |minutes: i64| {
+        multi_link_model::Timestamp::from_epoch_ms(report.now.epoch_ms() - minutes * 60_000)
+            .unwrap()
+    };
+    let session = |id: &str, parent: Option<&str>| {
+        let mut row = base.clone();
+        row.id = id.into();
+        row.harness = Harness::Claude;
+        row.title = Some(id.into());
+        row.children.clear();
+        row.started_by = parent.map(Into::into);
+        // Its own turn is over: only the subagents make it working (S3).
+        row.state = State::Idle;
+        row.status = Status::Working;
+        row.status_since = Some(ago(7));
+        row
+    };
+    let codex = |id: &str, status| {
+        let mut row = base.clone();
+        row.id = id.into();
+        row.harness = Harness::Codex;
+        row.title = Some(id.into());
+        row.children.clear();
+        row.handoffs.clear();
+        row.started_by = None;
+        row.state = if status == Status::Working {
+            State::Busy
+        } else {
+            State::Unknown
+        };
+        row.status = status;
+        row.status_since = Some(ago(3));
+        row
+    };
+    let running = |count, minutes| {
+        Some(SubagentsRunning {
+            count,
+            since: ago(minutes),
+            oldest_activity: None,
+        })
+    };
+    let mut child = session("kid-s", Some("par-s"));
+    child.subagents_running = running(1, 65);
+    child.children = vec![codex("kid-r", Status::Working)];
+    let mut parent = session("par-s", None);
+    parent.subagents_running = running(4, 7);
+    parent.children = vec![
+        codex("par-r", Status::Working),
+        codex("old-run", Status::Ended),
+        child,
+    ];
+    let mut plain = session("pln-s", None);
+    plain.status = Status::YourTurn;
+    report.repos[0].rows = vec![Row::Session(parent), Row::Session(plain)];
+
+    let sessions: Vec<_> = selectable_home(&report, &Default::default())
+        .into_iter()
+        .filter_map(|(_, t)| match t {
+            Target::Session(row) => Some(row.id.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sessions, ["par-s", "par-r", "kid-s", "kid-r", "pln-s"]);
+    for width in [60, 80, 120] {
+        let buf = render(&report, width, 40, None);
+        let drawn = text(&buf);
+        let lines: Vec<_> = drawn.lines().collect();
+        let line = |needle: &str| {
+            let found: Vec<_> = (0..lines.len())
+                .filter(|i| lines[*i].contains(needle))
+                .collect();
+            assert_eq!(found.len(), 1, "{needle} at {width}\n{drawn}");
+            found[0]
+        };
+        let first = line("par-s");
+        assert_eq!(line("└ ● 4 subagents"), first + 1, "{drawn}");
+        assert_eq!(line("par-r"), first + 2);
+        assert_eq!(line("1 codex run finished"), first + 3);
+        assert_eq!(line("kid-s"), first + 4);
+        assert_eq!(line("└ ● 1 subagent "), first + 5);
+        assert_eq!(line("kid-r"), first + 6);
+        assert_eq!(line("pln-s"), first + 7);
+        assert!(lines[first + 1].contains("working · 7 min"), "{drawn}");
+        assert!(lines[first + 5].contains("working · 1 h"), "{drawn}");
+        // One level deeper than its session, and aligned with the Codex row there.
+        let column = |y: usize, symbol: &str| {
+            (0..width)
+                .find(|x| buf[(*x, y as u16)].symbol() == symbol)
+                .unwrap()
+        };
+        assert_eq!(column(first + 1, "└"), column(first + 2, "└"));
+        assert_eq!(column(first + 5, "└"), column(first + 6, "└"));
+        assert_eq!(column(first + 5, "└"), column(first + 4, "└") + 2);
+        let working = options().theme.status_color(Status::Working);
+        assert_eq!(buf[(column(first + 1, "●"), first as u16 + 1)].fg, working);
+        assert_eq!(buf[(1, first as u16)].fg, working, "box follows S3");
+        // The box closes under everything it holds: same border column on every line.
+        let bottom = (first..lines.len())
+            .find(|y| lines[*y].contains('╰'))
+            .unwrap();
+        for y in first..bottom {
+            assert_eq!(buf[(1, y as u16)].symbol(), "│", "{drawn}");
+        }
+        // Four sessions and runs work; the two subagent rows add nothing.
+        if width == 120 {
+            assert!(drawn.contains("1 done · 4 working"), "{drawn}");
+        }
+        // The highlight stays on the selected session, across the inserted rows.
+        for (index, id) in sessions.iter().enumerate() {
+            let buf = render(&report, width, 40, Some(index));
+            let y = line(id) as u16;
+            let selected = options().theme.selected;
+            assert_eq!(buf[(4, y)].bg, selected, "{id}");
+            assert_ne!(buf[(4, y + 1)].bg, selected, "{id}");
+        }
+    }
+}
+
+#[test]
+fn many_subagent_rows_never_overflow_the_home_buffer() {
+    use multi_link_model::{Row, State, Status, SubagentsRunning};
+    let mut report = load("fixtures/expected/overview.json");
+    report.repos.truncate(1);
+    let base = multi_link_tui::view::sessions(&report.repos[0])
+        .next()
+        .unwrap()
+        .clone();
+    report.repos[0].rows = (0..40)
+        .map(|i| {
+            let mut row = base.clone();
+            row.id = format!("row-{i}");
+            row.title = Some(format!("title-{i} "));
+            row.children.clear();
+            row.started_by = None;
+            row.state = State::Idle;
+            row.status = Status::Working;
+            row.subagents_running = Some(SubagentsRunning {
+                count: 2,
+                since: report.now,
+                oldest_activity: None,
+            });
+            Row::Session(row)
+        })
+        .collect();
+    let drawn = text(&render(&report, 100, 100, None));
+    assert_eq!(drawn.matches("2 subagents").count(), 40);
+    assert!(drawn.contains('╰'));
+}

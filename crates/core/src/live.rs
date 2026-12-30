@@ -13,9 +13,12 @@ use multi_link_model::{
     LiveIdle, LiveNotable, LiveOutcome, LiveReport, Match, Session, State, Timestamp,
 };
 
-/// L1 card predicate; callers supply the windowed sessions pass.
+/// L1 card predicate; callers supply the windowed sessions pass. A session whose
+/// subagents run is working whatever its own state (29.11f S3).
 pub fn is_card(s: &Session) -> bool {
-    !s.imported && matches!(s.state, State::Waiting | State::Busy | State::Stale)
+    !s.imported
+        && (matches!(s.state, State::Waiting | State::Busy | State::Stale)
+            || s.status == multi_link_model::Status::Working)
 }
 
 fn parent_links(links: &[Link]) -> HashMap<&str, usize> {
@@ -224,6 +227,8 @@ pub fn build(
             },
             since: if s.state == State::Busy {
                 s.activity.last().map(|a| a.from)
+            } else if s.status == multi_link_model::Status::Working {
+                s.status_since
             } else {
                 s.state_since.or(Some(s.last_activity))
             },

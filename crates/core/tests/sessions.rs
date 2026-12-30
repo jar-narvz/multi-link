@@ -84,7 +84,11 @@ fn since_two_hours_filters_only_transcript_history() {
     expected
         .sessions
         .retain(|session| session.record.is_some() || session.last_activity >= cutoff);
-    assert_eq!(output.report, expected);
+    // The contract is the JSON: fields kept out of it are not in the key.
+    assert_eq!(
+        serde_json::to_value(&output.report).unwrap(),
+        serde_json::to_value(&expected).unwrap()
+    );
 }
 
 #[test]

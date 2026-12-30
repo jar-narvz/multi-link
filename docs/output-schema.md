@@ -85,6 +85,37 @@ when the repo owner has a different status. The future client icon uses `statuse
 legacy `waiting` still includes stuck Claude rows. Swift and web accept the additive fields
 and `idle` without source changes; their ranking/appearance migration is deferred to 29.10–29.11.
 
+**Step 29.11f (running subagents, S1-S4).** A Claude session, its SessionRow and its menubar / web row gain
+`subagents_running: {"count": int, "since": Timestamp}`, omitted when none run. It never holds prompts or agent names.
+A subagent file counts as running when all of these hold:
+- its latest own record is more than 60 seconds later than the latest finish record for its agent id (last lines can land
+  just after it), or no finish record exists, or its parent recorded a restart (`toolUseResult.resumedAgentId`) after it;
+- that latest own record is at most 60 minutes old (exactly 60 min counts, 1 ms more does not);
+- the session has a process record, that process is not confirmed gone (a failed check is not an exit), and the subagent
+  wrote something since that process started.
+
+A record dated in the future has zero age, as elsewhere.
+
+`since` is the first own `user` / `assistant` record of the earliest running file (context attachments copied in at the top
+carry the parent's older times); after a recorded restart it is the restart. Finish records
+are undocumented and were observed on disk on 2026-12-30. They are read from the main file and from subagent files, only in
+records of this session (inherited fork history does not count), whatever their status says:
+- a `user` record whose `toolUseResult` has `agentId` and a `status` other than `async_launched`;
+- a `user` record whose `toolUseResult` has `inlineHandback` (a resumed agent that answered in place): the id is `pin.id`;
+- a `queue-operation` with `operation: "enqueue"` whose content starts with `<task-notification>`, or a `user` record with `origin.kind`
+  `task-notification`, carrying `<task-id>` and `<status>` before any free text. Shell commands use the same form; their
+  ids match no subagent file;
+- in the subagent's own file, a `user` record starting with `[Request interrupted by user`.
+
+A session that is `your_turn` or `idle` on its own evidence becomes `working` while its subagents run, with `status_since`
+= `since`; one already `working` keeps its clock, and `needs_you` / `stuck` stay. This is settled before the aging pass, so
+the family rule, box colour, `statuses` and the three-idle pick follow from it. The subagent row is not a session and is not
+counted. After the last one finishes, the idle clock starts at the later of the session's own clock and the last subagent
+activity (the shown minutes stay its own). `state`, `state_evidence`, links, `waiting`, `running` and completion notifications are unchanged.
+Home, web and menu draw one line directly below the session and above its Codex rows, one level deeper: `└ ● 4 subagents`
+(`1 subagent`) and `working · N min` in the working colour. It has no action and is never selected. The repo timeline does
+not draw it. Clients compute the age from the report's `now`, with the phrase rule (at least 1 min, whole hours from 60 min).
+
 **Step 29.11c:** The single core aging pass runs after started-by and Codex placement are known.
 A `your_turn` session remains done while any descendant works; otherwise its idle clock is the later
 of its own `status_since` (falling back to `last_activity`) and descendant activity. Its displayed
@@ -191,6 +222,7 @@ must equal `fixtures/expected/overview.json` (parsed); the Hook variant has its 
 | `state_evidence` | enum | See State. |
 | `segments` | Segment[] | See Segments. `[]` for record-only sessions. |
 | `subagents` | string[] | Claude: `agentId`s of `<id>/subagents/agent-<agentId>.jsonl` files. A subagent is part of its parent session, never a session of its own. Codex: `[]`. |
+| `subagents_running` | `{"count": int, "since": timestamp}`, omitted when none | Step 29.11f: how many of `subagents` run now and when the earliest of them started. Rule: Step 29.11f above. |
 | `activity` | `{"from": timestamp, "to": timestamp}`[] | Phase 6, design W1: recorded activity as bursts, oldest first. See Phase 6 fields. |
 | `asked` | string \| null | Phase 6, design W3: the session's first prompt. See Phase 6 fields. |
 | `title` | string \| null | U1: last own main-file Claude custom title, trimmed with controls removed; otherwise null. Codex and record-only sessions: null. |
@@ -751,7 +783,7 @@ A Row is a SessionRow (`"kind": "session"`) or a MergedRow (`"kind": "merged"`).
 
 SessionRow: `{"kind": "session", "id", "harness", "state", "state_evidence", "checkout", "branch",
 "started_at", "last_activity", "handoffs": Link[], "made": string[], "activity", "asked", "last_asked", "title", "started_by", "imported",
-"state_since", "children": SessionRow[]}` (Phase 6 fields and P5: Session → Phase 6 fields). The plain fields are copied
+"state_since", "subagents_running" (omitted when none), "children": SessionRow[]}` (Phase 6 fields and P5: Session → Phase 6 fields). The plain fields are copied
 from the Session. `handoffs`: for a Codex row, **every** listed link whose `child` is this id, ordered by
 (`at`, `invocation`), Link objects copied unchanged; `[]` for a Claude row. `children`: Codex rows placed
 under this Claude row and, from Step 8.4c, Claude rows it started (below); always `[]` on a Codex row.
@@ -1087,7 +1119,8 @@ rows and card links. No existing report changes.
 | `feed` | FeedRow[] | At most 4 (L4). |
 
 **Cards (L1).** Every listed session with `imported: false` and `state` ∈ `waiting`, `busy`, `stale`, either harness,
-top-level or child. Imported sessions are never cards and never idle, whatever their state.
+top-level or child, and (Step 29.11f) one whose `status` is `working` because its subagents run; that card's `since` is
+the earliest running subagent's start. Imported sessions are never cards and never idle, whatever their state.
 
 **Groups (L2).** A Codex card's *parent link* is its latest incoming link with `match` `exact` or `heuristic`, by
 (`at`, position in the links report); its parent is that link's `parent`. A Codex card whose parent is a Claude card
@@ -1365,6 +1398,9 @@ One-shot output is pretty JSON (2-space indentation, literal Unicode, trailing n
 Watch output is compact, flushed NDJSON, using one warm Scanner. Scans start every 3 seconds while
 reports change or `running` is true. After 10 consecutive unchanged successful scans with nothing running,
 the interval becomes 10 seconds. Comparison recursively ignores `now` and `phrase`, as below.
+A row with `subagents_running` also compares the words of its age, because nothing else moves while only subagents write:
+the report repeats when that minute (hour from 60 min) changes. An unchanged-file cached report is rebuilt at each
+subagent's 60-minute silence limit.
 A substantive change, an error or recovery resets the interval to 3 seconds; scan time is subtracted
 from the wait. Report fields and completion events are unchanged.
 The menu-bar app may send `popover open\n` or `popover closed\n` on the watcher's stdin.
@@ -1482,7 +1518,7 @@ Active means `busy`, `waiting` or `stale`; steps follow row order and deduplicat
 The title is read from that repo's `PLAN.md`; missing or unsupported plans give null.
 
 The watcher prints the first successful report immediately, then a report whenever
-data changes after recursively removing `now` and every `phrase` for comparison.
+data changes after recursively removing `now` and every `phrase` for comparison (running subagents: see above).
 An unchanged successful scan emits `{"v":1,"tick":Timestamp}` instead. A failed scan
 emits `{"v":1,"error":string}`, keeps running, and forces the next successful scan
 to emit a full report even if unchanged. Each line is flushed. The watcher exits on

@@ -44,6 +44,13 @@ pub struct Transcript {
     pub last_activity: Option<Timestamp>,
     pub subagents: Vec<String>,
     pub subagent_files: Vec<SubagentFile>,
+    /// Latest own finish record per subagent id (S2 of Step 29.11f), any status. A
+    /// subagent's own file never says it ended; undocumented, observed 2026-12-30.
+    pub finished_subagents: std::collections::BTreeMap<String, Timestamp>,
+    /// Latest own record of a restart per subagent id.
+    pub resumed_subagents: std::collections::BTreeMap<String, Timestamp>,
+    /// Earliest own user or assistant record.
+    pub first_message_at: Option<Timestamp>,
     pub activity_timestamps: Vec<Timestamp>,
     pub asked: Option<String>,
     pub last_asked: Option<String>,
@@ -60,6 +67,41 @@ pub struct SubagentFile {
     pub id: String,
     /// Relative to the scan root, just like Transcript::transcript.
     pub transcript: String,
+    /// First owned message and latest owned record. Inherited fork history is excluded,
+    /// and so are the context attachments copied in with the parent's older times.
+    pub first_activity: Option<Timestamp>,
+    pub last_activity: Option<Timestamp>,
+}
+
+impl Transcript {
+    /// Attach one parsed subagent file. A subagent can start others, so its file also
+    /// holds finish records.
+    pub fn add_subagent(&mut self, id: &str, file: Transcript) {
+        self.subagents.push(id.to_owned());
+        self.subagent_files.push(SubagentFile {
+            id: id.to_owned(),
+            transcript: file.transcript,
+            first_activity: file.first_message_at,
+            last_activity: file.activity_timestamps.iter().max().copied(),
+        });
+        self.activity_timestamps.extend(file.activity_timestamps);
+        for (agent, at) in file.finished_subagents {
+            self.finish_subagent(agent, at);
+        }
+        for (agent, at) in file.resumed_subagents {
+            self.resume_subagent(agent, at);
+        }
+    }
+
+    fn resume_subagent(&mut self, agent: String, at: Timestamp) {
+        let latest = self.resumed_subagents.entry(agent).or_insert(at);
+        *latest = at.max(*latest);
+    }
+
+    fn finish_subagent(&mut self, agent: String, at: Timestamp) {
+        let latest = self.finished_subagents.entry(agent).or_insert(at);
+        *latest = at.max(*latest);
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,14 +165,7 @@ pub fn scan(root: &Path) -> io::Result<ClaudeScan> {
                     Err(error) => return Err(error),
                 };
                 scan.skipped.extend(parsed.skipped);
-                transcript
-                    .activity_timestamps
-                    .extend(parsed.transcript.activity_timestamps);
-                transcript.subagents.push(agent_id.to_owned());
-                transcript.subagent_files.push(SubagentFile {
-                    id: agent_id.to_owned(),
-                    transcript: parsed.transcript.transcript,
-                });
+                transcript.add_subagent(agent_id, parsed.transcript);
             }
             transcript.subagents.sort();
             scan.transcripts.push(transcript);
@@ -511,6 +546,9 @@ impl Parser {
             last_activity: None,
             subagents: Vec::new(),
             subagent_files: Vec::new(),
+            finished_subagents: Default::default(),
+            resumed_subagents: Default::default(),
+            first_message_at: None,
             activity_timestamps: Vec::new(),
             asked: None,
             last_asked: None,
@@ -602,6 +640,29 @@ impl Parser {
                 .is_none_or(|id| id == activity_id.as_str());
             if own_record {
                 transcript.activity_timestamps.extend(at);
+                if let (Some(at), Some(agent)) = (at, finished_subagent(&value)) {
+                    transcript.finish_subagent(agent.to_owned(), at);
+                } else if let (Some(at), "user", Some(agent)) = (
+                    at,
+                    value["type"].as_str().unwrap_or_default(),
+                    value["toolUseResult"]["resumedAgentId"].as_str(),
+                ) {
+                    transcript.resume_subagent(agent.to_owned(), at);
+                }
+                if let Some(at) = at
+                    && matches!(value["type"].as_str(), Some("user" | "assistant"))
+                {
+                    let first = transcript.first_message_at.get_or_insert(at);
+                    *first = at.min(*first);
+                    // An interrupted foreground subagent gets no finish record that
+                    // names it; only its own file says so.
+                    if subagent
+                        && interrupted(&value)
+                        && let Some(agent) = id.strip_prefix("agent-")
+                    {
+                        transcript.finish_subagent(agent.to_owned(), at);
+                    }
+                }
             }
             if !subagent
                 && own_record
@@ -749,6 +810,73 @@ pub fn parse_file(root: &Path, path: &Path, subagent: bool) -> io::Result<Parsed
         parser.feed(&buffer[..n])?;
     }
     Ok(parser.result())
+}
+
+/// The id a record reports as finished. Only the harness's own record shapes count, never
+/// text that merely contains the tags. Background shell commands use the same
+/// notifications; their ids match no subagent file.
+fn finished_subagent(value: &Value) -> Option<&str> {
+    match value["type"].as_str()? {
+        // Taking a notice off the queue later is not a second finish.
+        "queue-operation" if value["operation"] == "enqueue" => notified_task(
+            value["content"]
+                .as_str()?
+                .trim_start()
+                .strip_prefix(NOTIFICATION)?,
+        ),
+        "user" => {
+            let result = &value["toolUseResult"];
+            if let (Some(agent), Some(status)) =
+                (result["agentId"].as_str(), result["status"].as_str())
+            {
+                return (status != "async_launched").then_some(agent);
+            }
+            if result["inlineHandback"].is_object() {
+                return result["pin"]["id"].as_str();
+            }
+            if value["origin"]["kind"] != "task-notification" {
+                return None;
+            }
+            let content = &value["message"]["content"];
+            let text = content.as_str().or_else(|| {
+                content
+                    .as_array()?
+                    .iter()
+                    .find(|block| block["type"] == "text")?["text"]
+                    .as_str()
+            })?;
+            notified_task(text.split_once(NOTIFICATION)?.1)
+        }
+        _ => None,
+    }
+}
+
+fn interrupted(value: &Value) -> bool {
+    let content = &value["message"]["content"];
+    value["type"] == "user"
+        && content
+            .as_str()
+            .or_else(|| content.pointer("/0/text")?.as_str())
+            .is_some_and(|text| text.starts_with("[Request interrupted by user"))
+}
+
+const NOTIFICATION: &str = "<task-notification>";
+
+/// Read the notification's leading elements in order. A status inside its free text
+/// (an event has no status of its own) is not a finish.
+fn notified_task(mut text: &str) -> Option<&str> {
+    let mut task = None;
+    loop {
+        let (tag, rest) = text.trim_start().strip_prefix('<')?.split_once('>')?;
+        let (body, next) = rest.split_once(&format!("</{tag}>"))?;
+        match tag {
+            "task-id" => task = Some(body.trim()).filter(|id| !id.is_empty()),
+            "status" => return task,
+            "summary" | "event" | "result" => return None,
+            _ => {}
+        }
+        text = next;
+    }
 }
 
 /// R2/R5: local command echoes and meta messages do not resume a session.

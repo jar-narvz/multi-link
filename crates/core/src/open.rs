@@ -428,6 +428,8 @@ mod tests {
             state_evidence: StateEvidence::NoSignal,
             segments: vec![],
             subagents: vec![],
+            subagents_running: None,
+            subagents_last: None,
             activity: Vec::new(),
             asked: None,
             last_asked: None,

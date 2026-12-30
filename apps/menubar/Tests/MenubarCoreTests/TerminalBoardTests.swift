@@ -244,3 +244,50 @@ private func terminalRow(_ id: String, status: String, tool: String = "claude",
     let block = RepoBlock(try terminalRepo((0..<8).map { terminalRow("idle-\($0)", status: "idle") }))
     #expect(block.items.compactMap(\.session).count == 8)
 }
+
+@Test func runningSubagentsAreOneActionlessRowUnderTheirSessionAtEveryDepth() throws {
+    let since = "2026-12-30T10:00:30.000Z"
+    let run = { (id: String, status: String) in terminalRow(id, status: status, tool: "codex") }
+    var parent = terminalRow("p", status: "working", children: [run("p-run", "working"), run("old", "ended")])
+    parent["subagents_running"] = ["count": 4, "since": since]
+    var child = terminalRow("c", status: "needs_you", children: [run("c-run", "working")])
+    child["depth"] = 1; child["started_by"] = "p"
+    child["subagents_running"] = ["count": 1, "since": "2026-12-30T08:07:59.000Z"]
+    var deep = terminalRow("deep", status: "working")
+    deep["depth"] = 5; deep["started_by"] = "c"
+    deep["subagents_running"] = ["count": 2, "since": "2026-12-30T10:09:00.000Z"]
+    let block = RepoBlock(try terminalRepo([parent, child, deep, terminalRow("plain", status: "your_turn")]),
+                          now: "2026-12-30T10:07:59.000Z")
+    #expect(block.items.map(\.text) == ["Full title p", "4 subagents", "Full title p-run",
+        "1 codex run finished, last 1:32am", "Full title c", "1 subagent", "Full title c-run",
+        "Full title deep", "2 subagents", "Full title plain"])
+    let agents = block.items.filter { $0.phrase != nil }
+    // The clock rule of every other phrase: at least one minute, whole hours from 60.
+    #expect(agents.map(\.phrase) == ["working · 7 min", "working · 2 h", "working · 1 min"])
+    #expect(agents.map(\.depth) == [1, 2, 6])
+    #expect(agents.allSatisfy { $0.session == nil && $0.action == nil })
+    #expect(agents[0].accessibilityText == "4 subagents, working · 7 min, started by Full title p")
+    #expect(Set(block.items.map(\.id)).count == block.items.count)
+    // Wire counts and backing rows know nothing about the extra lines.
+    #expect(block.counts.map(\.text) == ["7 working"])
+    #expect(block.rows.map(\.id) == ["p", "p-run", "old", "c", "c-run", "deep", "plain"])
+    // An older report has no field; without a clock the age is left out, not guessed.
+    #expect(RepoBlock(try terminalRepo([terminalRow("p", status: "working")])).items.count == 1)
+    #expect(RepoBlock(try terminalRepo([deep])).items.last?.phrase == "working")
+}
+
+@Test @MainActor func subagentAgeUsesTheReportClockAndTheIconShowsWork() throws {
+    var row = terminalRow("p", status: "working"); row["state"] = "idle"
+    row["subagents_running"] = ["count": 1, "since": "2026-12-30T10:00:00.000Z"]
+    let line = try JSONSerialization.data(withJSONObject: [
+        "v": 1, "now": "2026-12-30T10:03:00.000Z", "waiting": 0, "running": false,
+        "statuses": ["working": 1], "repos": [[
+            "repo": "/repo", "name": "repo", "tier": "other", "last_activity": "now",
+            "status": "working", "statuses": ["working": 1], "rows": [row]]],
+    ])
+    let model = MenubarModel()
+    model.receive(.line(try WireMessage.decode(line)))
+    #expect(model.blocks[0].items.last?.phrase == "working · 3 min")
+    // `running` is the legacy busy flag; a session kept working by subagents is not idle.
+    #expect(model.iconText == "ml")
+}

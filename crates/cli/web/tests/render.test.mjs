@@ -601,3 +601,54 @@ test('the closed card names other hidden rows and Show less appears only when it
   assert.doesNotMatch(closed, /data-id="(i3|e)"/);
   assert.match(render(report, {open: allOpen(report)}), /Show less/);
 });
+
+test('running subagents are one quiet row under their session, above its runs, at every depth', () => {
+  const report = structuredClone(current('multi-repo'));
+  const repo = report.repos[0];
+  const base = repo.rows[0];
+  report.repos = [repo]; report.now = '2026-12-30T10:07:59.000Z';
+  const run = id => ({ ...base, id, harness: 'codex', label: 'step 1.1', status: 'working', state: 'busy', match: 'exact' });
+  const row = (id, extra) => ({ ...base, id, label: `Title ${id}`, status: 'working', state: 'idle', phrase: 'working · 7 min', handoffs: [], children: [run(`${id}-run`)], ...extra });
+  repo.status = 'working'; repo.statuses = { working: 4 };
+  repo.rows = [
+    row('p', { subagents_running: { count: 4, since: '2026-12-30T10:00:30.000Z' } }),
+    row('c', { depth: 1, started_by: 'p', subagents_running: { count: 1, since: '2026-12-30T08:07:59.000Z' } }),
+    row('deep', { depth: 5, started_by: 'c', subagents_running: { count: 2, since: '2026-12-30T10:09:00.000Z' } }),
+  ];
+  for (const open of [new Set(), allOpen(report)]) {
+    const html = render(report, { open });
+    const order = ['data-id="p"', '4 subagents</span>', 'data-id="p-run"', 'data-id="c"', '1 subagent</span>', 'data-id="c-run"',
+      'data-id="deep"', '2 subagents</span>', 'data-id="deep-run"'].map(text => html.indexOf(text));
+    assert.ok(order.every((at, i) => at > (order[i - 1] ?? -1)), String(order));
+    const agents = html.match(/<div class="b-row agents[^]*?<\/div>/g);
+    assert.deepEqual(agents.map(item => item.match(/nest-\d/)[0]), ['nest-1', 'nest-2', 'nest-3']);
+    // Same clock rule as every phrase: at least one minute, whole hours from 60.
+    assert.deepEqual(agents.map(item => item.match(/class="ph">([^<]*)/)[1]), ['working · 7 min', 'working · 2 h', 'working · 1 min']);
+    for (const item of agents) {
+      assert.match(item, /s-working/);
+      assert.doesNotMatch(item, /<button|data-id|data-copy|style=/);
+    }
+    assert.ok(agents[0].includes('role="group"'));
+    assert.ok(agents[0].includes('aria-label="4 subagents, working · 7 min, started by Title p"'));
+    assert.match(html, /● 4 working/); // the wire count, not the added rows
+  }
+});
+
+test('a done session with subagents keeps its card, and the row costs one estimated line', () => {
+  const report = structuredClone(current('multi-repo'));
+  const base = report.repos[0];
+  const make = (repo, agents) => ({ ...base, repo, name: repo, status: 'working', statuses: { working: 1 }, rows: [
+    { ...base.rows[0], id: repo, status: 'working', state: 'idle', detail: null, children: [], handoffs: [],
+      ...(agents ? { subagents_running: { count: 4, since: report.now } } : {}) }] });
+  report.repos = [make('done', true)];
+  const html = render(report);
+  assert.match(html, /<section class="b-card s-working" /);
+  assert.match(html, /data-id="done"/);
+  const busy = { state: 'busy' };
+  report.repos = [make('with', true), make('without', false), make('third', false)];
+  report.repos.forEach(repo => Object.assign(repo.rows[0], busy));
+  const columns = render(report, { columns: 2 }).split('<div class="b-col">').slice(1);
+  assert.ok(columns[1].includes('data-card="without"') && columns[1].includes('data-card="third"'));
+  // Older reports have no field and gain no row.
+  assert.doesNotMatch(render(current('multi-repo')), /b-row agents/);
+});

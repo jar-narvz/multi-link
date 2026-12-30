@@ -235,7 +235,8 @@ public struct RepoBlock: Identifiable, Sendable {
     public let counts: [StatusCount]
     public let items: [RepoItem]
 
-    public init(_ repo: Repository) {
+    /// `now` is the report clock, so an age agrees with the phrases Rust wrote.
+    public init(_ repo: Repository, now: String? = nil) {
         // Rust owns box status. Retain the pre-29.10 ranking only for older wire payloads.
         let priority = ["needs_you", "stuck", "your_turn", "working", "unknown", "ended"]
         status = repo.status ?? repo.rows.compactMap(\.status).min {
@@ -247,7 +248,7 @@ public struct RepoBlock: Identifiable, Sendable {
         step = repo.step.map {
             "step \($0.id)" + ($0.title.map { " " + $0 } ?? "") + ($0.more > 0 ? " +\($0.more)" : "")
         }
-        items = Self.displayItems(repo)
+        items = Self.displayItems(repo, now: now)
         rows = repo.rows.flatMap { row in
             [Self.presentation(row, in: repo)] + row.children.map { Self.presentation($0, parent: row) }
         }
@@ -270,7 +271,7 @@ public struct RepoBlock: Identifiable, Sendable {
             depth: (parent.depth ?? 0) + 1)
     }
 
-    private static func displayItems(_ repo: Repository) -> [RepoItem] {
+    private static func displayItems(_ repo: Repository, now: String?) -> [RepoItem] {
         var result: [RepoItem] = []
         var ended = 0
         var idle = 0
@@ -299,6 +300,12 @@ public struct RepoBlock: Identifiable, Sendable {
             }
             let session = presentation(row, in: repo)
             result.append(RepoItem(id: row.id, text: session.title, session: session))
+            if let running = row.subagents_running {
+                result.append(RepoItem(id: row.id + ":subagents",
+                    text: "\(running.count) subagent\(running.count == 1 ? "" : "s")", session: nil,
+                    depth: max(0, row.depth ?? 0) + 1, phrase: workingPhrase(since: running.since, now: now),
+                    owner: row.label))
+            }
             var finished: [Child] = []
             for child in row.children {
                 if child.status == "ended", child.harness == "codex" { finished.append(child) }
@@ -323,6 +330,17 @@ public struct RepoBlock: Identifiable, Sendable {
     }
 
 
+    private static func workingPhrase(since: String, now: String?) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let start = formatter.date(from: since), let end = now.flatMap(formatter.date(from:)) else {
+            return "working"
+        }
+        // Whole milliseconds, as Rust counts: a Double falls just short of an exact minute.
+        let minutes = max(1, Int((end.timeIntervalSince(start) * 1000).rounded()) / 60_000)
+        return minutes >= 60 ? "working · \(minutes / 60) h" : "working · \(minutes) min"
+    }
+
     private static func finishedSummary(_ finished: [Child]) -> String {
         // Only choose a latest run when the wire proves which one it is.
         let latest = finished.count == 1 ? finished.first :
@@ -344,11 +362,13 @@ extension MenubarModel {
             let needsYou = report.statuses?["needs_you"] ?? report.waiting
             if needsYou > 0 { return "ml ◆\(needsYou)" }
         }
-        return report?.running == true ? "ml" : "ml ○"
+        // `running` only knows sessions busy themselves, not one kept working by subagents.
+        let working = report?.running == true || (report?.statuses?["working"] ?? 0) > 0
+        return working ? "ml" : "ml ○"
     }
 
     // The CLI is the ordering authority (tier, activity, path); preserve its array verbatim.
-    public var blocks: [RepoBlock] { report?.repos.map(RepoBlock.init) ?? [] }
+    public var blocks: [RepoBlock] { report.map { report in report.repos.map { RepoBlock($0, now: report.now) } } ?? [] }
 
     public func checkedAge(now: Date) -> String {
         let formatter = ISO8601DateFormatter()
@@ -397,7 +417,13 @@ public struct RepoItem: Identifiable, Sendable {
     public let text: String
     public let session: RowPresentation?
     public var depth: Int = 0
+    /// Set only on a running-subagents row, with the title of the session above it.
+    public var phrase: String? = nil
+    public var owner: String? = nil
     public var action: RowAction? { session?.action }
+    public var accessibilityText: String {
+        [text, phrase, owner.map { "started by " + $0 }].compactMap { $0 }.joined(separator: ", ")
+    }
 }
 
 public enum TerminalColumns {

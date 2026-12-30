@@ -127,6 +127,7 @@ pub fn build(
             started_by: session.started_by.clone(),
             imported: session.imported,
             state_since: session.state_since,
+            subagents_running: session.subagents_running.clone(),
             children,
         }
     };
@@ -456,6 +457,8 @@ mod tests {
             state_evidence: StateEvidence::NoSignal,
             segments: Vec::new(),
             subagents: Vec::new(),
+            subagents_running: None,
+            subagents_last: None,
             activity: Vec::new(),
             asked: None,
             last_asked: None,

@@ -13,7 +13,8 @@ use std::{
 };
 
 // Bump VERSION for parser changes within one release; package versions isolate releases.
-const VERSION: u32 = 1;
+// 2: finished subagents (Step 29.11f).
+const VERSION: u32 = 2;
 const PACKAGE_VERSION: &str = env!("CARGO_PKG_VERSION");
 const SAVE_PERIOD: Duration = Duration::from_secs(60);
 const TEMP_MAX_AGE: Duration = Duration::from_secs(3600);
@@ -275,6 +276,42 @@ mod tests {
         entry["package_version"] = env!("CARGO_PKG_VERSION").into();
         fs::write(&target, serde_json::to_vec(&entry).unwrap()).unwrap();
         assert_eq!(fresh.load::<u32>(&path, &stamp, "test"), Some(42));
+    }
+
+    #[test]
+    fn a_cache_from_before_the_subagent_records_is_a_miss() {
+        let root = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let path = root.path().join("source.jsonl");
+        fs::write(&path, "{}\n").unwrap();
+        let value = multi_link_claude::parse_file(root.path(), &path, false).unwrap();
+        let stamp = Stamp::read(&path).unwrap();
+        let mut disk = DiskCache::new(root.path(), state.path());
+        let directory = disk.directory.as_ref().unwrap().clone();
+        fs::create_dir(&directory).unwrap();
+        disk.write(&path, &stamp, &value, "claude").unwrap();
+        let target = directory.join(disk.name(&path, &stamp, "claude"));
+        let current: serde_json::Value =
+            serde_json::from_slice(&fs::read(&target).unwrap()).unwrap();
+        let load = || {
+            DiskCache::new(root.path(), state.path())
+                .load::<ParsedFile>(&path, &stamp, "claude")
+                .is_some()
+        };
+        assert!(load());
+        // 1.22 wrote version 1: neither its number nor its shape is accepted.
+        let mut old = current.clone();
+        old["version"] = 1.into();
+        fs::write(&target, serde_json::to_vec(&old).unwrap()).unwrap();
+        assert!(!load());
+        let mut old = current;
+        old["value"]["transcript"]
+            .as_object_mut()
+            .unwrap()
+            .remove("finished_subagents")
+            .unwrap();
+        fs::write(&target, serde_json::to_vec(&old).unwrap()).unwrap();
+        assert!(!load());
     }
 
     #[test]

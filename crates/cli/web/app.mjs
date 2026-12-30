@@ -2,7 +2,7 @@
 const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[character]));
-const active = row => ['busy', 'waiting', 'stale'].includes(row.state) || pinned(row) || (row.children || []).some(child => child.status != null && active(child));
+const active = row => ['busy', 'waiting', 'stale'].includes(row.state) || pinned(row) || row.subagents_running != null || (row.children || []).some(child => child.status != null && active(child));
 const pinned = row => ['needs_you', 'your_turn', 'stuck'].includes(row.status);
 const statuses = ['needs_you', 'stuck', 'your_turn', 'working', 'idle', 'unknown', 'ended'];
 const presentationStatus = row => row.status == null ? null : statuses.includes(row.status) ? row.status : 'unknown';
@@ -92,7 +92,18 @@ function rowHtml(row, child, hidePrompts, depth = row.depth ?? 0, ancestry = '')
   return `<div class="b-row${child ? ' child' : ''}${status == null ? '' : ` s-${status}`}${nested}" data-id="${esc(row.id)}"${context}>${depth > 0 && (!child || status != null) ? '<span class="ancestry" aria-hidden="true">└</span>' : ''}${status == null ? symbol(row.state, row.harness) : statusSymbol(status)}<span class="lab${child && status == null ? ' t-dim' : ''}">${label}</span><button type="button" class="copy" data-copy="${esc(row.id)}" title="${esc(row.id)}">Copy id</button><span class="ph">${esc(phrase(row))}</span>${detail}${prompt}</div>`;
 }
 
-function card(repo, open, hidePrompts) {
+// One line about the session above it, not a session: no id, copy button or count.
+function subagentsHtml(row, now) {
+  const running = row.subagents_running;
+  if (running == null) return '';
+  const minutes = Math.max(1, Math.floor((Date.parse(now) - Date.parse(running.since)) / 60000) || 1);
+  const words = `${running.count} subagent${running.count === 1 ? '' : 's'}`;
+  const age = `working · ${minutes >= 60 ? `${Math.floor(minutes / 60)} h` : `${minutes} min`}`;
+  const description = `${words}, ${age}, started by ${row.label}`;
+  return `<div class="b-row agents s-working nest-${Math.min(3, (row.depth ?? 0) + 1)}" role="group" title="${esc(description)}" aria-label="${esc(description)}"><span class="ancestry" aria-hidden="true">└</span>${statusSymbol('working')}<span class="lab">${esc(words)}</span><span class="ph">${esc(age)}</span></div>`;
+}
+
+function card(repo, open, hidePrompts, now) {
   const isOpen = open.has(repo.repo);
   const status = repo.status == null ? cardStatus(repo.rows) : presentationStatus(repo);
   const counts = repo.statuses == null ? '' : `<span class="tier repo-counts">${statusCounts(repo.statuses)}</span>`;
@@ -140,11 +151,12 @@ function card(repo, open, hidePrompts) {
     const likely = finished.filter(child => ['heuristic', 'likely'].includes(child.match)).length;
     const fold = finished.length ? `<div class="hand${row.depth > 0 ? ` nest-${Math.min(3, row.depth)}` : ''}">${finished.length} codex run${finished.length === 1 ? '' : 's'} finished${likely ? ` (${likely} likely)` : ''}${clock}</div>` : '';
     const handoffs = row.handoffs || [];
-    lines += (fold ? 1 : 0) + (1 + children.length) * (hidePrompts ? 2 : 3) + handoffs.length
+    const agents = subagentsHtml(row, now);
+    lines += (fold ? 1 : 0) + (agents ? 1 : 0) + (1 + children.length) * (hidePrompts ? 2 : 3) + handoffs.length
       + (hidePrompts ? 0 : [row, ...children].filter(item => presentationStatus(item) != null && item.detail).length);
     const parent = repo.rows.find(parent => parent.id === row.started_by);
     const ancestry = parent ? `started by ${parent.label}` : '';
-    return rowHtml(row, false, hidePrompts, row.depth ?? 0, ancestry) + children.map(child => rowHtml(child, true, hidePrompts, (child.status != null || row.depth > 0) ? (row.depth ?? 0) + 1 : 0)).join('') + fold
+    return rowHtml(row, false, hidePrompts, row.depth ?? 0, ancestry) + agents + children.map(child => rowHtml(child, true, hidePrompts, (child.status != null || row.depth > 0) ? (row.depth ?? 0) + 1 : 0)).join('') + fold
       + handoffs.map(hand => `<div class="hand${row.depth > 0 ? ` nest-${Math.min(3, row.depth)}` : ''}">⚠ hand-off: ${esc(hand.outcome)}</div>`).join('');
   }).join('');
   const tierClass = repo.tier === 'waiting' ? 'waiting' : hasActive ? 'busy' : 'other';
@@ -153,7 +165,7 @@ function card(repo, open, hidePrompts) {
 
 export function render(report, { open = new Set(), hidePrompts = false, columns = 1, now = report.receivedAt } = {}) {
   const repos = report.repos || [];
-  const cards = repos.map(repo => card(repo, open, hidePrompts));
+  const cards = repos.map(repo => card(repo, open, hidePrompts, report.now));
   const grid = `<div class="b-grid">${place(cards.map(card => card.lines), columns).map(column => `<div class="b-col">${column.map(index => cards[index].html).join('')}</div>`).join('')}</div>`;
   const connection = report.connection === 'reconnecting' ? 'recon' : report.connection === 'error' ? 'err' : '';
   const banner = connection === 'recon' ? '<div class="banner recon">Lost the connection to multi-link web. Retrying… The rows below are from before.</div>'
