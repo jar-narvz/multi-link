@@ -7,6 +7,7 @@ public struct Report: Decodable, Equatable, Sendable {
     public let waiting: Int
     public let running: Bool
     public let repos: [Repository]
+    public var statuses: [String: Int]? = nil
 }
 
 public struct Repository: Decodable, Equatable, Sendable {
@@ -16,6 +17,8 @@ public struct Repository: Decodable, Equatable, Sendable {
     public let last_activity: String
     public let step: RepoStep?
     public let rows: [Row]
+    public var status: String? = nil
+    public var statuses: [String: Int]? = nil
 }
 
 public struct RepoStep: Decodable, Equatable, Sendable {
@@ -33,6 +36,8 @@ public struct Row: Decodable, Equatable, Sendable {
     public let state: String
     public let status: String?
     public let needs: String?
+    public var detail: String? = nil
+    public var status_since: String? = nil
     public let phrase: String
     public let asked: String?
     public let said: String?
@@ -48,6 +53,8 @@ public struct Child: Decodable, Equatable, Sendable {
     public let state: String
     public let status: String?
     public let needs: String?
+    public var detail: String? = nil
+    public var status_since: String? = nil
     public let phrase: String
     public let asked: String?
     public let said: String?

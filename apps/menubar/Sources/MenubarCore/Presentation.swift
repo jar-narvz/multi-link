@@ -1,14 +1,16 @@
 import Foundation
 import SwiftUI
 
-public enum BoardTint: Sendable { case foreground, dim, claude, codex, ok, warn, stale, working, yourTurn, needsYou, stuck, ended }
+public enum BoardTint: Sendable { case foreground, dim, claude, codex, ok, warn, stale, working, yourTurn, needsYou, stuck, idle, ended }
 
 public struct BoardPalette: Sendable {
     private let dark: Bool
     public let foreground: UInt32
     public let background: UInt32
+    public let card: UInt32
     public let line: UInt32
     public let dim: UInt32
+    public let detail: UInt32
     public let selection: UInt32
     public let claude: UInt32
     public let codex: UInt32
@@ -18,16 +20,19 @@ public struct BoardPalette: Sendable {
 
     public init(dark: Bool) {
         self.dark = dark
-        foreground = dark ? 0xece8e1 : 0x1d1c1a
-        background = dark ? 0x201f1d : 0xfbfaf8
-        line = dark ? 0x34312d : 0xe2ded8
-        dim = dark ? 0x958f85 : 0x7a756d
-        selection = dark ? 0x2c2a27 : 0xece8e2
-        claude = dark ? 0xdf9b79 : 0xc2714a
-        codex = dark ? 0x8cb9f1 : 0x3f7fd0
-        ok = dark ? 0x7fbf8e : 0x3f8f55
-        warn = dark ? 0xd6a243 : 0xb07a12
-        stale = dark ? 0xe08a7c : 0xa3463a
+        foreground = dark ? 0xd7dae0 : 0x242428
+        // Terminal variant B uses one surface for the window and its square boxes.
+        background = dark ? 0x0e1014 : 0xfbfbfa
+        card = background
+        line = dark ? 0x2a2f3a : 0xd5d9e0
+        dim = dark ? 0x8b9099 : 0x606570
+        detail = dim
+        selection = dark ? 0x28282b : 0xededf0
+        claude = dark ? 0xd3a283 : 0x925737
+        codex = dark ? 0x8fabcf : 0x47658b
+        ok = dark ? 0x76b08a : 0x467451
+        warn = dark ? 0xd4bb6a : 0x79621f
+        stale = dark ? 0xd17f7a : 0x994d49
     }
 
     public func color(_ tint: BoardTint) -> UInt32 {
@@ -36,14 +41,12 @@ public struct BoardPalette: Sendable {
         case .dim: dim
         case .claude: claude
         case .codex: codex
-        case .ok: ok
-        case .warn: warn
-        case .stale: stale
-        case .working: dark ? 0x0a84ff : 0x1659d6
-        case .yourTurn: dark ? 0x30d158 : 0x1b7d3e
-        case .needsYou: dark ? 0xffd60a : 0x8c6400
-        case .stuck: dark ? 0xff453a : 0xc03d3d
-        case .ended: dark ? 0x8a919c : 0x6b7380
+        case .ok, .yourTurn: ok
+        case .warn, .needsYou: warn
+        case .stale, .stuck: stale
+        case .working: dark ? 0xcb7f45 : 0x945523
+        case .idle: dark ? 0x8b9099 : 0x626771
+        case .ended: dim
         }
     }
 
@@ -53,29 +56,61 @@ public struct BoardPalette: Sendable {
 
     public func toolColor(_ row: RowPresentation) -> UInt32? {
         switch row.toolName {
-        case "claude": dark ? 0xf2a36b : 0xb4582a
-        case "codex": dark ? 0x7db3ff : 0x2c64c4
+        case "claude": claude
+        case "codex": codex
         default: nil
         }
     }
 
     public func blockStyle(_ block: RepoBlock) -> BlockStyle {
-        let outline: UInt32?
+        let outline: UInt32
         switch block.status {
-        case "working": outline = dark ? 0x0a84ff : 0x007aff
-        case "your_turn": outline = dark ? 0x30d158 : 0x28a745
-        case "needs_you": outline = dark ? 0xffd60a : 0xe0a800
-        case "stuck": outline = dark ? 0xff453a : 0xff3b30
-        default: outline = nil
+        case "working": outline = color(.working)
+        case "your_turn": outline = color(.yourTurn)
+        case "needs_you": outline = color(.needsYou)
+        case "stuck": outline = color(.stuck)
+        case "idle": outline = dark ? 0x5b616b : 0x9398a1
+        case "ended": outline = dim
+        default: outline = line
         }
-        return BlockStyle(outline: outline, fill: nil)
+        return BlockStyle(outline: outline, fill: card, dashed: block.status == "idle")
     }
 }
 
-/// State adds an outline only; the existing neutral background stays underneath.
 public struct BlockStyle: Sendable {
     public let outline: UInt32?
     public let fill: UInt32?
+    public let dashed: Bool
+}
+
+/// Wire counts already include children; never recount the flattened display rows.
+public struct StatusCount: Identifiable, Sendable {
+    public let id: String
+    public let text: String
+    public let symbol: String
+    public let tint: BoardTint
+    public var summary: String { "\(symbol) \(text)" }
+
+    public static func items(_ counts: [String: Int]?) -> [StatusCount] {
+        let roles: [(String, String, String, BoardTint)] = [
+            ("needs_you", "needs you", "◆", .needsYou), ("working", "working", "●", .working),
+            ("your_turn", "done", "✓", .yourTurn), ("idle", "idle", "◌", .idle),
+            ("stuck", "stuck", "!", .stuck),
+        ]
+        return roles.compactMap { key, name, symbol, tint in
+            guard let count = counts?[key], count > 0 else { return nil }
+            return StatusCount(id: key, text: "\(count) \(name)", symbol: symbol, tint: tint)
+        }
+    }
+}
+
+public enum PopoverSizing {
+    public static let width: CGFloat = 432
+
+    /// visibleFrame excludes the menu bar/Dock. Reserve another 24 pt for the host's window edges.
+    public static func listHeight(content: CGFloat, screen: CGFloat, header: CGFloat, footer: CGFloat) -> CGFloat {
+        min(max(0, content), max(0, screen - header - footer - 24))
+    }
 }
 
 public enum RowAction: Equatable, Sendable {
@@ -96,23 +131,31 @@ public struct RowPresentation: Identifiable, Sendable {
     public let opens: String?
     public let status: String?
     public let needs: String?
+    public let detail: String?
     public let labelPrefix: String
     public let toolName: String?
+    public var title: String {
+        if isChild { return labelSuffix == " · likely" ? "likely · time match" : "" }
+        return String(labelSuffix.dropFirst(labelSuffix.hasPrefix(" · ") ? 3 : 0))
+    }
+    public var toolColumn: String { (isChild ? "└ " : "") + (toolName ?? "") }
     public let labelSuffix: String
 
     public init(id: String, label: String, phrase: String, state: String, harness: String,
-                opens: String?, isChild: Bool = false, status: String? = nil, needs: String? = nil) {
+                opens: String?, isChild: Bool = false, status: String? = nil, needs: String? = nil, detail: String? = nil) {
         self.id = id
         self.label = label
         self.phrase = phrase
         self.status = status
         self.needs = needs
+        self.detail = detail
         if let status {
             switch status {
             case "working": self.symbol = "●"; self.tint = .working
-            case "your_turn": self.symbol = "◇"; self.tint = .yourTurn
+            case "your_turn": self.symbol = "✓"; self.tint = .yourTurn
             case "needs_you": self.symbol = "◆"; self.tint = .needsYou
             case "stuck": self.symbol = "!"; self.tint = .stuck
+            case "idle": self.symbol = "◌"; self.tint = .idle
             case "ended": self.symbol = "○"; self.tint = .ended
             default: self.symbol = "?"; self.tint = .ended
             }
@@ -121,7 +164,7 @@ public struct RowPresentation: Identifiable, Sendable {
             self.tint = Self.tint(state: state, harness: harness)
         }
         let prefix = isChild ? "└ " : ""
-        if status != nil, ["claude", "codex"].contains(harness), label.hasPrefix(prefix + harness) {
+        if ["claude", "codex"].contains(harness), label.hasPrefix(prefix + harness) {
             self.labelPrefix = prefix
             self.toolName = harness
             self.labelSuffix = String(label.dropFirst(prefix.count + harness.count))
@@ -163,8 +206,12 @@ public struct RowPresentation: Identifiable, Sendable {
         }
     }
 
+    public static func isLikelyMatch(_ match: String) -> Bool {
+        match == "heuristic" || match == "likely"
+    }
+
     public static func childLabel(harness: String, match: String) -> String {
-        "└ \(harness) · \(match == "heuristic" ? "likely" : match)"
+        "└ \(harness) · \(isLikelyMatch(match) ? "likely" : match)"
     }
 }
 
@@ -173,42 +220,111 @@ public struct RepoBlock: Identifiable, Sendable {
     public let header: String
     public let rows: [RowPresentation]
     public let status: String?
+    public let step: String?
+    public let counts: [StatusCount]
+    public let items: [RepoItem]
 
     public init(_ repo: Repository) {
-        // Match the board's top-level row priority; never infer status from a legacy state.
+        // Rust owns box status. Retain the pre-29.10 ranking only for older wire payloads.
         let priority = ["needs_you", "stuck", "your_turn", "working", "unknown", "ended"]
-        status = repo.rows.compactMap(\.status).min {
+        status = repo.status ?? repo.rows.compactMap(\.status).min {
             (priority.firstIndex(of: $0) ?? 4) < (priority.firstIndex(of: $1) ?? 4)
         }
         id = repo.repo
-        header = repo.name + (repo.step.map {
-            " · step \($0.id)" + ($0.title.map { " " + $0 } ?? "") + ($0.more > 0 ? " +\($0.more)" : "")
-        } ?? "")
+        header = repo.name
+        counts = StatusCount.items(repo.statuses)
+        step = repo.step.map {
+            "step \($0.id)" + ($0.title.map { " " + $0 } ?? "") + ($0.more > 0 ? " +\($0.more)" : "")
+        }
+        items = Self.displayItems(repo)
         rows = repo.rows.flatMap { row in
             [RowPresentation(id: row.id, label: row.harness + " · " + row.label, phrase: row.phrase, state: row.state,
-                             harness: row.harness, opens: row.opens, status: row.status, needs: row.needs)] + row.children.map { child in
+                             harness: row.harness, opens: row.opens, status: row.status, needs: row.needs, detail: row.detail)] + row.children.map { child in
                 RowPresentation(id: child.id, label: RowPresentation.childLabel(harness: child.harness, match: child.match),
                                 phrase: child.phrase, state: child.state, harness: child.harness,
-                                opens: child.opens, isChild: true, status: child.status, needs: child.needs)
+                                opens: child.opens, isChild: true, status: child.status, needs: child.needs, detail: child.detail)
             }
         }
     }
+
+    private static func displayItems(_ repo: Repository) -> [RepoItem] {
+        var result: [RepoItem] = []
+        var ended = 0
+        for row in repo.rows {
+            if row.status == "ended", row.children.allSatisfy({ $0.status == "ended" }) {
+                // Count the parent session once, including all of its ended runs.
+                ended += 1
+                continue
+            }
+            let session = RowPresentation(id: row.id, label: row.harness + " · " + row.label,
+                phrase: row.phrase, state: row.state, harness: row.harness, opens: row.opens,
+                status: row.status, needs: row.needs, detail: row.detail)
+            result.append(RepoItem(id: row.id, text: session.title, session: session))
+            var finished: [Child] = []
+            for child in row.children {
+                if child.status == "ended", child.harness == "codex" { finished.append(child) }
+                else if child.status == "ended" { ended += 1 }
+                else {
+                    let session = RowPresentation(id: child.id,
+                        label: RowPresentation.childLabel(harness: child.harness, match: child.match),
+                        phrase: child.phrase, state: child.state, harness: child.harness,
+                        opens: child.opens, isChild: true, status: child.status, needs: child.needs, detail: child.detail)
+                    result.append(RepoItem(id: child.id, text: session.title, session: session))
+                }
+            }
+            if !finished.isEmpty {
+                result.append(RepoItem(id: row.id + ":finished", text: finishedSummary(finished), session: nil))
+            }
+        }
+        if ended > 0 {
+            result.append(RepoItem(id: repo.repo + ":ended", text:
+                "\(ended) other session\(ended == 1 ? "" : "s") ended", session: nil))
+        }
+        return result
+    }
+
+
+    private static func finishedSummary(_ finished: [Child]) -> String {
+        // Only choose a latest run when the wire proves which one it is.
+        let latest = finished.count == 1 ? finished.first :
+            (finished.allSatisfy { $0.status_since != nil }
+                ? finished.max { $0.status_since! < $1.status_since! } : nil)
+        let phrase = latest?.phrase ?? ""
+        let clock = phrase.range(of: #"^done ([1-9]|1[0-2]):[0-5][0-9](am|pm)$"#, options: .regularExpression)
+        let suffix = clock == nil ? "" : ", last " + phrase.dropFirst(5)
+        let likely = finished.filter { RowPresentation.isLikelyMatch($0.match) }.count
+        let uncertainty = likely > 0 ? " (\(likely) likely)" : ""
+        return "\(finished.count) codex run\(finished.count == 1 ? "" : "s") finished" + uncertainty + suffix
+    }
+
 }
 
 extension MenubarModel {
     public var iconText: String {
-        if let report, report.waiting > 0 { return "ml \(report.waiting)" }
+        if let report {
+            let needsYou = report.statuses?["needs_you"] ?? report.waiting
+            if needsYou > 0 { return "ml ◆\(needsYou)" }
+        }
         return report?.running == true ? "ml" : "ml ○"
     }
 
     // The CLI is the ordering authority (tier, activity, path); preserve its array verbatim.
     public var blocks: [RepoBlock] { report?.repos.map(RepoBlock.init) ?? [] }
 
-    public func footer(now: Date) -> String {
+    public func checkedAge(now: Date) -> String {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let date = checkedAt.flatMap { formatter.date(from: $0) }
-        let checked = date.map { "checked \(max(0, Int(now.timeIntervalSince($0))))s ago" } ?? "not checked yet"
+        return date.map { "\(max(0, Int(now.timeIntervalSince($0))))s ago" } ?? "not checked yet"
+    }
+
+    public func footer(now: Date) -> String {
+        let age = checkedAge(now: now)
+        let checked = age == "not checked yet" ? age : "checked " + age
+        return [checked, watcherNotice].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    public var watcherNotice: String? {
         let message: String?
         switch status {
         case .idle: message = "Starting watcher…"
@@ -218,20 +334,49 @@ extension MenubarModel {
         case .failed(let error): message = error
         case .stopped(let error, let delay): message = "Watcher stopped: \(error) · retrying in \(Int(delay))s"
         }
-        return [checked, message, actionNotice].compactMap { $0 }.joined(separator: " · ")
+        let parts = [message, actionNotice].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
-/// Shared header layout so long step titles use the same single-line policy in every block.
+/// Repo names retain their normal case; step metadata is displayed separately.
 public struct RepositoryHeader: View {
     private let text: String
     public init(_ text: String) { self.text = text }
     public var body: some View {
-        Text(text.uppercased())
-            .font(.system(size: 10, weight: .semibold))
-            .tracking(0.7)
+        Text(text)
+            .font(.system(size: 12, weight: .semibold, design: .monospaced))
             .lineLimit(1)
             .truncationMode(.tail)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 19, alignment: .leading)
+    }
+}
+
+/// A fold has no session, so it cannot acquire the hidden session's action.
+public struct RepoItem: Identifiable, Sendable {
+    public let id: String
+    public let text: String
+    public let session: RowPresentation?
+    public var action: RowAction? { session?.action }
+}
+
+public enum TerminalColumns {
+    public struct RowWidths {
+        public let glyph: CGFloat, tool: CGFloat, title: CGFloat, phrase: CGFloat
+        public let titleInset: CGFloat
+    }
+    public struct HeaderWidths {
+        public let name: CGFloat, step: CGFloat
+        public let countsBelow: Bool
+    }
+    public static func row(width: CGFloat, phrase: CGFloat, child: Bool = false) -> RowWidths {
+        RowWidths(glyph: 16, tool: 56, title: max(0, width - 16 - 56 - phrase - 8), phrase: phrase, titleInset: child ? 8 : 0)
+    }
+    public static func header(width: CGFloat, name: CGFloat, step: CGFloat, counts: CGFloat) -> HeaderWidths {
+        let below = counts > max(0, width - min(name, 72) - 8)
+        let available = max(0, width - (below || counts == 0 ? 0 : counts + 8))
+        let fittedName = min(name, available)
+        let fittedStep = min(step, max(0, available - fittedName - 8))
+        return HeaderWidths(name: fittedName, step: fittedStep, countsBelow: below)
     }
 }

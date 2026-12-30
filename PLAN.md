@@ -4467,6 +4467,18 @@ Decisions (they replace V2-V5 where they differ):
   the box's top line, dark and light. Starts after 29.10b, which shares `App.swift`. One monospace size, terminal
   background, square 1 px lines, one line per session, ended sessions and finished Codex runs folded to one line. A link
   that is only a time match keeps saying so.
+- Values: 432 pt wide, padding 10 / 12; 12 pt monospace, 19 pt line, one size everywhere (setup, login, footer too);
+  colours are the board's `.d` / `.l` sets. Boxes: square, 1 px in the box status colour, dashed for idle; the top line is
+  cut out behind the repo name + dim step (left) and the counts (right). Row columns: glyph 16, tool 56, title fills and
+  truncates, phrase never truncates. Child rows `└ codex`; a need's detail is one dim line under its row.
+- Fold per repo, dim line at the end: finished Codex runs under their parent ("3 codex runs finished, last 1:32am"),
+  ended sessions ("3 other sessions ended"). A lone one folds too. Never fold needs-you, stuck, working, done or idle.
+  Folded rows lose their click; Open TUI still reaches them. Header and box counts stay the wire's.
+- Header: `multi-link`, the non-zero totals, age on the right. Footer: login checkbox, setup only when something is left,
+  `open tui`, `quit`. "Notifications off" keeps its line, message and buttons in the same style.
+- Too long for one line: the step gives way first, then the repo name; counts wrap to a line inside the box before any
+  count is cut. Keep hover, click, help text and the accessibility label with the full words. If the wire lacks a fact
+  the board shows, leave it out and say so; do not invent it or change Rust.
 - Files: as 29.10. Verify: as 29.10, plus the owner's look at the real menu.
 
 ### Step 29.11 — Web page look (Codex)
@@ -4489,6 +4501,14 @@ Decisions (they replace V2-V5 where they differ):
 Codex stopped before coding: the step named no way to share the rules with the TUI, and Q4 asked for Swift / web changes
 that belong to 29.10 / 29.11. Accepted. The rules move to `crates/model`; the client switch is stated in those steps; Q3's
 "ancestors before any window" is dropped, because it would change the windowed report for a rare case.
+
+### 2026-12-29 — Step 29.10c review round 1 (Claude, renders beside board 29c variant B + diff, Codex loop)
+| # | Finding | Decision |
+| --- | --- | --- |
+| 1 | An ended parent is folded but its children are not: an active child is drawn under the previous session, a finished-runs line has no parent | Fix: keep the parent's row while a child is not ended; otherwise fold its runs with it |
+| 2 | Folded runs lose "likely", so a time match reads as a certain link | Fix: "3 codex runs finished (1 likely), last 1:32am" |
+| 3 | Repo name and step sit about 2 pt above the counts on the box's top line | Fix: one baseline |
+| 4 | The one-second timeline wraps the whole menu, so everything is laid out each second while open | Fix: only the age text |
 
 ### 2026-12-29 — Step 29.10b round 3 (owner's request, Claude's profile, Codex loop)
 Absolute numbers follow the size of the live transcripts, so both builds now run at the same moment (90 s, own +

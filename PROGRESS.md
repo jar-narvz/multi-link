@@ -1,23 +1,23 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**HANDOFF (Claude, 2026-12-29): Release 1.23 is in progress; Step 29.10b is done: 1.12 % of a core closed (target 1.5 %, 1.22 was 9.0 %).** Next: Step 29.10c.
+**HANDOFF (Claude, 2026-12-30): Release 1.23 is in progress; 29.10, 29.10b and 29.10c are committed. The owner approved the real menu's look. Next: the owner's look at the TUI and web page, then Step 29.12.**
 - **Where:** worktree `.claude/worktrees/project-status-roadmap-3a41c9`, branch `claude/project-status-roadmap-3a41c9`.
-  The unfinished code exists only there, uncommitted; a new worktree would not have it. Commits after `v1.22` are
-  local only: nothing is pushed or tagged. The owner's installed app is 1.22. Test app and web server are stopped.
+  Commits after `v1.22` are local only: nothing is pushed or tagged. The owner's installed app is 1.22. Test app and web server are stopped.
 - **Committed and reviewed:** 29.6-29.9, 29.11. One small unreviewed edit: "needs you" before "stuck" in the timeline legend.
-- **Uncommitted:** only 29.10 (menu bar data, height and sizing are good; its card look was rejected by the owner):
-  `MenubarCore/{Model,Presentation}.swift`, `App.swift`, `PresentationTests.swift`, `QuietBoardTests.swift`. 29.10b is committed.
 - **Next, in order:**
   1. 29.10b: done. Owner's look in 29.10c also checks that every open and close of the menu reaches the watcher.
-  2. 29.10c: menu bar in **variant B** of `docs/boards/board29-menubar-terminal.html` (owner's pick). Compare the render
-     with the board, then the owner looks at the real menu; computer use can't reach a menu-bar-only app.
-  3. Commit 29.10 and 29.10c in small pieces.
+  2. 29.10c: done. Not yet confirmed by the owner: the age drops back on every reopen, not only the first.
   4. 29.12: README and reference still describe 1.22 (blue working, green "your turn", no 7 / 60 min rule); version
      1.23, check doc, before/after power table. The owner sees the menu bar, TUI and web page before the tag.
   5. Owner publishes, one command at a time. Then Phase 28 (phone, Release 1.24).
 
 **Phase 29 round 4, step notes:**
+- Step 29.10c: 432 pt terminal surface, 12 pt monospace / 19 pt lines, square status outlines, inset headers,
+  one row per session and non-clickable folds; counts and explicit measured list height retained. Shared complete
+  live/render surface includes header/footer, and the popoverClosed hook is unchanged. Round 1 preserves parent
+  context and likely links through folding, aligns box headers and isolates the age timeline. Swift 68/68;
+  four fixture images and zoomed headers inspected. Claude re-review and real-menu check remain; see newest log.
 - Step 29.10b round 3: epoch-millisecond gaps and one link resolution shared by window/all-time assembly;
   no new cache. Workspace 877 passed, 0 failed, 2 ignored; Swift 60/60; web 42/42; release build,
   all 13 answer-key invocations, clippy/fmt/diff passed. Real history: 1.12 % closed.
@@ -1262,6 +1262,149 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-29 — Step 29.10c: Review round 1 fixes — Codex
+
+- Did: Read AGENTS.md, Step 29.10c, Current state and PLAN.md's newest review entry. Changed only the
+  four findings. Tests first in MenubarCore: the targeted run reproduced all three new cases failing
+  (18 assertion issues) before implementation. An ended parent stays in place, with its action, whenever
+  any child is not ended, including unknown/missing status; neighboring sessions no longer acquire its
+  children. If the family is entirely ended, count its parent session once and skip its runs/summary.
+  Folded Codex summaries add `(N likely)` before the optional last clock; `heuristic` and `likely`
+  share the same helper as `childLabel`, and only folded children contribute to N.
+  BoxLayout now centres name, step and counts on the same 19 pt line. The one-second TimelineView lives
+  inside CheckedAge around only its Text; TerminalPopover and the repository/header/footer layout are
+  outside it. Rendering retains the fixed report time. No palette, spacing, sizing or other style changes.
+- Changed this round: `apps/menubar/Sources/MenubarCore/Presentation.swift`,
+  `apps/menubar/Sources/MenubarApp/App.swift`,
+  `apps/menubar/Tests/MenubarCoreTests/TerminalBoardTests.swift`, `PROGRESS.md`.
+  Earlier uncommitted step changes remain. PLAN.md's external review edit was present at turn start;
+  its bytes match the start-of-round copy. No Rust, fixtures, board or other source edits, staging or commits.
+- Verify (red): `(cd apps/menubar && swift test --disable-sandbox --filter 'terminalKeepsEndedParent|terminalFoldsEndedFamilies|terminalFinishedSummary')`
+  → failed as intended. Actual output excerpt:
+  ```text
+  ✘ Test terminalKeepsEndedParentBetweenItsNeighborsWhileAnyChildIsNotEnded() failed after 0.004 seconds with 14 issues.
+  ✘ Test run with 3 tests in 0 suites failed after 0.004 seconds with 18 issues.
+  ```
+  Full output: `/tmp/step29-10c-round1-red.log`. Coverage checks exact order/text/actions, one session
+  per fully ended family, unchanged wire counts, heuristic/likely aliases, mixed exact/likely children,
+  live children excluded from the folded likely count, and summaries with/without an available clock.
+- Verify (green): `(cd apps/menubar && swift test --disable-sandbox)` → exit 0. Actual output excerpt:
+  ```text
+  ✔ Test watcherSendsVisibilityOnLaunchAndChanges() passed after 0.327 seconds.
+  ✔ Test startupWatchesWithoutRequestingAuthorization() passed after 2.029 seconds.
+  ✔ Test immediateExitVisibilityCannotRaiseSIGPIPE() passed after 2.038 seconds.
+  ✔ Test moreWatchersThanCoresAllReportAndQuit() passed after 2.479 seconds.
+  ✔ Test watcherRecognizesOldBinaryAndUnknownVersion() passed after 3.169 seconds.
+  ✔ Test notificationDeliveryRequiresAuthorizedStatusAndEnabledAlerts() passed after 3.183 seconds.
+  ✔ Test quietWatcherKeepsNotifyPastFormerHealthDeadline() passed after 11.368 seconds.
+  ✔ Test run with 68 tests in 0 suites passed after 11.369 seconds.
+  ```
+  Full output: `/tmp/step29-10c-round1-verify.log`. Same sandbox SwiftPM user-cache / readonly database
+  warnings as before; build and tests passed.
+- Verify (renders): both commands exited 0:
+  ```sh
+  apps/menubar/.build/debug/multi-link-menubar --render-popover fixtures/expected/phase29/menubar.json /tmp/step29-10c-round1-phase29
+  apps/menubar/.build/debug/multi-link-menubar --render-popover fixtures/expected/menubar/multi-repo.json /tmp/step29-10c-round1-multi-repo
+  ```
+  Actual output paths (AppKit XPC environment warnings also appeared):
+  ```text
+  /tmp/step29-10c-round1-phase29/popover-light.png
+  /tmp/step29-10c-round1-phase29/popover-dark.png
+  /tmp/step29-10c-round1-multi-repo/popover-light.png
+  /tmp/step29-10c-round1-multi-repo/popover-dark.png
+  ```
+  Opened all four images and both zoomed box-header crops:
+  `/tmp/step29-10c-round1-header-zoom-dark.png`, `/tmp/step29-10c-round1-header-zoom-light.png`.
+  Name/step/count baselines align at zoom in both modes. Compared the top header and full footer against
+  the prior images; actual pixel/dimension output, saved to `/tmp/step29-10c-round1-render-compare.log`:
+  ```text
+  phase29/dark: before=(864, 1082), after=(864, 1082), header_identical=True, footer_identical=True
+  phase29/light: before=(864, 1082), after=(864, 1082), header_identical=True, footer_identical=True
+  multi-repo/dark: before=(864, 1512), after=(864, 1512), header_identical=True, footer_identical=True
+  multi-repo/light: before=(864, 1512), after=(864, 1512), header_identical=True, footer_identical=True
+  ```
+  `git diff --check` → exit 0, no output.
+- Review: Awaiting Claude re-review of these four fixes. Per the owner, Claude already compared the
+  previous renders with variant B in a browser and everything outside these findings matches.
+  The real-menu check remains the owner's; no new power/lifecycle measurement is claimed.
+- Gotchas: The standard fixtures do not contain the ended-parent/live-child or folded-likely cases;
+  synthetic Core tests verify those exact outputs without changing fixtures. Rendering still includes
+  the complete shared header/footer, and the `.onDisappear` popoverClosed line is unchanged.
+
+### 2026-12-29 — Step 29.10c: Menu bar in the terminal's style — Codex
+
+- Did: Read AGENTS.md, Steps 29.10/29.10c and Current state. Read variant B and its `.d`/`.l` CSS in
+  `docs/boards/board29-menubar-terminal.html`. Replaced the rejected cards with the 432 pt terminal surface,
+  12 pt monospace and 19 pt lines, square 1 pt status outlines (idle dashed), and repo/step/count cutouts
+  in the top border. Kept wire-owned statuses/counts, repo ordering, decoding compatibility, measured explicit
+  list height capped by screen space, row actions/hover/full help/accessibility, and the exact
+  `.onDisappear { Task { await controller.popoverClosed() } }` line.
+  `TerminalPopover` is the complete shared live/render view, including totals/name/age header, login/setup,
+  notifications-off notice and controls, watcher/action notices, open tui and quit footer. Render mode omits
+  only the scroll viewport to show all content. No separate renderer-only header/footer or card layout.
+- Did (tests first): Added Core tests before implementing folds/column/wording policy. Watched the new
+  assertions fail against empty policy stubs (29 issues across the targeted run), then pass; targeted later
+  red runs caught legacy tools missing from columns, child inset 0 rather than 8, and a duration incorrectly
+  presented as a last-finish clock. Core now keeps every non-ended status visible (including idle, done,
+  unknown and active children of ended parents), folds ended children under their parent and other ended
+  sessions at repo end, and gives folds no session/action. Wire timestamps select the latest child;
+  a missing clock is omitted. Row columns reserve glyph 16 / tool 56 / full phrase; child title inset 8.
+  Header policy drops step space before repo-name space and moves counts inside the box before wrapping.
+  Heuristic/likely children retain `likely · time match`. Existing palette/header tests were updated to B.
+- Changed: `apps/menubar/Sources/MenubarCore/{Model,Presentation}.swift`,
+  `apps/menubar/Sources/MenubarApp/App.swift`,
+  `apps/menubar/Tests/MenubarCoreTests/{PresentationTests,QuietBoardTests,TerminalBoardTests}.swift`,
+  `PROGRESS.md`. The working tree's earlier 29.10 edits are retained as part of this combined diff.
+  No Rust, fixtures, board or PLAN.md changes; no staging, commits, or writes to protected agent data.
+- Verify: `(cd apps/menubar && swift test --disable-sandbox)` → exit 0. Actual output excerpt:
+  ```text
+  Build complete! (4.40s)
+  ✔ Test watcherSendsVisibilityOnLaunchAndChanges() passed after 0.331 seconds.
+  ✔ Test startupWatchesWithoutRequestingAuthorization() passed after 2.193 seconds.
+  ✔ Test immediateExitVisibilityCannotRaiseSIGPIPE() passed after 2.313 seconds.
+  ✔ Test moreWatchersThanCoresAllReportAndQuit() passed after 2.360 seconds.
+  ✔ Test watcherRecognizesOldBinaryAndUnknownVersion() passed after 2.480 seconds.
+  ✔ Test notificationDeliveryRequiresAuthorizedStatusAndEnabledAlerts() passed after 3.402 seconds.
+  ✔ Test quietWatcherKeepsNotifyPastFormerHealthDeadline() passed after 11.348 seconds.
+  ✔ Test run with 66 tests in 0 suites passed after 11.349 seconds.
+  ```
+  Full output: `/tmp/step29-10c-verify.log`. SwiftPM emitted sandbox user-cache warnings (unwritable cache /
+  readonly manifest database); compilation and tests passed. Red evidence:
+  `/tmp/step29-10c-red-assertions.log`, `/tmp/step29-10c-legacy-red.log`,
+  `/tmp/step29-10c-child-inset-red.log`, `/tmp/step29-10c-missing-time-red.log`.
+- Verify (renders): both commands exited 0 after the final build:
+  ```sh
+  apps/menubar/.build/debug/multi-link-menubar --render-popover fixtures/expected/phase29/menubar.json /tmp/step29-10c-phase29
+  apps/menubar/.build/debug/multi-link-menubar --render-popover fixtures/expected/menubar/multi-repo.json /tmp/step29-10c-multi-repo
+  ```
+  Actual output paths (environment-specific AppKit XPC warnings also appeared):
+  ```text
+  /tmp/step29-10c-phase29/popover-light.png
+  /tmp/step29-10c-phase29/popover-dark.png
+  /tmp/step29-10c-multi-repo/popover-light.png
+  /tmp/step29-10c-multi-repo/popover-dark.png
+  ```
+  Opened and inspected all four final images. Used board CSS values to check colours, square boxes, columns,
+  row/detail/fold spacing and header/footer placement; corrected an empty-step border notch, step cutout gap,
+  child title inset and footer alignment during image inspection. `git diff --check` → exit 0, no output.
+- Review: Pending Claude (code) and owner (real menu). **Rendered-board comparison remains blocked:**
+  browser tools reported `The browser access host is unavailable`; native Chrome access returned
+  `Computer Use was not approved to use Google Chrome`. Offscreen local board rendering did not produce
+  an image in this sandbox; stopped the pending WebKit attempts. The board source was read, but the HTML
+  was not successfully opened/rendered, so no side-by-side rendered-board match or visual approval is claimed.
+  Still inspect short/long lists and every real popover open/close reaching the watcher.
+- Gotchas: Wire children have no session title/step, so exact child titles are blank rather than copying
+  a parent's step. Finish clocks come only from supported `done h:mmam/pm` wire phrases; multiple children
+  without comparable timestamps omit `last`. Fixture wire has no login/setup/permission facts: shared footer
+  renders `[-] open at login` (unavailable), omits setup, and does not read/change real settings. Live mode
+  uses actual SetupModel state, shows setup only with remaining items, and preserves login approval/errors.
+  The board does not illustrate stuck/unknown; retained their existing red/dim status treatment.
+- Review (Claude, 2026-12-29, rounds 0-1): four findings (orphaned child under an ended parent, "likely" lost in folds,
+  uneven top line, whole-menu redraw every second), all fixed and re-checked. Swift 68/68 re-run; diff clean. Renders of
+  phase29, multi-repo and the real history compared with board 29c B in a browser (dark) and by eye (light): match, except
+  child rows have no step, which the wire does not carry. `build.sh` exit 0. Owner, 2026-12-30, real menu:
+  "it looks good"; the age stays at 1-2 s while open, so the open message reaches the watcher. Repeated reopening not confirmed.
 
 ### 2026-12-29 — Step 29.10b: Quieter watcher — Codex (round 3, reviewed)
 

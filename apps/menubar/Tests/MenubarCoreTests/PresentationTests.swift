@@ -14,8 +14,8 @@ import UserNotifications
                    step: RepoStep(id: "19.3", title: "Popover", more: 2), rows: []),
     ])
     model.receive(.line(.report(report)))
-    #expect(model.iconText == "ml 2")
-    #expect(model.blocks.map(\.header) == ["b", "a · step 19.3 Popover +2"])
+    #expect(model.iconText == "ml ◆2")
+    #expect(model.blocks.map(\.header) == ["b", "a"])
     #expect(model.blocks.map(\.id) == ["/b", "/a"])
     model.receive(.line(.report(Report(v: 1, now: report.now, waiting: 0, running: true, repos: []))))
     #expect(model.iconText == "ml")
@@ -46,8 +46,8 @@ import UserNotifications
     #expect(RowPresentation.action(opens: "future") == .copy)
     #expect(RowPresentation.childLabel(harness: "codex", match: "heuristic") == "└ codex · likely")
     #expect(RowPresentation.childLabel(harness: "codex", match: "exact") == "└ codex · exact")
-    #expect(BoardPalette(dark: false).claude == 0xc2714a)
-    #expect(BoardPalette(dark: true).codex == 0x8cb9f1)
+    #expect(BoardPalette(dark: false).claude == 0x925737)
+    #expect(BoardPalette(dark: true).codex == 0x8fabcf)
     #expect(RowPresentation.tint(state: "stale", harness: "claude") == .stale)
     #expect(RowPresentation.tint(state: "finished", harness: "codex") == .ok)
 }
@@ -97,7 +97,7 @@ private actor NotificationSink {
         .appendingPathComponent("../../../../fixtures/expected/menubar")
     let model = MenubarModel()
     model.receive(.line(try WireMessage.decode(Data(contentsOf: root.appendingPathComponent("multi-repo.json")))))
-    #expect(model.blocks.map(\.header) == ["repo-n · step 4.1", "repo-m · step 2.4 +2", "repo-q · step 3.2", "repo-p · step 3.2", "repo-r"])
+    #expect(model.blocks.map(\.header) == ["repo-n", "repo-m", "repo-q", "repo-p", "repo-r"])
     #expect(model.blocks[0].rows[0].label == "claude · step 4.1")
     #expect(model.blocks[0].rows[0].symbol == "◆")
     let children = model.blocks.flatMap(\.rows).filter(\.isChild)
@@ -130,12 +130,12 @@ private actor NotificationSink {
 @Test func headersWithAndWithoutStepTitle() {
     func header(title: String?, more: Int) -> String {
         RepoBlock(Repository(repo: "/repo", name: "repo", tier: "busy", last_activity: "now",
-                             step: RepoStep(id: "19.3", title: title, more: more), rows: [])).header
+                             step: RepoStep(id: "19.3", title: title, more: more), rows: [])).step!
     }
-    #expect(header(title: "Popover", more: 0) == "repo · step 19.3 Popover")
-    #expect(header(title: "Popover", more: 2) == "repo · step 19.3 Popover +2")
-    #expect(header(title: nil, more: 0) == "repo · step 19.3")
-    #expect(header(title: nil, more: 2) == "repo · step 19.3 +2")
+    #expect(header(title: "Popover", more: 0) == "step 19.3 Popover")
+    #expect(header(title: "Popover", more: 2) == "step 19.3 Popover +2")
+    #expect(header(title: nil, more: 0) == "step 19.3")
+    #expect(header(title: nil, more: 2) == "step 19.3 +2")
 }
 
 @Test @MainActor func startupWatchesWithoutRequestingAuthorization() async throws {
@@ -174,7 +174,8 @@ private actor NotificationSink {
     let long = NSHostingView(rootView: RepositoryHeader("repo · step 20.2 " + String(repeating: "A long step title ", count: 12)).frame(width: 336))
     let short = NSHostingView(rootView: RepositoryHeader("repo · step 20.2 Short").frame(width: 336))
     #expect(long.fittingSize.height == short.fittingSize.height)
-    #expect(long.fittingSize.height > 0)
+    // Variant B uses a 19 pt terminal line.
+    #expect(short.fittingSize.height == 19)
 }
 
 // Deliberately contradict state and phrase: only the JSON status drives the new look.
@@ -200,7 +201,7 @@ private func statusRepository(status: String?, needs: String? = nil) throws -> R
 }
 
 @Test func statusSymbolsPreserveRustPhrases() throws {
-    for (status, symbol) in [("working", "●"), ("your_turn", "◇"), ("needs_you", "◆"),
+    for (status, symbol) in [("working", "●"), ("your_turn", "✓"), ("needs_you", "◆"),
                              ("stuck", "!"), ("ended", "○"), ("unknown", "?")] {
         let block = RepoBlock(try statusRepository(status: status))
         #expect(block.rows.map(\.symbol) == [symbol, symbol])
@@ -208,16 +209,16 @@ private func statusRepository(status: String?, needs: String? = nil) throws -> R
     }
 }
 
-@Test func paletteGInLightAndDarkIsOutlineOnly() throws {
+@Test func quietPaletteInLightAndDark() throws {
     let cases: [(String, String?, String, UInt32?, UInt32?, UInt32, UInt32)] = [
-        ("working", nil, "●", 0x007aff, 0x0a84ff, 0x1659d6, 0x0a84ff),
-        ("your_turn", nil, "◇", 0x28a745, 0x30d158, 0x1b7d3e, 0x30d158),
-        ("needs_you", "question", "◆", 0xe0a800, 0xffd60a, 0x8c6400, 0xffd60a),
-        ("needs_you", "approve", "◆", 0xe0a800, 0xffd60a, 0x8c6400, 0xffd60a),
-        ("needs_you", nil, "◆", 0xe0a800, 0xffd60a, 0x8c6400, 0xffd60a),
-        ("stuck", nil, "!", 0xff3b30, 0xff453a, 0xc03d3d, 0xff453a),
-        ("ended", nil, "○", nil, nil, 0x6b7380, 0x8a919c),
-        ("unknown", nil, "?", nil, nil, 0x6b7380, 0x8a919c),
+        ("working", nil, "●", 0x945523, 0xcb7f45, 0x945523, 0xcb7f45),
+        ("your_turn", nil, "✓", 0x467451, 0x76b08a, 0x467451, 0x76b08a),
+        ("needs_you", "question", "◆", 0x79621f, 0xd4bb6a, 0x79621f, 0xd4bb6a),
+        ("needs_you", "approve", "◆", 0x79621f, 0xd4bb6a, 0x79621f, 0xd4bb6a),
+        ("needs_you", nil, "◆", 0x79621f, 0xd4bb6a, 0x79621f, 0xd4bb6a),
+        ("stuck", nil, "!", 0x994d49, 0xd17f7a, 0x994d49, 0xd17f7a),
+        ("ended", nil, "○", 0x606570, 0x8b9099, 0x606570, 0x8b9099),
+        ("unknown", nil, "?", 0x606570, 0x8b9099, 0x606570, 0x8b9099),
     ]
     for (status, needs, symbol, lightEdge, darkEdge, lightText, darkText) in cases {
         let repo = try statusRepository(status: status, needs: needs)
@@ -229,14 +230,14 @@ private func statusRepository(status: String?, needs: String? = nil) throws -> R
         for dark in [false, true] {
             let palette = BoardPalette(dark: dark)
             let style = palette.blockStyle(block)
-            #expect(style.outline == (dark ? darkEdge : lightEdge))
-            #expect(style.fill == nil)
+            #expect(style.outline == (status == "unknown" ? palette.line : (dark ? darkEdge : lightEdge)))
+            #expect(style.fill == palette.card)
             for row in block.rows {
                 #expect(row.symbol == symbol)
                 #expect(palette.color(row.tint) == (dark ? darkText : lightText))
                 #expect(palette.phraseColor(row) == (dark ? darkText : lightText))
                 #expect(palette.toolColor(row) == (row.isChild
-                    ? (dark ? 0x7db3ff : 0x2c64c4) : (dark ? 0xf2a36b : 0xb4582a)))
+                    ? (dark ? 0x8fabcf : 0x47658b) : (dark ? 0xd3a283 : 0x925737)))
                 #expect(row.labelPrefix == (row.isChild ? "└ " : ""))
                 #expect(row.toolName == (row.isChild ? "codex" : "claude"))
                 #expect(row.labelSuffix == (row.isChild ? " · exact" : " · step 29.3"))
@@ -245,7 +246,7 @@ private func statusRepository(status: String?, needs: String? = nil) throws -> R
     }
 }
 
-@Test func oldJSONKeepsTodaysLook() throws {
+@Test func oldJSONKeepsStateSymbolsAndUsesTerminalColumns() throws {
     let repo = try statusRepository(status: nil)
     #expect(repo.rows[0].status == nil)
     #expect(repo.rows[0].needs == nil)
@@ -253,18 +254,18 @@ private func statusRepository(status: String?, needs: String? = nil) throws -> R
     let block = RepoBlock(repo)
     for dark in [false, true] {
         let palette = BoardPalette(dark: dark)
-        #expect(palette.blockStyle(block).outline == nil)
-        #expect(palette.blockStyle(block).fill == nil)
+        #expect(palette.blockStyle(block).outline == palette.line)
+        #expect(palette.blockStyle(block).fill == palette.card)
         #expect(block.rows.map(\.symbol) == ["●", "●"])
         #expect(block.rows.map(\.tint) == [.claude, .codex])
-        #expect(palette.color(block.rows[0].tint) == (dark ? 0xdf9b79 : 0xc2714a))
-        #expect(palette.color(block.rows[1].tint) == (dark ? 0x8cb9f1 : 0x3f7fd0))
+        #expect(palette.color(block.rows[0].tint) == (dark ? 0xd3a283 : 0x925737))
+        #expect(palette.color(block.rows[1].tint) == (dark ? 0x8fabcf : 0x47658b))
         for row in block.rows {
             #expect(palette.phraseColor(row) == palette.dim)
-            #expect(palette.toolColor(row) == nil)
-            #expect(row.toolName == nil)
-            #expect(row.labelPrefix == "")
-            #expect(row.labelSuffix == row.label)
+            #expect(palette.toolColor(row) == (row.isChild ? palette.codex : palette.claude))
+            #expect(row.toolName == (row.isChild ? "codex" : "claude"))
+            #expect(row.toolColumn == (row.isChild ? "└ codex" : "claude"))
+            #expect(row.title == (row.isChild ? "" : "step 29.3"))
         }
     }
 }
@@ -274,9 +275,9 @@ private func statusRepository(status: String?, needs: String? = nil) throws -> R
     let turn = try statusRepository(status: "your_turn").rows[0]
     let stuck = try statusRepository(status: "stuck").rows[0]
     let needs = try statusRepository(status: "needs_you").rows[0]
-    for (rows, edge) in [([working, turn], UInt32(0x28a745)),
-                         ([working, turn, stuck], UInt32(0xff3b30)),
-                         ([working, turn, stuck, needs], UInt32(0xe0a800))] {
+    for (rows, edge) in [([working, turn], UInt32(0x467451)),
+                         ([working, turn, stuck], UInt32(0x994d49)),
+                         ([working, turn, stuck, needs], UInt32(0x79621f))] {
         let repo = Repository(repo: "/repo", name: "repo", tier: "busy", last_activity: "now", step: nil, rows: rows)
         let block = RepoBlock(repo)
         #expect(BoardPalette(dark: false).blockStyle(block).outline == edge)
