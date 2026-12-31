@@ -1580,7 +1580,7 @@ mod repo_tests {
             .targets(&view)
             .iter()
             .position(|(repo, target)| {
-                repo.ends_with("repo-r") && matches!(target, Target::Hidden(_) | Target::Repo(_))
+                repo.ends_with("repo-r") && matches!(target, Target::Session(_))
             })
             .unwrap();
         app.update(Event::Key(KeyCode::Enter));

@@ -100,6 +100,25 @@
       "rows": [
         {
           "section": "recent",
+          "status": "idle",
+          "needs": null,
+          "detail": null,
+          "status_since": "2026-11-09T11:30:00.000Z",
+          "id": "95c00001-0000-4000-8000-000095c00001",
+          "harness": "codex",
+          "label": "step 2.1",
+          "step": "2.1",
+          "state": "unknown",
+          "phrase": "idle · 30 min",
+          "asked": "Read AGENTS.md, then do Step 2.1 in PLAN.md. Synthetic import.",
+          "said": "<text>",
+          "openable": false,
+          "opens": null,
+          "children": [],
+          "handoffs": []
+        },
+        {
+          "section": "recent",
           "status": "unknown",
           "needs": null,
           "detail": null,
@@ -132,25 +151,6 @@
               "match": "exact"
             }
           ],
-          "handoffs": []
-        },
-        {
-          "section": "recent",
-          "status": "idle",
-          "needs": null,
-          "detail": null,
-          "status_since": "2026-11-09T11:30:00.000Z",
-          "id": "95c00001-0000-4000-8000-000095c00001",
-          "harness": "codex",
-          "label": "step 2.1",
-          "step": "2.1",
-          "state": "unknown",
-          "phrase": "idle · 30 min",
-          "asked": "Read AGENTS.md, then do Step 2.1 in PLAN.md. Synthetic import.",
-          "said": "<text>",
-          "openable": false,
-          "opens": null,
-          "children": [],
           "handoffs": []
         }
       ]

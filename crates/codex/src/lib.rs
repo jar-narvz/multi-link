@@ -307,6 +307,11 @@ impl Parser {
                     && payload["type"] == "user_message"
                     && let Some(prompt) = payload["message"]
                         .as_str()
+                        .filter(|text| {
+                            !text
+                                .trim_start()
+                                .starts_with("Base directory for this skill:")
+                        })
                         .map(multi_link_model::normalize_prompt)
                 {
                     self.asked.get_or_insert_with(|| prompt.clone());
@@ -492,6 +497,7 @@ fn response_user_prompt(payload: &Value) -> Option<String> {
         .map(str::trim_start)
         .filter(|text| {
             !text.is_empty()
+                && !text.starts_with("Base directory for this skill:")
                 && !text.starts_with("# AGENTS.md instructions")
                 && !text.starts_with('<')
         })
@@ -573,6 +579,9 @@ pub fn read_details(
             }
             if event && subtype == "user_message" {
                 if let Some(prompt) = payload["message"].as_str()
+                    && !prompt
+                        .trim_start()
+                        .starts_with("Base directory for this skill:")
                     && event_prompts.insert(*index)
                 {
                     turn.prompt = Some(multi_link_model::normalize_prompt(prompt));

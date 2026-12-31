@@ -15,7 +15,7 @@ private func quietReport() throws -> Report {
     #expect(block.header == "repo-u")
     #expect(block.step == nil)
     #expect(block.counts.map(\.text) == ["1 needs you", "1 working", "2 done"])
-    #expect(block.rows[1].detail == "Plan: add hello.txt")
+    #expect(block.rows[0].detail == "Plan: add hello.txt")
     #expect(block.rows[2].symbol == "✓")
     let model = MenubarModel()
     model.receive(.line(.report(report)))
@@ -76,7 +76,7 @@ private func contrast(_ a: UInt32, _ b: UInt32) -> Double {
     var json = try #require(JSONSerialization.jsonObject(with: quietWireData()) as? [String: Any])
     var repos = try #require(json["repos"] as? [[String: Any]])
     var rows = try #require(repos[0]["rows"] as? [[String: Any]])
-    var child = rows[1]
+    var child = rows[0]
     child["id"] = "child"
     child["match"] = "heuristic"
     child["harness"] = "codex"

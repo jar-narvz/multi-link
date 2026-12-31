@@ -1,20 +1,20 @@
- All repos · last 2h   ● 1 working   ! 1 stuck   ✓ 2 done · ◌ 9 idle · 4 done or unknown   5 repos · 0 hand-offs      ◆ needs-you partial: no hook records seen
+ All repos · last 2h   ● 1 working   ✓ 2 done · ◌ 9 idle   ! 1 stuck   4 ended or unknown   5 repos · 0 hand-offs     ◆ needs-you partial: no hook records seen
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ● repo-h  no PLAN.md                                                                                                                   2 idle · 1 working  │
+ │ ● repo-h  no PLAN.md                                                                                                                   1 working · 2 idle  │
  │                                                                                                                                                            │
  │ ● codex     codex · no prompt                                  working · 1 min                                                                             │
- │ ◌ codex     codex · no prompt                                  idle · 34 min                                                                               │
  │ ◌ codex     codex · no prompt                                  idle · 24 min                                                                               │
- │   2 other sessions, 2 active in the last 2h · enter shows all · no hand-offs                                                                               │
+ │ ◌ codex     codex · no prompt                                  idle · 34 min                                                                               │
+ │   active about 1 min in the last 2h, in 4 stretches · no hand-offs                                                                                         │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │ ✓ repo-j  step 0.4 Parse sample records                                                                                                            1 done  │
  │                                                                                                                                                            │
  │ ✓ claude    claude · no prompt                                 done · 10 min                                                                               │
- │   1 older session, none active in the last 2h · enter shows all · no hand-offs                                                                             │
+ │   no activity in the last 2h · no hand-offs                                                                                                                │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮

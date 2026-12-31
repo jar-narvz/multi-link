@@ -1,6 +1,26 @@
 //! Pure presentation rules shared by Rust dashboard surfaces. History is never filtered.
 use crate::{SessionRow, Status, SubagentsRunning, Timestamp};
 
+/// Dashboard row order before N1 keeps families together at their earliest member.
+/// Done and idle share one group, ordered by newest start then id. Ended and unknown sessions
+/// come last: most are only counted, and an undrawn one must not move its family.
+pub fn dashboard_order(
+    a: (Status, Timestamp, &str),
+    b: (Status, Timestamp, &str),
+) -> std::cmp::Ordering {
+    let rank = |status| match status {
+        Status::NeedsYou => 0,
+        Status::Working => 1,
+        Status::Stuck => 2,
+        Status::YourTurn | Status::Idle => 3,
+        Status::Ended | Status::Unknown => 4,
+    };
+    rank(a.0)
+        .cmp(&rank(b.0))
+        .then_with(|| b.1.cmp(&a.1))
+        .then_with(|| a.2.cmp(b.2))
+}
+
 /// Done remains done through exactly fifteen minutes.
 pub const IDLE_AFTER_MS: i64 = 15 * 60_000;
 

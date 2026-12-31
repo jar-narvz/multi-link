@@ -370,3 +370,23 @@ fn a_subagent_runs_until_its_latest_finish_or_an_hour_of_silence() {
         serde_json::json!({"count":2,"since":at(30)})
     );
 }
+
+#[test]
+fn an_ended_session_sorts_after_done_and_idle_however_new_it_is() {
+    let mut rows = [
+        (Status::Ended, at(9), "ended"),
+        (Status::Unknown, at(8), "unknown"),
+        (Status::Idle, at(7), "idle"),
+        (Status::YourTurn, at(6), "done"),
+        (Status::Stuck, at(5), "stuck"),
+        (Status::Working, at(4), "working"),
+        (Status::NeedsYou, at(3), "needs"),
+    ];
+    rows.sort_by(|a, b| multi_link_model::rules::dashboard_order(*a, *b));
+    assert_eq!(
+        rows.map(|r| r.2),
+        [
+            "needs", "working", "stuck", "idle", "done", "ended", "unknown"
+        ]
+    );
+}

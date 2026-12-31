@@ -587,8 +587,12 @@ fn head_sort_uses_state_since_burst_and_full_id() {
     }];
     let mut busy_b = busy_a.clone();
     busy_b.id = "busy-b".into();
+    // Stopped to ask: idle by its own state, but it needs you, so it sorts with the waiting.
+    let mut asked = make("asked", State::Idle, "2026-11-10T22:02:00Z");
+    asked.status = multi_link_model::Status::NeedsYou;
     let r = report(
         &[
+            asked,
             make("wait-b", State::Waiting, "2026-11-10T22:05:00Z"),
             make("stale-b", State::Stale, "2026-11-10T21:00:00Z"),
             busy_b,
@@ -603,7 +607,9 @@ fn head_sort_uses_state_since_burst_and_full_id() {
             .iter()
             .map(|g| g.head.id.as_str())
             .collect::<Vec<_>>(),
-        ["wait-a", "wait-b", "busy-a", "busy-b", "stale-a", "stale-b"]
+        [
+            "wait-a", "asked", "wait-b", "busy-a", "busy-b", "stale-a", "stale-b"
+        ]
     );
 }
 

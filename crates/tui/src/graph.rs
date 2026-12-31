@@ -1093,7 +1093,7 @@ fn word_line(line: Line<'_>, width: usize) -> Line<'_> {
 }
 
 /// Cut by character and display width, keeping an ellipsis for a long word.
-fn cut(text: &str, width: usize) -> String {
+pub(crate) fn cut(text: &str, width: usize) -> String {
     let text = without_controls(text);
     if Span::raw(&text).width() <= width {
         return text;

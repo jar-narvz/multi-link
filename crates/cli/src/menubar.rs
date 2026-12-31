@@ -163,6 +163,9 @@ fn project_with_repos(
                             session.last_activity,
                             item["id"] != row["id"] && item["harness"] == "codex",
                         ));
+                        // Repos rank by the shown status, which can outrank the state.
+                        waiting |= session.status == multi_link_model::Status::NeedsYou;
+                        busy |= session.status == multi_link_model::Status::Working;
                     }
                     waiting |= item["state"] == "waiting";
                     busy |= item["state"] == "busy";
@@ -179,6 +182,34 @@ fn project_with_repos(
         if rows.is_empty() {
             continue;
         }
+        // Section names remain wire facts; presentation order spans those sections.
+        // A row counts as its most urgent drawn member: a Codex run nested in it takes part
+        // unless it is folded, as in the terminal, where runs are rows of the same family.
+        let order = |row: &Value| {
+            let children = row["children"].as_array().into_iter().flatten();
+            std::iter::once(row)
+                .chain(children.filter(|c| c["status"] != "ended"))
+                .filter_map(|item| {
+                    sessions
+                        .iter()
+                        .find(|s| item["id"].as_str() == Some(s.id.as_str()))
+                })
+                .min_by(|a, b| {
+                    multi_link_model::rules::dashboard_order(
+                        (a.status, a.started_at, &a.id),
+                        (b.status, b.started_at, &b.id),
+                    )
+                })
+        };
+        rows.sort_by(|a, b| match (order(a), order(b)) {
+            (Some(a), Some(b)) => multi_link_model::rules::dashboard_order(
+                (a.status, a.started_at, &a.id),
+                (b.status, b.started_at, &b.id),
+            ),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => a["id"].as_str().cmp(&b["id"].as_str()),
+        });
         let inputs: Vec<_> = rows
             .iter()
             .map(|r| (r["id"].as_str().unwrap(), r["started_by"].as_str()))
@@ -1557,6 +1588,84 @@ mod tests {
         }
     }
 
+    #[test]
+    fn h3_wire_sorts_across_sections_without_changing_section_names() {
+        use multi_link_model::Status;
+        let now = Timestamp::parse("2026-11-10T22:20:00Z").unwrap();
+        let base = candidate_sessions().remove(0);
+        let sessions: Vec<_> = [
+            ("work-old", Status::Working),
+            ("need", Status::NeedsYou),
+            ("work-new", Status::Working),
+            ("stuck", Status::Stuck),
+            ("done", Status::YourTurn),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, (id, status))| {
+            let mut s = base.clone();
+            s.id = id.into();
+            s.repo = "/synthetic".into();
+            s.status = status;
+            s.last_activity = now;
+            s.started_at =
+                Timestamp::from_epoch_ms(now.epoch_ms() - (10 - i as i64) * 60_000).unwrap();
+            s
+        })
+        .collect();
+        let report = project_with_rows(now, &sessions, |_| Ok(json!({"sections":[
+            {"name":"working","rows":[{"id":"work-old","children":[]},{"id":"work-new","children":[]}]},
+            {"name":"waiting","rows":[{"id":"need","children":[]},{"id":"stuck","children":[]}]},
+            {"name":"recent","rows":[{"id":"done","children":[]}]}
+        ]}))).unwrap();
+        let rows = &report.repos[0].rows;
+        assert_eq!(
+            rows.iter()
+                .map(|r| r["id"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["need", "work-new", "work-old", "stuck", "done"]
+        );
+        assert_eq!(rows[0]["section"], "waiting");
+        assert_eq!(rows[1]["section"], "working");
+    }
+
+    #[test]
+    fn h3_a_done_session_with_a_working_codex_run_sorts_as_working() {
+        use multi_link_model::Status;
+        let now = Timestamp::parse("2026-11-10T22:20:00Z").unwrap();
+        let base = candidate_sessions().remove(0);
+        let sessions: Vec<_> = [
+            ("owner", Status::YourTurn, 30),
+            ("run", Status::Working, 29),
+            ("newer", Status::YourTurn, 5),
+            ("newer-run", Status::YourTurn, 1),
+        ]
+        .into_iter()
+        .map(|(id, status, ago)| {
+            let mut s = base.clone();
+            s.id = id.into();
+            s.repo = "/synthetic".into();
+            s.status = status;
+            s.last_activity = now;
+            s.started_at = Timestamp::from_epoch_ms(now.epoch_ms() - ago * 60_000).unwrap();
+            s
+        })
+        .collect();
+        let report = project_with_rows(now, &sessions, |_| {
+            Ok(json!({"sections":[{"name":"recent","rows":[
+                {"id":"newer","harness":"claude","children":[{"id":"newer-run","harness":"codex","status":"ended"}]},
+                {"id":"owner","harness":"claude","children":[{"id":"run","harness":"codex","status":"working"}]}
+            ]}]}))
+        })
+        .unwrap();
+        let ids: Vec<_> = report.repos[0]
+            .rows
+            .iter()
+            .map(|r| r["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["owner", "newer"]);
+    }
+
     fn candidate_sessions() -> Vec<Session> {
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sessions-phase14");
         let options = Options {
@@ -1604,6 +1713,48 @@ mod tests {
             session
         })
         .collect()
+    }
+
+    #[test]
+    fn a_repo_that_stopped_to_ask_is_listed_before_a_working_one() {
+        use multi_link_model::Status;
+        let now = Timestamp::parse("2026-11-10T22:20:00Z").unwrap();
+        let base = candidate_sessions().remove(0);
+        let make = |repo: &str, status| {
+            let mut s = base.clone();
+            s.id = repo.into();
+            s.repo = repo.into();
+            s.state = State::Idle;
+            s.status = status;
+            s.last_activity = now;
+            s
+        };
+        let mut asked = make("/asked", Status::NeedsYou);
+        asked.last_activity = Timestamp::from_epoch_ms(now.epoch_ms() - 600_000).unwrap();
+        let sessions = [
+            make("/works", Status::Working),
+            asked,
+            make("/done", Status::YourTurn),
+        ];
+        let report = project_with_rows(now, &sessions, |repo| {
+            Ok(json!({"sections":[{"name":"recent","rows":[
+                {"id":repo,"harness":"claude","state":"idle","children":[]}]}]}))
+        })
+        .unwrap();
+        let order: Vec<_> = report
+            .repos
+            .iter()
+            .map(|r| (r.repo.as_str(), r.tier))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                ("/asked", "waiting"),
+                ("/works", "busy"),
+                ("/done", "other")
+            ]
+        );
+        assert_eq!(report.waiting, 0, "the legacy count keeps its meaning");
     }
 
     #[test]

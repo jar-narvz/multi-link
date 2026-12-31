@@ -313,8 +313,8 @@ fit (one on a phone-width window):
 
 - A repo where nothing works, is stuck or waits for you shows one line, `▸ name · N sessions · <latest phrase>`; click it to
   open the card.
-- An active card shows every session that needs you, waits for your turn or is stuck, and the first 2 working ones, with their Codex hand-offs, then
-  `● +k more working · m recent`; click it for every row, `Show less` to fold again.
+- An active card shows every session that needs you, is working, done or stuck, with their Codex hand-offs, then
+  `N ended` for hidden ended sessions; click it for every row, `Show less` to fold again.
 - Codex rows show what Codex last said (or the prompt, when nothing was said yet); other rows show the prompt. **Hide prompts** hides both. The folds and the
   switch are remembered per browser.
 - The tab title is `(N) multi-link` while N sessions wait on you. If the server stops, a banner says so and the page

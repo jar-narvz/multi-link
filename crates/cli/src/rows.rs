@@ -212,10 +212,11 @@ fn details(
         .collect()
 }
 
-fn newest_first(a: &&SessionRow, b: &&SessionRow) -> std::cmp::Ordering {
-    b.started_at
-        .cmp(&a.started_at)
-        .then_with(|| a.id.cmp(&b.id))
+fn dashboard_order(a: &&SessionRow, b: &&SessionRow) -> std::cmp::Ordering {
+    multi_link_model::rules::dashboard_order(
+        (a.status, a.started_at, &a.id),
+        (b.status, b.started_at, &b.id),
+    )
 }
 
 fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
@@ -265,14 +266,14 @@ fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
         .copied()
         .filter(|r| multi_link_model::rules::row_visible(r, now) && !nested(r))
         .collect();
-    top_level.sort_by(newest_first);
+    top_level.sort_by(dashboard_order);
     for row in top_level {
         let mut children: Vec<_> = row
             .children
             .iter()
             .filter(|c| multi_link_model::rules::row_visible(c, now) && c.harness == Harness::Codex)
             .collect();
-        children.sort_by(newest_first);
+        children.sort_by(dashboard_order);
         let children = children
             .into_iter()
             .map(|child| Child {
@@ -1283,12 +1284,16 @@ mod tests {
     #[test]
     fn interrupted_nested_codex_keeps_ended_phrase_while_folding() {
         let mut refresh = fixture();
+        let now = refresh.overview.now;
         let mut parent = sample(&refresh);
         let child = &mut parent.children[0];
         child.state = State::Finished;
         child.state_evidence = multi_link_model::StateEvidence::TurnAborted;
         child.status = multi_link_model::Status::Ended;
-        child.status_since = Some(refresh.overview.now);
+        child.status_since = Some(now);
+        // The clock is the reader's own, so the test must not assume a time zone.
+        let expected = view::status(child, now, view::local_offset(now));
+        assert!(expected.starts_with("ended ") && expected.ends_with('m'));
         set_rows(&mut refresh, vec![parent]);
         let rows = projected(&refresh);
         let child = &rows
@@ -1299,7 +1304,7 @@ mod tests {
             .unwrap()
             .children[0];
         assert_eq!(child.status, multi_link_model::Status::Ended);
-        assert_eq!(child.phrase, "ended 10:20pm");
+        assert_eq!(child.phrase, expected);
     }
 
     #[test]

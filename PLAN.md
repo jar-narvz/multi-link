@@ -4663,6 +4663,8 @@ Decisions (they replace V2-V5 where they differ):
 - **H3** One row order in menu, web and TUI home: needs you first, then working, stuck, the rest; newest start first; ties by id.
   Today TUI is oldest first, and menu / web list a needs-you session under every working one. One comparator in
   `rules.rs`; families still sit where their earliest member stood (N1). The wire's `section` values do not change.
+  Changed when the three sets were combined (2026-12-30): ended and unknown sessions rank after done and idle, and a row's unfolded Codex
+  runs count for its place. Without both, menu and TUI placed the same family differently (random repos, seeds 3, 16, 22).
 - **H4** TUI's one-line repos say `idle` for unknown and ended sessions: use the box status words (`state unknown`, `ended`).
 - **H5** TUI header `N done or unknown` -> `N ended or unknown`, left out when 0.
 - **H6** A long repo name in the TUI is cut with `…` before the counts are dropped; in the repo view header it never touches the window text.
@@ -4685,6 +4687,8 @@ Decisions (they replace V2-V5 where they differ):
   subagent files or inherited fork records. A session with running subagents stays `needs_you`.
 - **I3** The rest follows from the status: counts, icon `ml ◆N`, box colour, order (H3), never idle, never hidden while its process lives.
   `state`, legacy `waiting`, notifications and links do not change.
+- **I4** (found when combining, 2026-12-30) Whatever picks or ranks by `state` must also read the status: TUI home rows, live cards and their
+  order, repo tier. Before that a yellow session was hidden as `1 other session`, missing from the live grid, or below every working repo.
 - Seen: all 3 blocked sessions in the owner's sidebar had the orange dot; 2 orange ones did not have the call (reason unknown), so this matches
   the app for this cause only.
 - Files: `crates/{model,claude,core}/{src,tests}/**`, `crates/cli/src/**`, `docs/output-schema.md`, `PROGRESS.md`; cache version stays the one of 29.11g.

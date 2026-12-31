@@ -131,7 +131,7 @@ hand-offs. Click a session row to open it or jump to its terminal tab; click a C
 
 **Browser.** Run `multi-link web --open` to see the menu bar's view in a browser tab at `http://127.0.0.1:4747/`:
 one card per repo, styled like the terminal dashboard. Repos with nothing working, stuck or waiting for you fold to one
-line, and each card shows its first 2 working sessions (click to see the rest). **Hide prompts** hides the quoted prompts.
+line, and each active card shows all working sessions (click to see ended sessions). **Hide prompts** hides the quoted prompts.
 The tab title shows how many sessions wait on you. It is read-only (only **Copy id**) and updates every 3 seconds.
 Ctrl-C stops it.
 

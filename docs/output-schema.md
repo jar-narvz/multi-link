@@ -784,7 +784,7 @@ member of a merged row. No other session appears. Subagents are never rows (they
 | Field | Type | Rule |
 | --- | --- | --- |
 | `repo` | string | Session `repo`, the recorded string (fixtures: `/home/dev/...`). |
-| `tier` | `"waiting"` \| `"busy"` \| `"other"` | Best tier of any session shown in the group (rows, children, merged members): `waiting` if any is `waiting`, else `busy` if any is `busy`, else `other` (design T5; `stale` is `other`). |
+| `tier` | `"waiting"` \| `"busy"` \| `"other"` | Best tier of any session shown in the group (rows, children, merged members): `waiting` if any is `waiting`, else `busy` if any is `busy`, else `other` (design T5; `stale` is `other`). Since 29.11i a shown `status` of `needs_you` also makes it `waiting` and `working` also makes it `busy`. |
 | `last_activity` | timestamp | Greatest `last_activity` of every session shown in the group. |
 | `plan` | Plan | See Plan. |
 | `active_steps` | string[] | Distinct non-null Link `step` of the group's active hand-offs, ascending (string order). A hand-off (listed link) belongs to the group that shows its `parent`; it is active when its parent's `state`, or its `child`'s `state` if the child is listed, is `waiting`, `busy` or `stale`. Fixtures: `[]` everywhere (no tags, nothing active). |

@@ -154,21 +154,15 @@ pub fn selectable_home<'a>(
 ) -> Vec<(&'a str, Target<'a>)> {
     home_targets(report, &HomeOptions::default())
 }
-/// A drawn family member is not also an "other session". Preserve the existing
-/// summaries for reports without started-by links.
+/// Drawn rows, idle folds and finished-run lines never count as hidden sessions.
 fn other_session(
     row: &SessionRow,
     shown: &[(&SessionRow, usize)],
     now: multi_link_model::Timestamp,
 ) -> bool {
-    let drawn_family = shown.iter().any(|(r, depth)| r.id == row.id && *depth > 0)
-        || shown.iter().any(|(child, depth)| {
-            *depth > 0 && child.started_by.as_deref() == Some(row.id.as_str())
-        });
     !row.imported
         && multi_link_model::rules::row_visible(row, now)
-        && view::rank(row.state) >= 3
-        && !drawn_family
+        && !shown.iter().any(|(r, _)| r.id == row.id)
 }
 
 fn category(g: &RepoGroup, now: multi_link_model::Timestamp) -> u8 {
@@ -499,7 +493,13 @@ fn draw_group(
         view::status_glyph(status),
         t.text_style(t.status_color(status), bg),
     );
-    let name = fit(name, usize::from(w.saturating_sub(12)));
+    let count_width = spans_width(&count_spans(&counted, t, bg)) as u16;
+    let name_budget = if card && count_width > 0 {
+        w.saturating_sub(11 + count_width)
+    } else {
+        w.saturating_sub(12)
+    };
+    let name = crate::graph::cut(name, usize::from(name_budget));
     body.set_string(
         5,
         y,
@@ -609,8 +609,7 @@ fn draw_group(
             .filter(|r| !r.imported && multi_link_model::rules::row_visible(r, report.now))
             .flat_map(|r| &r.activity)
             .map(|b| b.to)
-            .max()
-            .unwrap();
+            .max();
         let handoff = g.latest_handoff.as_ref().map_or_else(
             || "no hand-offs".into(),
             |l| {
@@ -627,8 +626,19 @@ fn draw_group(
             px,
             y,
             &format!(
-                "idle · last active {} · {handoff}",
-                view::last_active(last, report.now, o.offset)
+                "{} · {} · {handoff}",
+                match status {
+                    multi_link_model::Status::Unknown => "state unknown",
+                    multi_link_model::Status::Ended => "ended",
+                    _ => "idle",
+                },
+                last.map_or_else(
+                    || format!("no activity in the last {}", period(report, o)),
+                    |at| format!(
+                        "last active {}",
+                        view::last_active(at, report.now, o.offset)
+                    )
+                )
             ),
             w.saturating_sub(px + 4),
             t.secondary,
@@ -717,22 +727,17 @@ fn draw_subagents(
     );
 }
 
-fn draw_counts_and_plan(
-    body: &mut Buffer,
-    y: u16,
-    g: &RepoGroup,
+fn count_spans(
     rows: &[(multi_link_model::Status, multi_link_model::Timestamp)],
-    o: &HomeOptions<'_>,
+    t: Theme,
     bg: Color,
-    px: u16,
-) {
-    let (w, t) = (body.area.width, o.theme);
+) -> Vec<Span<'static>> {
     let mut counts = Vec::new();
     for (status, words) in [
         (multi_link_model::Status::NeedsYou, "needs you"),
+        (multi_link_model::Status::Working, "working"),
         (multi_link_model::Status::YourTurn, "done"),
         (multi_link_model::Status::Idle, "idle"),
-        (multi_link_model::Status::Working, "working"),
         (multi_link_model::Status::Stuck, "stuck"),
     ] {
         let n = rows.iter().filter(|(s, _)| *s == status).count();
@@ -748,6 +753,20 @@ fn draw_counts_and_plan(
             ));
         }
     }
+    counts
+}
+
+fn draw_counts_and_plan(
+    body: &mut Buffer,
+    y: u16,
+    g: &RepoGroup,
+    rows: &[(multi_link_model::Status, multi_link_model::Timestamp)],
+    o: &HomeOptions<'_>,
+    bg: Color,
+    px: u16,
+) {
+    let (w, t) = (body.area.width, o.theme);
+    let counts = count_spans(rows, t, bg);
     let rw = spans_width(&counts) as u16;
     let rx = w.saturating_sub(4 + rw);
     if rx > px + 3 {
@@ -759,7 +778,7 @@ fn draw_counts_and_plan(
         let width = rx - px - 2;
         write(body, px, y, &plan_fit(g, usize::from(width)), width, fg, bg);
     }
-    if rx > px {
+    if rx >= px {
         draw_spans(body, rx, y, counts, rw);
     }
 }
@@ -773,6 +792,9 @@ fn period(report: &OverviewReport, o: &HomeOptions<'_>) -> String {
 fn activity_summary(rows: &[&SessionRow], rest: &[&SessionRow], period: String) -> String {
     if rest.is_empty() {
         let bursts: Vec<_> = rows.iter().flat_map(|r| &r.activity).collect();
+        if bursts.is_empty() {
+            return format!("no activity in the last {period}");
+        }
         let ms = bursts
             .iter()
             .map(|b| b.to.epoch_ms() - b.from.epoch_ms())
@@ -1008,6 +1030,15 @@ fn draw_header(screen: &mut Buffer, report: &OverviewReport, o: &HomeOptions<'_>
         0,
         6,
     );
+    if n(Status::NeedsYou) > 0 {
+        add(
+            format!("◆ {} need you", n(Status::NeedsYou)),
+            t.needs_you,
+            false,
+            1,
+            8,
+        );
+    }
     add(
         format!("● {} working", n(Status::Working)),
         t.working,
@@ -1015,15 +1046,6 @@ fn draw_header(screen: &mut Buffer, report: &OverviewReport, o: &HomeOptions<'_>
         1,
         5,
     );
-    if n(Status::Stuck) > 0 {
-        add(
-            format!("! {} stuck", n(Status::Stuck)),
-            t.warning,
-            false,
-            2,
-            7,
-        );
-    }
     let warnings: usize = report.repos.iter().map(|g| g.concurrency.len()).sum();
     if warnings > 0 {
         add(
@@ -1044,13 +1066,25 @@ fn draw_header(screen: &mut Buffer, report: &OverviewReport, o: &HomeOptions<'_>
     if n(Status::Idle) > 0 {
         add(format!("◌ {} idle", n(Status::Idle)), t.ended, false, 4, 2);
     }
-    add(
-        format!("{} done or unknown", n(Status::Ended) + n(Status::Unknown)),
-        t.secondary,
-        false,
-        4,
-        2,
-    );
+    if n(Status::Stuck) > 0 {
+        add(
+            format!("! {} stuck", n(Status::Stuck)),
+            t.warning,
+            false,
+            2,
+            7,
+        );
+    }
+    let ended = n(Status::Ended) + n(Status::Unknown);
+    if ended > 0 {
+        add(
+            format!("{ended} ended or unknown"),
+            t.secondary,
+            false,
+            4,
+            2,
+        );
+    }
     add(
         format!("{} repos", ordered_groups(report).len()),
         t.secondary,
@@ -1067,9 +1101,7 @@ fn draw_header(screen: &mut Buffer, report: &OverviewReport, o: &HomeOptions<'_>
             0,
         );
     }
-    let needs = if n(Status::NeedsYou) > 0 {
-        format!("◆ {} need you", n(Status::NeedsYou))
-    } else if report.hook.records == 0 {
+    let needs = if report.hook.records == 0 && n(Status::NeedsYou) == 0 {
         "◆ needs-you partial: no hook records seen".into()
     } else {
         String::new()

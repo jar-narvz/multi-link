@@ -169,19 +169,23 @@ fn header(c: &mut Canvas<'_>, r: &LiveReport, o: &LiveOptions) {
         let mut spans = Vec::new();
         for (status, word) in [
             (Status::NeedsYou, "needs you"),
-            (Status::YourTurn, "done"),
             (Status::Working, "working"),
+            (Status::YourTurn, "done"),
+            (Status::Idle, "idle"),
             (Status::Stuck, "stuck"),
         ] {
+            let n = cards().filter(|c| c.status == status).count()
+                + match status {
+                    Status::YourTurn => r.idle.your_turn,
+                    Status::Idle => r.idle.count,
+                    _ => 0,
+                };
+            if status == Status::Idle && n == 0 {
+                continue;
+            }
             if !spans.is_empty() {
                 spans.push(span(" · ", t.secondary));
             }
-            let n = cards().filter(|c| c.status == status).count()
-                + if status == Status::YourTurn {
-                    r.idle.your_turn
-                } else {
-                    0
-                };
             spans.push(span(
                 format!(
                     "{} {n}{}",

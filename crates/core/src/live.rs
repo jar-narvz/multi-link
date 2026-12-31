@@ -14,11 +14,15 @@ use multi_link_model::{
 };
 
 /// L1 card predicate; callers supply the windowed sessions pass. A session whose
-/// subagents run is working whatever its own state (29.11f S3).
+/// subagents run is working (29.11f S3), and one that stopped to ask needs you (29.11i),
+/// whatever their own state.
 pub fn is_card(s: &Session) -> bool {
     !s.imported
         && (matches!(s.state, State::Waiting | State::Busy | State::Stale)
-            || s.status == multi_link_model::Status::Working)
+            || matches!(
+                s.status,
+                multi_link_model::Status::Working | multi_link_model::Status::NeedsYou
+            ))
 }
 
 fn parent_links(links: &[Link]) -> HashMap<&str, usize> {
@@ -143,9 +147,10 @@ fn group_cards(
         .collect();
     groups.sort_by_key(|g| {
         (
-            match g.head.state {
-                State::Waiting => 0,
-                State::Busy => 1,
+            // The shown status can outrank the session's own state (29.11f, 29.11i).
+            match (g.head.state, g.head.status) {
+                (State::Waiting, _) | (_, multi_link_model::Status::NeedsYou) => 0,
+                (State::Busy, _) | (_, multi_link_model::Status::Working) => 1,
                 _ => 2,
             },
             g.head

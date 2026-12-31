@@ -394,3 +394,27 @@ fn legend_places_green_your_turn_after_needs_you_and_keeps_it_without_color() {
         assert_eq!(plain[(x, y)].fg, ratatui::style::Color::Reset);
     }
 }
+
+#[test]
+fn h2_live_counts_put_working_before_done() {
+    let screen = text(&render(&report(), &options(0, 0), 220, 40));
+    let header = screen.lines().next().unwrap();
+    assert!(header.find("needs you").unwrap() < header.find("working").unwrap());
+    assert!(
+        header.find("working").unwrap() < header.find("done").unwrap(),
+        "{header}"
+    );
+}
+
+#[test]
+fn h2_live_idle_count_sits_between_done_and_stuck() {
+    let mut r = report();
+    r.idle.count = 3;
+    r.idle.your_turn = 1;
+    let screen = text(&render(&r, &options(0, 0), 220, 40));
+    let header = screen.lines().next().unwrap();
+    assert!(header.contains("◌ 3 idle"), "{header}");
+    assert!(header.contains("✓ 1 done"), "{header}");
+    assert!(header.find("done").unwrap() < header.find("idle").unwrap());
+    assert!(header.find("idle").unwrap() < header.find("stuck").unwrap());
+}

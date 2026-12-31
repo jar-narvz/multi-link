@@ -300,10 +300,12 @@ fn widths_keep_words_quotes_and_scroll_selected_rows() {
 fn imports_yesterday_waiting_and_rest_counts() {
     let screen = text(&render(&phase6(), 120, 80, None));
     assert!(screen.contains("approve · 29 h"));
-    assert!(screen.contains("2 other sessions, 2 active in the last 2h"));
+    assert!(screen.contains("active about 19 min in the last 2h, in 5 stretches"));
+    assert!(!screen.contains("other sessions"));
     assert!(!screen.contains("repo-t (only Codex Desktop imports)"));
     assert!(screen.contains("2 Codex Desktop imports hidden"));
-    assert!(screen.contains("✓ 2 done · ◌ 2 idle · 0 done or unknown"));
+    assert!(screen.contains("✓ 2 done · ◌ 2 idle"));
+    assert!(!screen.contains("or unknown"));
 }
 #[test]
 fn no_color_preserves_every_word_and_glyph() {
@@ -366,7 +368,7 @@ fn small_and_offset_areas_are_safe() {
 fn every_target_scrolls_into_view_and_quiet_selection_identifies_one_repo() {
     let report = phase6();
     let targets = multi_link_tui::selectable_home(&report, &Default::default());
-    assert_eq!(targets.len(), 9);
+    assert_eq!(targets.len(), 7);
     for width in [120, 100, 80, 60] {
         for i in 0..targets.len() {
             let buf = render(&report, width, 10, Some(i));
@@ -566,7 +568,7 @@ fn home_names_the_window_in_header_counts_and_activity_summary() {
         assert!(screen.contains(&format!("All repos · last {hours}h")));
         assert!(
             screen.contains(&format!(
-                "2 other sessions, 2 active in the last {hours}h · enter shows all"
+                "active about 19 min in the last {hours}h, in 5 stretches"
             )),
             "{screen}"
         );
@@ -580,7 +582,7 @@ fn home_names_the_window_in_header_counts_and_activity_summary() {
             assert!(!screen.contains("last 2h"));
         }
     }
-    // The count line also names the window when none of the hidden rows was active.
+    // With no activity, drawn rows still do not become hidden sessions.
     for row in &mut report.repos[0].rows {
         if let multi_link_model::Row::Session(row) = row {
             row.activity.clear();
@@ -605,7 +607,7 @@ fn home_names_the_window_in_header_counts_and_activity_summary() {
         &mut buf,
     );
     assert!(
-        text(&buf).contains("1 older session, none active in the last 16h · enter shows all"),
+        text(&buf).contains("no activity in the last 16h"),
         "{}",
         text(&buf)
     );
@@ -966,13 +968,13 @@ fn idle_cap_draws_one_last_dim_line_and_skips_selection_and_other_sessions() {
         })
         .collect();
     let targets = multi_link_tui::selectable_home(&report, &Default::default());
-    assert_eq!(targets.len(), 4);
+    assert_eq!(targets.len(), 3);
     for width in [80, 120] {
         let buf = render(&report, width, 30, Some(2));
         let rendered = text(&buf);
         assert!(rendered.contains("8 idle"), "{rendered}");
         assert!(rendered.contains("5 more idle"), "{rendered}");
-        assert!(rendered.contains("3 older sessions"), "{rendered}");
+        assert!(!rendered.contains("older sessions"), "{rendered}");
         let line = rendered
             .lines()
             .position(|line| line.contains("5 more idle"))
@@ -1143,7 +1145,7 @@ fn a_drawn_parent_is_not_an_older_session_once_its_child_folds() {
     ];
     let rendered = text(&render(&report, 120, 30, None));
     assert!(rendered.contains("1 more idle"), "{rendered}");
-    assert!(rendered.contains("2 older sessions"), "{rendered}");
+    assert!(!rendered.contains("older sessions"), "{rendered}");
 }
 
 #[test]
@@ -1314,7 +1316,7 @@ fn running_subagents_draw_one_row_without_a_target_or_a_count() {
         }
         // Four sessions and runs work; the two subagent rows add nothing.
         if width == 120 {
-            assert!(drawn.contains("1 done · 4 working"), "{drawn}");
+            assert!(drawn.contains("4 working · 1 done"), "{drawn}");
         }
         // The highlight stays on the selected session, across the inserted rows.
         for (index, id) in sessions.iter().enumerate() {
@@ -1356,4 +1358,198 @@ fn many_subagent_rows_never_overflow_the_home_buffer() {
     let drawn = text(&render(&report, 100, 100, None));
     assert_eq!(drawn.matches("2 subagents").count(), 40);
     assert!(drawn.contains('╰'));
+}
+
+fn wording_report(statuses: &[multi_link_model::Status]) -> OverviewReport {
+    use multi_link_model::{Row, State, Status};
+    let mut r = phase6();
+    r.repos.truncate(1);
+    let base = multi_link_tui::view::sessions(&r.repos[0])
+        .next()
+        .unwrap()
+        .clone();
+    r.repos[0].latest_handoff = None;
+    r.repos[0].concurrency.clear();
+    r.repos[0].rows = statuses
+        .iter()
+        .enumerate()
+        .map(|(i, &status)| {
+            let mut row = base.clone();
+            row.id = format!("session-{i}");
+            row.title = Some(row.id.clone());
+            row.started_by = None;
+            row.children.clear();
+            row.activity.clear();
+            row.imported = false;
+            row.started_at = multi_link_model::Timestamp::from_epoch_ms(
+                r.now.epoch_ms() - (10 - i as i64) * 60_000,
+            )
+            .unwrap();
+            row.last_activity = r.now;
+            row.status_since = Some(r.now);
+            row.status = status;
+            row.state = match status {
+                Status::NeedsYou => State::Waiting,
+                Status::Working => State::Busy,
+                Status::Stuck => State::Stale,
+                Status::Ended => State::Finished,
+                Status::Unknown => State::Unknown,
+                _ => State::Idle,
+            };
+            Row::Session(row)
+        })
+        .collect();
+    r
+}
+
+#[test]
+fn h1_drawn_done_and_idle_are_not_hidden_targets() {
+    use multi_link_model::Status::*;
+    let r = wording_report(&[YourTurn, Idle]);
+    let screen = text(&render(&r, 160, 30, None));
+    assert!(
+        !screen.contains("older session") && !screen.contains("other session"),
+        "{screen}"
+    );
+    assert_eq!(
+        multi_link_tui::selectable_home(&r, &Default::default()).len(),
+        2
+    );
+}
+
+#[test]
+fn h2_h5_counts_follow_menu_order_and_omit_zero_ended() {
+    use multi_link_model::Status::*;
+    let r = wording_report(&[NeedsYou, Working, YourTurn, Idle, Stuck]);
+    let screen = text(&render(&r, 200, 30, None));
+    assert!(
+        screen.contains("1 needs you · 1 working · 1 done · 1 idle · 1 stuck"),
+        "{screen}"
+    );
+    let header = screen.lines().next().unwrap();
+    let positions: Vec<_> = ["need you", "working", "done", "idle", "stuck"]
+        .map(|s| header.find(s).unwrap())
+        .into();
+    assert!(positions.windows(2).all(|p| p[0] < p[1]), "{header}");
+    assert!(!header.contains("or unknown"), "{header}");
+    let r = wording_report(&[Ended, Unknown]);
+    let screen = text(&render(&r, 200, 30, None));
+    assert!(
+        screen
+            .lines()
+            .next()
+            .unwrap()
+            .contains("2 ended or unknown"),
+        "{screen}"
+    );
+}
+
+#[test]
+fn h3_home_urgency_then_newest_start_then_id() {
+    use multi_link_model::Status::*;
+    let mut r = wording_report(&[YourTurn, Working, NeedsYou, Stuck, Working, Idle]);
+    if let multi_link_model::Row::Session(row) = &mut r.repos[0].rows[5] {
+        row.started_at = r.now;
+    }
+    let ids: Vec<_> = multi_link_tui::view::attention(&r.repos[0], r.now)
+        .iter()
+        .map(|r| r.id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "session-2",
+            "session-4",
+            "session-1",
+            "session-3",
+            "session-5",
+            "session-0"
+        ]
+    );
+}
+
+#[test]
+fn h4_one_line_repos_keep_unknown_and_ended_words() {
+    use multi_link_model::Status::*;
+    for (status, words) in [(Unknown, "state unknown"), (Ended, "ended")] {
+        let mut r = wording_report(&[status]);
+        if let multi_link_model::Row::Session(row) = &mut r.repos[0].rows[0] {
+            row.activity.push(multi_link_model::Activity {
+                from: r.now,
+                to: r.now,
+            });
+        }
+        let screen = text(&render(&r, 160, 30, None));
+        assert!(
+            screen
+                .lines()
+                .any(|line| line.contains(&format!("{words} ·"))),
+            "{screen}"
+        );
+    }
+}
+
+#[test]
+fn h6_long_home_repo_name_yields_before_counts() {
+    use multi_link_model::Status::*;
+    let mut r = wording_report(&[Working, YourTurn]);
+    r.repos[0].repo = format!("/synthetic/{}", "long-repository-name".repeat(8));
+    let screen = text(&render(&r, 80, 30, None));
+    let header = screen.lines().nth(4).unwrap();
+    assert!(
+        header.contains('…') && header.contains("1 working · 1 done"),
+        "{header}"
+    );
+}
+
+#[test]
+fn h7_no_stretches_means_no_activity() {
+    let r = wording_report(&[multi_link_model::Status::Working]);
+    let screen = text(&render(&r, 160, 30, None));
+    assert!(screen.contains("no activity in the last 2h"), "{screen}");
+    assert!(!screen.contains("0 stretches"));
+}
+
+#[test]
+fn h5_ended_or_unknown_is_named_only_when_nonzero() {
+    use multi_link_model::Status::*;
+    for (statuses, expected) in [
+        (vec![Working], None),
+        (vec![Ended, Unknown], Some("2 ended or unknown")),
+    ] {
+        let r = wording_report(&statuses);
+        let screen = text(&render(&r, 200, 30, None));
+        let header = screen.lines().next().unwrap();
+        if let Some(expected) = expected {
+            assert!(header.contains(expected), "{header}");
+        } else {
+            assert!(!header.contains("or unknown"), "{header}");
+        }
+    }
+}
+
+/// A session that stopped to ask is idle by its own state; its shown status keeps it a row.
+#[test]
+fn a_session_that_stopped_to_ask_is_a_row_and_keeps_its_box_open() {
+    let mut report = phase6();
+    let mut group = report.repos[0].clone();
+    let mut row = multi_link_tui::view::sessions(&group)
+        .next()
+        .unwrap()
+        .clone();
+    row.state = multi_link_model::State::Idle;
+    row.status = multi_link_model::Status::NeedsYou;
+    row.needs = Some(multi_link_model::Needs::Question);
+    row.children.clear();
+    row.subagents_running = None;
+    row.started_by = None;
+    row.last_activity = report.now;
+    let id = row.id.clone();
+    group.rows = vec![multi_link_model::Row::Session(row)];
+    report.repos = vec![group];
+    let rows = multi_link_tui::view::attention(&report.repos[0], report.now);
+    assert_eq!(rows.iter().map(|r| &r.id).collect::<Vec<_>>(), [&id]);
+    let screen = text(&render(&report, 120, 30, None));
+    assert!(screen.contains("question"), "{screen}");
+    assert!(!screen.contains("other session"), "{screen}");
 }

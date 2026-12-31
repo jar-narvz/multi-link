@@ -50,3 +50,37 @@ fn multibyte_prompt_truncates_to_119_characters_plus_ellipsis() {
         );
     }
 }
+
+#[test]
+fn h10_skill_preamble_is_not_a_prompt_even_between_real_prompts() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("synthetic.jsonl");
+    for (prompts, expected) in [
+        (
+            vec!["Base directory for this skill: /synthetic/skill"],
+            None,
+        ),
+        (
+            vec![
+                "Base directory for this skill: /synthetic/skill",
+                "Owner question",
+                "  Base directory for this skill: /synthetic/other",
+            ],
+            Some("Owner question"),
+        ),
+    ] {
+        let lines = prompts
+            .into_iter()
+            .map(|prompt| {
+                format!(
+                    "{}\n",
+                    json!({"type":"user","sessionId":"synthetic","message":{"content":prompt}})
+                )
+            })
+            .collect::<String>();
+        fs::write(&path, lines).unwrap();
+        let parsed = parse_file(temp.path(), &path, false).unwrap().transcript;
+        assert_eq!(parsed.asked.as_deref(), expected);
+        assert_eq!(parsed.last_asked.as_deref(), expected);
+    }
+}

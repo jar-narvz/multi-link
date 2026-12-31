@@ -976,7 +976,10 @@ fn prompt(content: &Value) -> Option<String> {
         let (_, rest) = reminder.split_once("</system-reminder>")?;
         text = rest.trim_start();
     }
-    if text.is_empty() || text.starts_with('<') {
+    if text.is_empty()
+        || text.starts_with('<')
+        || text.starts_with("Base directory for this skill:")
+    {
         return None;
     }
     Some(multi_link_model::normalize_prompt(text))

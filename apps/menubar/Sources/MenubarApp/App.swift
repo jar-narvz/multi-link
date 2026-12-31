@@ -317,7 +317,7 @@ private struct RepositoryBox: View {
                 }.fixedSize().frame(height: 19)
             }
         }
-        .padding(.horizontal, 6).background(color(palette.background))
+        .padding(.horizontal, block.countsInset).background(color(palette.background))
     }
 
     var body: some View {

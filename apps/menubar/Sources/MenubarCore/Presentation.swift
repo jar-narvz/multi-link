@@ -234,6 +234,8 @@ public struct RepoBlock: Identifiable, Sendable {
     public let step: String?
     public let counts: [StatusCount]
     public let items: [RepoItem]
+    /// Empty counts must not erase a strip of the box's top border.
+    public var countsInset: CGFloat { counts.isEmpty ? 0 : 6 }
 
     /// `now` is the report clock, so an age agrees with the phrases Rust wrote.
     public init(_ repo: Repository, now: String? = nil) {
@@ -321,7 +323,7 @@ public struct RepoBlock: Identifiable, Sendable {
         }
         if ended > 0 {
             result.append(RepoItem(id: repo.repo + ":ended", text:
-                "\(ended) other session\(ended == 1 ? "" : "s") ended", session: nil))
+                "\(ended) \(result.isEmpty ? "" : "other ")session\(ended == 1 ? "" : "s") ended", session: nil))
         }
         if idle > 0 {
             result.append(RepoItem(id: repo.repo + ":idle", text: "\(idle) more idle", session: nil))

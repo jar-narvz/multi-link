@@ -7,7 +7,7 @@
  │ ● claude    claude · no prompt                       working                                   │
  │ ● claude    claude · no prompt                       working                                   │
  │   ⚠ shared checkout: repo-c                                                                    │
- │   active about 1 min in the last 2h, in 0 stretches                                            │
+ │   no activity in the last 2h                                                                   │
  │   last hand-off  Oct 28 · claude handed work to codex · no codex run found                     │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -15,15 +15,15 @@
  │ ✓ project  no PLAN.md                                                                  1 done  │
  │                                                                                                │
  │ ✓ claude    claude · no prompt                       done · 2 min                              │
- │   1 older session, none active in the last 2h · enter shows all · no hand-offs                 │
+ │   no activity in the last 2h · no hand-offs                                                    │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
  │ ✓ repo-a  step 0.4 Parse sample records                                                2 done  │
  │                                                                                                │
+ │ ✓ codex     “CASE-manual: <prompt>”                  done · 13 min                       main  │
  │ ○ claude    “CASE-par-main: <prompt>”                ended                               main  │
  │   └ ✓ codex     “CASE-par-main: <prompt>”            done · 14 min                       main  │
- │ ✓ codex     “CASE-manual: <prompt>”                  done · 13 min                       main  │
  │ ○ claude    “CASE-resume: <prompt>”                  ended                               main  │
  │   1 codex run finished, last 10:58pm                                                           │
  ──────────────────────────────────────────────────────────────────────────────────────────────────

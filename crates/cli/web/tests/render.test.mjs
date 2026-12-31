@@ -33,7 +33,7 @@ for (const name of ['multi-repo', 'open-actions', 'phase9-early', 'phase9-noon',
 test('W-B quiet headers and capped working rows', () => {
   const html = render(multi);
   assert.match(html, /3 sessions ·/);
-  assert.match(html, /\+1 more working · 2 recent/);
+  assert.match(html, /\+1 more working · 2 other/);
   for (const name of ['repo-r']) {
     const repo = multi.repos.find(r => r.name === name);
     for (const row of repo.rows) assert.ok(!html.includes(`data-id="${row.id}"`));
@@ -458,7 +458,7 @@ test('missing or null repo status falls back to existing ranking and counts are 
   }
 });
 
-test('wire family keeps ancestors in closed cards, depths and recent counts', () => {
+test('wire family keeps ancestors in closed cards, depths and ended counts', () => {
   const report = structuredClone(multi);
   const repo = report.repos[0]; report.repos = [repo];
   const base = structuredClone(repo.rows[0]);
@@ -472,7 +472,7 @@ test('wire family keeps ancestors in closed cards, depths and recent counts', ()
   assert.ok(html.includes(`aria-label="${base.harness}, Title c, ${base.phrase}, started by Title p"`));
   assert.match(html, /nest-2/);
   assert.doesNotMatch(html, /\sstyle\s*=/i);
-  assert.match(html, /1 recent/);
+  assert.match(html, /1 ended/);
   assert.ok(!html.includes('data-id="other"'));
 });
 
@@ -597,7 +597,7 @@ test('the closed card names other hidden rows and Show less appears only when it
   assert.doesNotMatch(render(report, {open: allOpen(report)}), /Show less/);
   repo.rows.push(row('i2', 'idle', 'idle'), row('i3', 'idle', 'idle', {folded: true}), row('e', 'ended', 'finished'));
   const closed = render(report);
-  assert.match(closed, /1 more idle<\/div><button[^>]*>1 recent<\/button>/);
+  assert.match(closed, /1 more idle<\/div><button[^>]*>1 ended<\/button>/);
   assert.doesNotMatch(closed, /data-id="(i3|e)"/);
   assert.match(render(report, {open: allOpen(report)}), /Show less/);
 });
@@ -676,4 +676,15 @@ test('Hide prompts removes quoted labels and detail from visible and accessible 
   const visible = render(report, { open: allOpen(report) });
   assert.match(visible, /secret parent/);
   assert.match(visible, /secret nested detail/);
+});
+
+test('H9 fold names ended sessions and other legacy rows accurately', () => {
+  const base = current('multi-repo');
+  const repo = base.repos[0];
+  const row = repo.rows[0];
+  row.state = 'busy'; row.status = 'working'; row.children = [];
+  repo.rows = [row, { ...row, id: 'ended', status: 'ended', state: 'finished' }];
+  assert.match(render({ ...base, repos: [repo] }), />1 ended<\/button>/);
+  repo.rows.push({ ...row, id: 'old-unknown', status: null, state: 'unknown' });
+  assert.match(render({ ...base, repos: [repo] }), />1 ended · 1 other<\/button>/);
 });

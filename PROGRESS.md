@@ -1,11 +1,11 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**29.11g implemented and verified (2026-12-30, Codex):** G1–G7; Rust 937 passed / 0 failed / 2 ignored; web 53/53; Swift 75/75; clippy, fmt, diff and all 13 key runs passed. 29.11h untouched. Pending Claude review, synthetic-home replay, foreground-alert check and closed CPU <= 1.5 % measurement.
+**29.11g, 29.11h and 29.11i done and combined (2026-12-30):** facts, words and order, yellow for sessions that stopped to ask. Rust 959 / 0 failed / 2 ignored; web 54; Swift 77; 13 of 13 key runs; closed CPU 1.14 % + 0.10 % children. Test app built from this code. Waiting for the owner's look.
 **29.11f done (2026-12-30):** one row for running subagents; core owns `subagents_running`.
 **29.11e done (2026-12-30):** at most three idle rows per repo. Open: one Swift test failed once during 29.11c, name not kept.
 
-**HANDOFF (Claude, 2026-12-30): Release 1.23 is in progress; 29.10-29.10c, 29.11b (nested sessions), 29.11c (box colour, 15 min idle, Codex rows) 29.11e (three idle rows) and 29.11f (running subagents) are committed. Next: 29.11d (edge-case review), the owner's checklist, 29.12.**
+**HANDOFF (Claude, 2026-12-30): Release 1.23 is in progress; 29.6 to 29.11i are committed, including the edge-case review 29.11d and its fixes. Next: the owner's checklist, then 29.12.**
 - **Where:** worktree `.claude/worktrees/project-status-roadmap-3a41c9`, branch `claude/project-status-roadmap-3a41c9`.
   Commits after `v1.22` are local only: nothing is pushed or tagged. The owner's installed app is 1.22. Test app and web server are stopped.
 - **Committed and reviewed:** 29.6-29.9, 29.11. One small unreviewed edit: "needs you" before "stuck" in the timeline legend.
@@ -1267,6 +1267,45 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
 
 ## Log (newest first)
 
+### 2026-12-30 — Steps 29.11g, 29.11h, 29.11i combined — Claude (Codex loop; quota OK, 83 % of 5-hour)
+- Did: The three steps ran at the same time (g in this worktree, h and i in their own); h and i were cherry-picked here one commit at a time.
+  Two text conflicts, both two new tests in one place. Combining them showed faults no set had alone, each fixed with a test that failed first
+  (the first one by correcting the test that pinned it):
+  the live header subtracted done from idle twice; a session that stopped to ask was hidden on TUI home as `1 other session`, missing from
+  the live grid, and its repo and card ranked below working ones; menu and TUI placed a family with a running Codex run, or with an
+  undrawn ended session, differently. Rules added as I4 and a note at H3.
+- Changed: `crates/model/{src,tests}/rules.rs`, `crates/core/src/{live,overview}.rs`, `crates/core/tests/{live,wrap_up}.rs`,
+  `crates/cli/src/{menubar,rows}.rs`, `crates/tui/src/{live,view}.rs`, `crates/tui/tests/{home,live}.rs`, `docs/output-schema.md`,
+  `PLAN.md`, six live goldens (idle 6 -> 4), four menubar keys (row order only, checked by comparing them with rows sorted).
+- Verify (nothing else running): `cargo test --workspace --no-fail-fast` 959 passed, 0 failed, 2 ignored; web 54 / 54; Swift 77 / 77;
+  clippy, fmt, diff clean; 13 of 13 key runs; closed CPU over 300 s 1.14 % own + 0.10 % children.
+  Synthetic homes, menu JSON and TUI against an independent oracle, now with blocked and interrupted runs: seeds 41-80, 551 repos,
+  4,342 sessions, 3,257 TUI rows, 3 differences, none a fault (twice the oracle ignored a subagent's finish record in the session's own file;
+  once TUI home puts a repo with only ended sessions last, by design). Live watcher against a fresh scan: 74 of 74 rounds on this
+  code, 178 of 178 just before the last ordering fixes. 33 hand-made scenarios looked at on menu, TUI and web before those ordering fixes.
+- Review: Codex on Claude's first fixes: 3 findings (repo tier, live card order, a test that failed outside some time zones), all accepted and
+  fixed. The fixes for those three and the ended-last rule were not reviewed again.
+- Gotchas: `state` keeps its old meaning, so new code that picks or ranks rows must read `status`. Not tested: real sleep / wake, clock change,
+  long-run memory, web reconnect after a server stop. One unreadable transcript still blanks the whole report (also in 1.22; backlog).
+
+### 2026-12-30 — Step 29.11i: A session that stopped to ask you is "needs you" — Codex
+- Did: The last `wrap_up` call of a turn with `blocked: true` is kept with the turn's end time; a live session whose own status is done then
+  becomes `needs_you` / `question` with the asked text. Any later prompt, message or notification clears it. `state` unchanged.
+- Changed: `crates/claude/src/lib.rs`, `crates/claude/tests/wrap_up.rs`, `crates/core/src/sessions.rs`, `crates/core/tests/wrap_up.rs`, `docs/output-schema.md`.
+- Verify (its own worktree, two other runs competing for the Mac): 4 new tests failed first, then passed; web 52 / 52; keys 13 / 13; clippy, fmt clean.
+  Workspace 922 passed, 5 failed, 2 ignored (jump, process and apply tests in unchanged code, each passed alone) and 3 Swift watcher timing
+  issues. All green in the combined run above.
+- Review: Claude: accepted, no finding in the diff; the surfaces that still read `state` were found when combining (I4).
+
+### 2026-12-30 — Step 29.11h: Same words and order on every surface — Codex
+- Did: H1-H10: hidden counts, one row order in `rules.rs`, count order, status words, header cuts, activity sentence, menu box line, web fold
+  words, skill preambles skipped as prompts.
+- Changed: `crates/{model,claude,codex,cli,tui}/**`, `crates/cli/web/**`, `apps/menubar/{Sources,Tests}/**`, board 27, README.md, docs/reference.md,
+  TUI goldens and the phase 29 key (row order only).
+- Verify (its own worktree, two other runs competing): workspace 934 passed, 2 failed, 2 ignored (one jump test passed alone, one still failed
+  alone there); web 53 / 53; Swift 77 / 77; keys 13 / 13; clippy, fmt clean. All green in the combined run above.
+- Review: Claude: accepted; changed goldens read by hand; the phase 29 key holds the same facts in a new order.
+
 ### 2026-12-30 — Step 29.11g: Facts the review found wrong — Codex
 - Did: Read AGENTS.md and Step 29.11g. Wrote and observed failing G1–G6 regressions before their fixes.
   Split watch report emission from phrase-free pacing; rendered subagent ages use an ordinary wire `phrase`.
@@ -1562,8 +1601,9 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
    right: Timestamp(2026-12-30 10:00:00.0 +00:00:00)
   test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 92 filtered out; finished in 0.00s
   ```
-- Review: Pending Claude, per AGENTS.md. Author checked the changed code and scope; no independent review
-  claimed. Claude owns the same synthetic homes again, closed CPU <= 1.5 %, and G7’s real foreground-alert check.
+- Review: Claude, 2026-12-30: accepted, no finding in the diff. G1 (minutes 10, 11, 12 equal to a fresh scan), G2 (4 of 4 short runs
+  notified with the menu closed), G3 (no leak in the real page), G4 (36 of 36 home rows open themselves) replayed on synthetic homes.
+  G7's alert was not looked at. One test assumed UTC and failed on this Mac; fixed when combining.
 - Gotchas: Earlier overlapping checks hit executable-not-found errors and child-start timeouts; initial Swift
   runs reported 6 and then 19 issues. The final serial Verify above passed every command, including the exact
   requested Swift command. No remaining automated failures. No production agent directories written.

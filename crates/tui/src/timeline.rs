@@ -790,13 +790,6 @@ impl RepoScene<'_> {
         let h = p.buf.area.height;
         let t = self.options.theme;
         let clock = |ms| self.clock(ms);
-        let title = format!("Sessions in {}", basename(self.group.repo.as_str()));
-        p.put(1, 0, &title, t.text, t.screen);
-        if h > 0 {
-            for x in 1..(1 + Span::raw(&title).width() as u16).min(w) {
-                p.buf[(x, 0)].modifier.insert(Modifier::BOLD);
-            }
-        }
         let period = period(window);
         let range = if o.fitted {
             match (first, last) {
@@ -816,6 +809,16 @@ impl RepoScene<'_> {
             )
         };
         let rx = w.saturating_sub(range.chars().count() as u16 + 1);
+        let title = crate::graph::cut(
+            &format!("Sessions in {}", basename(self.group.repo.as_str())),
+            usize::from(rx.saturating_sub(3)),
+        );
+        p.put(1, 0, &title, t.text, t.screen);
+        if h > 0 {
+            for x in 1..(1 + Span::raw(&title).width() as u16).min(w) {
+                p.buf[(x, 0)].modifier.insert(Modifier::BOLD);
+            }
+        }
         p.text(
             Span::raw(&title).width() as u16 + 3,
             0,

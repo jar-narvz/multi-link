@@ -1,14 +1,14 @@
- All repos · last 2h   ● 2 working   ✓ 2 done · ◌ 2 idle · 0 done or unknown   3 repos · 2 hand-offs       ◆ 1 need you
+ All repos · last 2h   ◆ 1 need you · ● 2 working   ✓ 2 done · ◌ 2 idle   3 repos · 2 hand-offs
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ ● repo-p  step 6.3 Show prompts on the home screen                               1 needs you · 1 idle · 1 working  │
+ │ ● repo-p  step 6.3 Show prompts on the home screen                               1 needs you · 1 working · 1 idle  │
  │                                                                                                                    │
  │ ◆ claude    “Draft the release notes, then wait for my…”       approve · 29 h                                main  │
  │ ● claude    step 6.3                                           working · 5 min                               main  │
  │   1 codex run finished, last 9:31pm                                                                                │
  │ ◌ codex     “Summarise the failing tests in the CI log.”       idle · 41 min                                       │
- │   1 other session, 1 active in the last 2h · enter shows all                                                       │
+ │   active about 19 min in the last 2h, in 5 stretches                                                               │
  │   last hand-off  9:25pm · claude handed step 6.3 to codex · codex done                                             │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
@@ -22,10 +22,10 @@
  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │ ✓ repo-r  step 2.4 Fix the date parser                                                            2 done · 1 idle  │
  │                                                                                                                    │
- │ ◌ claude    “Can we recheck the export at 9?”                  idle · 57 min                                 main  │
  │ ✓ claude    “Let's pick back up. Where do we stand after…”     done · 1 min                                  main  │
  │   └ ✓ codex     “Run the unit tests and fix the…” · likely     done · 1 min                                        │
- │   2 other sessions, 2 active in the last 2h · enter shows all                                                      │
+ │ ◌ claude    “Can we recheck the export at 9?”                  idle · 57 min                                 main  │
+ │   active about 18 min in the last 2h, in 4 stretches                                                               │
  │   last hand-off  10:23pm · claude handed work to codex · codex done                                                │
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 

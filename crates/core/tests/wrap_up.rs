@@ -45,6 +45,8 @@ fn blocked_done_session_needs_you_without_changing_legacy_state() {
                 session.status_since,
                 Some(Timestamp::parse("2026-12-30T10:02:00Z").unwrap())
             );
+            // The live grid picks cards by the shown status: idle state, yellow card.
+            assert!(multi_link_core::live::is_card(session));
             // Subagent activity must not replace a question with working.
             let agents = projects.join("main/subagents");
             fs::create_dir_all(&agents).unwrap();

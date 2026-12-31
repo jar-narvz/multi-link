@@ -195,7 +195,10 @@ pub fn attention_depth(group: &RepoGroup, now: Timestamp) -> Vec<(&SessionRow, u
                 && (rank(r.state) < 3
                     || matches!(
                         r.status,
-                        multi_link_model::Status::YourTurn | multi_link_model::Status::Idle
+                        // A session that stopped to ask keeps its own idle state.
+                        multi_link_model::Status::NeedsYou
+                            | multi_link_model::Status::YourTurn
+                            | multi_link_model::Status::Idle
                     )
                     // Raised to working while its own state stays idle.
                     || r.subagents_running.is_some()
@@ -204,7 +207,12 @@ pub fn attention_depth(group: &RepoGroup, now: Timestamp) -> Vec<(&SessionRow, u
                         .any(|c| multi_link_model::rules::row_visible(c, now)))
         })
         .collect();
-    rows.sort_by_key(|r| (rank(r.state), r.started_at, &r.id));
+    rows.sort_by(|a, b| {
+        multi_link_model::rules::dashboard_order(
+            (a.status, a.started_at, &a.id),
+            (b.status, b.started_at, &b.id),
+        )
+    });
     let inputs: Vec<_> = rows
         .iter()
         .map(|r| {
@@ -418,6 +426,7 @@ pub fn outcome(link: &Link, report: &OverviewReport) -> String {
 
 fn prompt_label(s: &str) -> bool {
     !s.trim().is_empty()
+        && !s.trim_start().starts_with("Base directory for this skill:")
         && !s
             .trim_start()
             .starts_with("Background (from the session that started this one):")

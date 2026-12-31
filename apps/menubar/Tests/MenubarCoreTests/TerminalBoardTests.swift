@@ -126,12 +126,12 @@ private func terminalRow(_ id: String, status: String, tool: String = "claude",
         ]),
         terminalRow("other", status: "ended", tool: "codex"),
     ]))
-    #expect(block.items.map(\.text) == ["2 other sessions ended"])
+    #expect(block.items.map(\.text) == ["2 sessions ended"])
     #expect(block.items.compactMap(\.session).isEmpty)
     #expect(block.items.allSatisfy { $0.action == nil })
     #expect(block.counts.map(\.text) == ["7 working"])
     let lone = RepoBlock(try terminalRepo([terminalRow("ended", status: "ended")]))
-    #expect(lone.items.map(\.text) == ["1 other session ended"])
+    #expect(lone.items.map(\.text) == ["1 session ended"])
 }
 
 @Test func terminalFinishedSummaryRetainsHeuristicAndLikelyMatches() throws {
@@ -290,4 +290,21 @@ private func terminalRow(_ id: String, status: String, tool: String = "claude",
     #expect(model.blocks[0].items.last?.phrase == "working · 3 min")
     // `running` is the legacy busy flag; a session kept working by subagents is not idle.
     #expect(model.iconText == "ml")
+}
+
+@Test func h8EndedSummaryHasOtherOnlyWhenSomethingElseIsDrawn() throws {
+    let lone = RepoBlock(try terminalRepo([terminalRow("ended", status: "ended")]))
+    #expect(lone.items.map(\.text) == ["1 session ended"])
+    let several = RepoBlock(try terminalRepo([terminalRow("a", status: "ended"), terminalRow("b", status: "ended")]))
+    #expect(several.items.map(\.text) == ["2 sessions ended"])
+    let mixed = RepoBlock(try terminalRepo([terminalRow("work", status: "working"), terminalRow("ended", status: "ended")]))
+    #expect(mixed.items.last?.text == "1 other session ended")
+}
+
+@Test func h8EmptyCountsLeaveNoHeaderCutout() throws {
+    let json = #"{"repo":"/synthetic","name":"synthetic","tier":"recent","last_activity":"now","statuses":{},"rows":[]}"#
+    let empty = try JSONDecoder().decode(Repository.self, from: Data(json.utf8))
+    #expect(RepoBlock(empty).countsInset == 0)
+    let counted = RepoBlock(try terminalRepo([terminalRow("working", status: "working")]))
+    #expect(counted.countsInset == 6)
 }

@@ -1461,3 +1461,32 @@ fn round2_deep_compact_links_keep_recognisable_words_before_column_42() {
         assert_eq!(b[(77, 14)].symbol(), "┃");
     }
 }
+
+#[test]
+fn h6_repo_header_reserves_the_window_before_fitting_a_long_name() {
+    let mut r = report();
+    let repo = format!("/synthetic/{}", "long-repository-name".repeat(8));
+    r.repos[0].repo = repo.clone();
+    let window = TimeWindow::default_for(&r);
+    let mut b = Buffer::empty(Rect::new(0, 0, 100, 40));
+    render_repo(
+        &r,
+        &links(&r),
+        &repo,
+        window,
+        Some(0),
+        &options(),
+        b.area,
+        &mut b,
+    );
+    let screen = text(&b);
+    let header = screen.lines().next().unwrap();
+    assert!(header.contains('…'), "{header}");
+    assert!(header.contains("last 2h"), "{header}");
+    let range_x = header.find("last 2h").unwrap() as u16;
+    assert!(
+        !b[(range_x, 0)]
+            .modifier
+            .contains(ratatui::style::Modifier::BOLD)
+    );
+}

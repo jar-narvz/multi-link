@@ -320,8 +320,10 @@ function card(repo, open, hidePrompts, now) {
   // `selected` is the closed card; an open one shows every row.
   const shown = isOpen ? repo.rows : repo.rows.filter(row => selected.has(row));
   const moreWorking = working.filter(row => !selected.has(row)).length;
-  const recent = repo.rows.filter(row => row.folded !== true && !active(row) && !selected.has(row)).length;
-  const label = [moreWorking ? `+${moreWorking} more working` : '', recent ? `${recent} recent` : ''].filter(Boolean).join(' · ');
+  const hidden = repo.rows.filter(row => row.folded !== true && !active(row) && !selected.has(row));
+  const ended = hidden.filter(row => row.status === 'ended' || (row.status == null && row.state === 'finished')).length;
+  const other = hidden.length - ended;
+  const label = [moreWorking ? `+${moreWorking} more working` : '', ended ? `${ended} ended` : '', other ? `${other} other` : ''].filter(Boolean).join(' · ');
   const idleCount = isOpen ? 0 : repo.rows.filter(row => row.folded === true).length;
   const idleFold = idleCount ? `<div class="idle-fold">${idleCount} more idle</div>` : '';
   const button = !hasActive ? '' : isOpen

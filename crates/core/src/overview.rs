@@ -225,9 +225,15 @@ pub fn build(
                     ))
             });
 
-            let tier = if members.iter().any(|s| s.state == State::Waiting) {
+            // The shown status can outrank the session's own state (29.11f, 29.11i).
+            let tier = if members.iter().any(|s| {
+                s.state == State::Waiting || s.status == multi_link_model::Status::NeedsYou
+            }) {
                 Tier::Waiting
-            } else if members.iter().any(|s| s.state == State::Busy) {
+            } else if members
+                .iter()
+                .any(|s| s.state == State::Busy || s.status == multi_link_model::Status::Working)
+            {
                 Tier::Busy
             } else {
                 Tier::Other
@@ -797,6 +803,38 @@ mod tests {
         // A stale-only group is `other`.
         let stale = run(vec![claude("s", "/r", State::Stale, 0)], vec![]);
         assert_eq!(stale.repos[0].tier, Tier::Other);
+    }
+
+    #[test]
+    fn repos_rank_by_the_shown_status_when_it_outranks_the_state() {
+        use multi_link_model::Status;
+        let mut asked = claude("q", "/asked", State::Idle, 1);
+        asked.status = Status::NeedsYou;
+        let mut agents = claude("s", "/subagents", State::Idle, 3);
+        agents.status = Status::Working;
+        let report = run(
+            vec![
+                claude("i", "/idle", State::Idle, 9),
+                agents,
+                claude("b", "/busy", State::Busy, 2),
+                asked,
+            ],
+            vec![],
+        );
+        let groups: Vec<_> = report
+            .repos
+            .iter()
+            .map(|g| (g.repo.as_str(), g.tier))
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                ("/asked", Tier::Waiting),
+                ("/subagents", Tier::Busy),
+                ("/busy", Tier::Busy),
+                ("/idle", Tier::Other)
+            ]
+        );
     }
 
     #[test]

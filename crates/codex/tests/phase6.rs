@@ -284,3 +284,43 @@ fn matching_abort_closes_only_the_current_turn_and_is_not_completion() {
         Value::Null
     );
 }
+
+#[test]
+fn h10_skill_preamble_is_skipped_for_event_and_response_prompts() {
+    for response_items in [false, true] {
+        for real_prompt in [false, true] {
+            let temp = tempfile::tempdir().unwrap();
+            let path = temp.path().join("rollout-synthetic.jsonl");
+            let preamble = "  Base directory for this skill: /synthetic/skill";
+            let message = |text: &str| {
+                if response_items {
+                    response("user", &[text])
+                } else {
+                    json!({"type":"event_msg","timestamp":"2026-11-03T06:00:02Z","payload":{"type":"user_message","message":text}})
+                }
+            };
+            let mut records = vec![
+                json!({"type":"session_meta","payload":{"id":"synthetic","cwd":"/synthetic"}}),
+                event("task_started", "real", 1),
+                message(preamble),
+            ];
+            if real_prompt {
+                records.push(message("Owner question"));
+            }
+            records.extend([message(preamble), event("task_complete", "real", 3)]);
+            fs::write(
+                &path,
+                records.iter().map(|v| format!("{v}\n")).collect::<String>(),
+            )
+            .unwrap();
+            let rollout = parse_file(temp.path(), &path, &mut Vec::new())
+                .unwrap()
+                .unwrap();
+            let expected = real_prompt.then_some("Owner question");
+            assert_eq!(rollout.asked.as_deref(), expected);
+            assert_eq!(rollout.last_asked.as_deref(), expected);
+            let (_, turns) = multi_link_codex::read_details(&path).unwrap();
+            assert_eq!(turns[0].prompt.as_deref(), expected);
+        }
+    }
+}
