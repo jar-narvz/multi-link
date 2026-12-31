@@ -271,14 +271,17 @@ fn project_with_repos(
             rows,
         });
     }
-    let rank = |tier| match tier {
-        "waiting" => 0,
-        "busy" => 1,
+    use multi_link_model::Status;
+    let rank = |repo: &Repo| match (repo.tier, repo.status) {
+        ("waiting", _) => 0,
+        ("busy", _) => 1,
+        // Nothing left to follow up: last, as on the terminal's home.
+        (_, Status::Ended | Status::Unknown) => 3,
         _ => 2,
     };
     report.repos.sort_by(|a, b| {
-        rank(a.tier)
-            .cmp(&rank(b.tier))
+        rank(a)
+            .cmp(&rank(b))
             .then_with(|| b.last_activity.cmp(&a.last_activity))
             .then_with(|| a.repo.cmp(&b.repo))
     });
@@ -1731,10 +1734,15 @@ mod tests {
         };
         let mut asked = make("/asked", Status::NeedsYou);
         asked.last_activity = Timestamp::from_epoch_ms(now.epoch_ms() - 600_000).unwrap();
+        // Older than the ended one, and still listed before it.
+        let mut quiet = make("/idle", Status::Idle);
+        quiet.last_activity = Timestamp::from_epoch_ms(now.epoch_ms() - 1_800_000).unwrap();
         let sessions = [
+            make("/ended", Status::Ended),
             make("/works", Status::Working),
             asked,
             make("/done", Status::YourTurn),
+            quiet,
         ];
         let report = project_with_rows(now, &sessions, |repo| {
             Ok(json!({"sections":[{"name":"recent","rows":[
@@ -1751,7 +1759,9 @@ mod tests {
             [
                 ("/asked", "waiting"),
                 ("/works", "busy"),
-                ("/done", "other")
+                ("/done", "other"),
+                ("/idle", "other"),
+                ("/ended", "other")
             ]
         );
         assert_eq!(report.waiting, 0, "the legacy count keeps its meaning");

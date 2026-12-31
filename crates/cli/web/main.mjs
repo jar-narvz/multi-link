@@ -12,11 +12,14 @@ try {
   if (Array.isArray(paths)) open = new Set(paths.filter(path => typeof path === 'string'));
 } catch { /* Invalid or unavailable storage uses the default collapsed view. */ }
 
-function savePreferences() {
+// Saved one at a time: opening a card must never write this tab's old Hide prompts over another tab's.
+function saveHidePrompts() {
   try {
     if (hidePrompts) localStorage.setItem(hideKey, '1');
     else localStorage.removeItem(hideKey);
   } catch { /* Preferences still work for this tab. */ }
+}
+function saveOpen() {
   try { localStorage.setItem(openKey, JSON.stringify([...open])); } catch { /* As above. */ }
 }
 
@@ -60,13 +63,21 @@ page.addEventListener('click', event => {
     void copyId(button);
     return;
   }
-  if (button.id === 'hide-prompts') hidePrompts = !hidePrompts;
-  else if (button.dataset.repo != null) {
+  if (button.id === 'hide-prompts') {
+    hidePrompts = !hidePrompts;
+    saveHidePrompts();
+  } else if (button.dataset.repo != null) {
     const path = button.dataset.repo;
     if (open.has(path)) open.delete(path);
     else open.add(path);
+    saveOpen();
   } else return;
-  savePreferences();
+  draw();
+});
+// `storage` fires only in the other tabs; a null key means storage was cleared.
+window.addEventListener('storage', event => {
+  if (event.key !== hideKey && event.key !== null) return;
+  hidePrompts = event.key === hideKey && event.newValue === '1';
   draw();
 });
 document.querySelector('#close-copy').addEventListener('click', () => {

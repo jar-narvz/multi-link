@@ -215,6 +215,7 @@ private func terminalRow(_ id: String, status: String, tool: String = "claude",
     let block = RepoBlock(try terminalRepo([terminalRow("parent", status: "your_turn", children: [run])]))
     let child = try #require(block.items.last?.session)
     #expect(child.title == "step 29.11c · likely")
+    #expect(child.titleText == "step 29.11c" && child.titleSuffix == " · likely")
     #expect(child.symbol == "✓")
     #expect(child.depth == 1)
     #expect(child.nested)

@@ -304,42 +304,6 @@
       ]
     },
     {
-      "status": "unknown",
-      "statuses": {
-        "needs_you": 0,
-        "your_turn": 0,
-        "working": 0,
-        "stuck": 0,
-        "idle": 0
-      },
-      "repo": "/home/dev/repo-p9m",
-      "name": "repo-p9m",
-      "tier": "other",
-      "last_activity": "2026-11-09T10:32:30.000Z",
-      "step": null,
-      "rows": [
-        {
-          "section": "recent",
-          "status": "unknown",
-          "needs": null,
-          "detail": null,
-          "status_since": null,
-          "id": "95000003-0000-4000-8000-000095000003",
-          "harness": "claude",
-          "label": "step 7.1",
-          "step": "7.1",
-          "state": "unknown",
-          "phrase": "state unknown",
-          "asked": "Synthetic lane parent 3.",
-          "said": null,
-          "openable": false,
-          "opens": null,
-          "children": [],
-          "handoffs": []
-        }
-      ]
-    },
-    {
       "status": "your_turn",
       "statuses": {
         "needs_you": 0,
@@ -424,6 +388,42 @@
               "match": "exact"
             }
           ],
+          "handoffs": []
+        }
+      ]
+    },
+    {
+      "status": "unknown",
+      "statuses": {
+        "needs_you": 0,
+        "your_turn": 0,
+        "working": 0,
+        "stuck": 0,
+        "idle": 0
+      },
+      "repo": "/home/dev/repo-p9m",
+      "name": "repo-p9m",
+      "tier": "other",
+      "last_activity": "2026-11-09T10:32:30.000Z",
+      "step": null,
+      "rows": [
+        {
+          "section": "recent",
+          "status": "unknown",
+          "needs": null,
+          "detail": null,
+          "status_since": null,
+          "id": "95000003-0000-4000-8000-000095000003",
+          "harness": "claude",
+          "label": "step 7.1",
+          "step": "7.1",
+          "state": "unknown",
+          "phrase": "state unknown",
+          "asked": "Synthetic lane parent 3.",
+          "said": null,
+          "openable": false,
+          "opens": null,
+          "children": [],
           "handoffs": []
         }
       ]

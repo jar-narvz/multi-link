@@ -1553,3 +1553,62 @@ fn a_session_that_stopped_to_ask_is_a_row_and_keeps_its_box_open() {
     assert!(screen.contains("question"), "{screen}");
     assert!(!screen.contains("other session"), "{screen}");
 }
+
+#[test]
+fn k3_a_long_title_without_spaces_keeps_its_start() {
+    let mut r = wording_report(&[multi_link_model::Status::Working]);
+    for (title, start) in [
+        ("日本語のとても長いタイトル".repeat(12), "日本語のとても"),
+        (
+            format!("https://example.test/{}", "a".repeat(200)),
+            "https://example",
+        ),
+        (format!("<img src=x{}", "y".repeat(200)), "<img src=xyyy"),
+    ] {
+        let multi_link_model::Row::Session(row) = &mut r.repos[0].rows[0] else {
+            panic!()
+        };
+        row.title = Some(title);
+        let screen = text(&render(&r, 100, 30, None)).replace(' ', "");
+        assert!(screen.contains(&start.replace(' ', "")), "{screen}");
+    }
+}
+
+#[test]
+fn k5_the_end_of_the_list_is_reachable() {
+    let r = wording_report(&[multi_link_model::Status::Idle; 8]);
+    let last = 2; // Three idle rows are drawn.
+    let screen = text(&render(&r, 90, 12, Some(last)));
+    assert!(screen.contains("5 more idle"), "{screen}");
+    assert!(screen.contains('╰'), "{screen}");
+}
+
+#[test]
+fn k6_a_narrow_box_keeps_its_repo_name() {
+    use multi_link_model::Status::*;
+    let mut r = wording_report(&[NeedsYou, Working, YourTurn, Stuck, Idle]);
+    r.repos[0].repo = "/synthetic/my-website-project".into();
+    for (width, counts) in [
+        (40, "1 needs you"),
+        (52, "1 needs you · 1 working"),
+        (100, "1 idle · 1 stuck"),
+    ] {
+        let screen = text(&render(&r, width, 30, None));
+        let header = screen.lines().nth(4).unwrap();
+        assert!(header.contains("my-website-"), "{width}: {header}");
+        assert!(header.contains(counts), "{width}: {header}");
+    }
+}
+
+#[test]
+fn k7_zero_counts_leave_a_narrow_top_line_first() {
+    let r = wording_report(&[multi_link_model::Status::Idle; 3]);
+    let narrow = text(&render(&r, 80, 30, None));
+    let line = narrow.lines().next().unwrap();
+    assert!(
+        line.contains("3 idle") && !line.contains("0 working"),
+        "{line}"
+    );
+    let wide = text(&render(&r, 200, 30, None));
+    assert!(wide.lines().next().unwrap().contains("0 working"));
+}

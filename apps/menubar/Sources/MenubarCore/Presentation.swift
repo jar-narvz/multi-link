@@ -146,6 +146,11 @@ public struct RowPresentation: Identifiable, Sendable {
         }
         return String(labelSuffix.dropFirst(labelSuffix.hasPrefix(" · ") ? 3 : 0))
     }
+    /// A guess always says so: only `titleText` may be cut.
+    public var titleSuffix: String {
+        isChild && title.hasSuffix(" · likely") ? " · likely" : ""
+    }
+    public var titleText: String { String(title.dropLast(titleSuffix.count)) }
     public var toolColumn: String { (isChild ? "└ " : "") + (toolName ?? "") }
     public let labelSuffix: String
 

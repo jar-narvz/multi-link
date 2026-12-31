@@ -200,6 +200,10 @@ pub fn fit(text: &str, width: usize) -> String {
             end = index;
         }
     }
+    // No space to cut at, or one so early that most of the width would stay empty.
+    if Span::raw(text[..end].trim_end()).width() * 2 < width {
+        return crate::graph::cut(text, width);
+    }
     let mut prefix = text[..end].trim_end();
     while let Some(trimmed) = prefix
         .strip_suffix('·')
@@ -399,7 +403,13 @@ pub fn render_home_with_options(
     let footer_rows = if o.hide_footer { 0 } else { 2 };
     let body_height = h.saturating_sub(3 + footer_rows);
     let offset = cursor.line.map_or(0, |sy: u16| {
-        sy.saturating_sub(body_height.saturating_sub(1))
+        let row_last = sy.saturating_sub(body_height.saturating_sub(1));
+        // Nothing below the last target can be selected, so show the end with it.
+        if cursor.requested.map(|index| index + 1) == Some(cursor.index) {
+            row_last.max((y + 1).saturating_sub(body_height)).min(sy)
+        } else {
+            row_last
+        }
     });
     for dy in 0..body_height {
         if offset + dy >= body.area.height {
@@ -493,7 +503,10 @@ fn draw_group(
         view::status_glyph(status),
         t.text_style(t.status_color(status), bg),
     );
-    let count_width = spans_width(&count_spans(&counted, t, bg)) as u16;
+    // H6 and K6: a long name yields to the counts, but never below 12 cells.
+    let name_min = Span::raw(name).width().min(12) as u16;
+    let counts = counts_fit(&counted, w.saturating_sub(11 + name_min), t, bg);
+    let count_width = spans_width(&counts) as u16;
     let name_budget = if card && count_width > 0 {
         w.saturating_sub(11 + count_width)
     } else {
@@ -508,7 +521,7 @@ fn draw_group(
     );
     let px = 7 + Span::raw(&name).width() as u16;
     if card {
-        draw_counts_and_plan(body, y, g, &counted, o, bg, px);
+        draw_counts_and_plan(body, y, g, counts, o, bg, px);
         y += 2;
         let sx = status_column(w, &rows, report, o);
         let mut pending_fold: Option<(&SessionRow, usize)> = None;
@@ -756,17 +769,42 @@ fn count_spans(
     counts
 }
 
+/// The counts that fit, dropping the least urgent status first.
+fn counts_fit(
+    rows: &[(multi_link_model::Status, multi_link_model::Timestamp)],
+    width: u16,
+    t: Theme,
+    bg: Color,
+) -> Vec<Span<'static>> {
+    use multi_link_model::Status;
+    let mut rows = rows.to_vec();
+    let mut spans = count_spans(&rows, t, bg);
+    for status in [
+        Status::Idle,
+        Status::YourTurn,
+        Status::Stuck,
+        Status::Working,
+        Status::NeedsYou,
+    ] {
+        if spans_width(&spans) <= usize::from(width) {
+            break;
+        }
+        rows.retain(|(s, _)| *s != status);
+        spans = count_spans(&rows, t, bg);
+    }
+    spans
+}
+
 fn draw_counts_and_plan(
     body: &mut Buffer,
     y: u16,
     g: &RepoGroup,
-    rows: &[(multi_link_model::Status, multi_link_model::Timestamp)],
+    counts: Vec<Span<'static>>,
     o: &HomeOptions<'_>,
     bg: Color,
     px: u16,
 ) {
     let (w, t) = (body.area.width, o.theme);
-    let counts = count_spans(rows, t, bg);
     let rw = spans_width(&counts) as u16;
     let rx = w.saturating_sub(4 + rw);
     if rx > px + 3 {
@@ -1044,7 +1082,7 @@ fn draw_header(screen: &mut Buffer, report: &OverviewReport, o: &HomeOptions<'_>
         t.working,
         false,
         1,
-        5,
+        if n(Status::Working) > 0 { 5 } else { 0 },
     );
     let warnings: usize = report.repos.iter().map(|g| g.concurrency.len()).sum();
     if warnings > 0 {
@@ -1061,7 +1099,7 @@ fn draw_header(screen: &mut Buffer, report: &OverviewReport, o: &HomeOptions<'_>
         t.done,
         false,
         4,
-        3,
+        if n(Status::YourTurn) > 0 { 3 } else { 0 },
     );
     if n(Status::Idle) > 0 {
         add(format!("◌ {} idle", n(Status::Idle)), t.ended, false, 4, 2);

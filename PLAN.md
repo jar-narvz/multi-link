@@ -4722,6 +4722,34 @@ Decisions (they replace V2-V5 where they differ):
   single quotes, unset, value with `$`, subshell, outside the allowed folders). Workspace, web, Swift, clippy, fmt, 13 key runs.
   Claude: a real hand-off with a `$S` log path shows format A, and the owner clicks it.
 
+### Step 29.11k — Last check before release (Claude-only while Codex is LOW, after 29.11j)
+- Owner, 2026-12-30: one final in-depth check of everything on made-up repos with adversarial review, fix what matters, then docs and publish.
+- Two fresh reviewers (core; screens) and seeds 81-140 (826 repos, 6,610 sessions). Accepted from the screens review and the seeds:
+  - **K1** Web: opening a card in one tab must never turn Hide prompts off. Each preference is written alone; other tabs follow a change.
+  - **K2** Menu and web: ` · likely` never gets cut off by a long title (29.11c B7).
+  - **K3** Terminal: a long title without a usable space is cut by character, not to a bare `…`.
+  - **K4** Web: the empty page and the footer state the real rule (finished sessions hide after 60 min).
+  - **K5** Terminal: with the last target selected, the end of the list is on screen when it fits below that row.
+  - **K6** Terminal: a narrow box keeps 12 cells of its repo name (or the whole name) and drops counts instead: idle, done, stuck, working, needs you.
+  - **K7** Terminal: when the top line is too narrow, counts of zero go first. Wide screens keep today's line.
+  - **K8** Menu and web: repos with only ended or unknown sessions come last, as in the terminal.
+- Accepted from the core review (**Codex implements these after its reset; Claude wrote K1-K8, so Codex reviews those**):
+  - **K9** A redirect log is evidence for a hand-off only if the run named in it started from 5 s before to 60 s after that hand-off (a resume: the resumed id, as
+    today). If its rollout is missing, today's rule stays. When several hand-offs name one non-append file, only the latest may use it. Never `exact` for a wrong run.
+  - **K10** An invocation a forked session inherited is not its own: it never places a run under the fork and never sends an alert. It may stay in `links`.
+    The original session keeps the run, whichever id sorts first. `known` in the watcher never mixes two links of one invocation.
+  - **K11** A hand-off already done at the baseline never alerts later in that watcher's life, also when someone continues that Codex session.
+  - **K12** Yellow stays until a real answer: a local-command echo or an `isMeta` user record alone does not clear a blocking question; an `isMeta` record followed by an
+    assistant record does. The project's own `is_turn` rule decides.
+  - **K13** One unreadable or misplaced path (transcript, subagent file, project folder, Codex day folder, a file where a folder belongs) costs only itself; it is reported
+    like an unreadable rollout. Only regular files are opened as session records, so a FIFO cannot hang the scan.
+  - **K14** `$NAME` paths: `codex ... > $S/a.log 2>&1 &` is read (the launch's own `&` changes nothing before it); a background list before the launch still refuses. `exit` and
+    `wait` without `-p` join the allow list. An unquoted heredoc body with `$((` or `$[` refuses. Only space, tab and newline split words.
+  - Backlog, not this release: a change to only the redirect log reaches an open menu after up to about 60 s (it corrects itself).
+- Files: `crates/{claude,codex,core,hook,model}/{src,tests}/**` (K9-K14), `crates/cli/web/{main.mjs,app.mjs,app.css,tests/**}`, `docs/boards/board27-mockup-t.html`, `apps/menubar/{Sources,Tests}/**`, `crates/tui/{src,tests}/**`,
+  `crates/cli/{src,tests}/**`, `fixtures/expected/**`, `docs/output-schema.md`, `PROGRESS.md`, plus what the core findings name.
+- Verify: a failing test first per item; workspace, web, Swift, clippy, fmt, 13 key runs; seeds 81-140 with no repo-order difference; closed CPU ≤ 1.5 %.
+
 ### Step 29.12 — Real check, docs, Release 1.23 (Claude)
 - Files: `README.md`, `docs/{design,reference}.md`, `docs/history/phase29-check.md`, `apps/menubar/Info.plist`,
   `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`

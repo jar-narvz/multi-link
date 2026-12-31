@@ -71,7 +71,7 @@ test('real said wins for Codex only, hidden prompts omitted and HTML escaped', (
   assert.ok(!html.includes('Claude question')); assert.ok(!html.includes('Codex question'));
   assert.ok(!/\s(?:style|onclick)=/.test(html));
 });
-test('empty report', () => assert.match(render({ repos: [], waiting: 0 }), /No sessions in the last 2 hours/));
+test('empty report', () => assert.match(render({ repos: [], waiting: 0 }), /No recent sessions/));
 test('shortest columns and leftmost ties', () => {
   assert.deepEqual(place([3, 9, 1, 4, 1, 1], 3), [[0, 4, 5], [1], [2, 3]]);
   assert.deepEqual(place([2, 2, 2], 2), [[0, 2], [1]]);
@@ -115,7 +115,7 @@ test('Codex top-level said is escaped and waiting count clears on an empty recov
   const state = reduce(reduce({}, report, 0), { error: 'failed' }, 1000);
   const recovered = reduce(state, { repos: [], waiting: 0, running: false }, 2000);
   assert.equal(title(recovered), 'multi-link');
-  assert.match(render(recovered), /No sessions in the last 2 hours/);
+  assert.match(render(recovered), /No recent sessions/);
   assert.equal(JSON.stringify(report), before);
   assert.equal(statusText(reduce({}, { error: 'starting' }, 0)), 'starting…');
 });
@@ -198,7 +198,22 @@ test('browser receives live lines, ages checks, reconnects and preserves path pr
   assert.equal(b.css.get('--n'), 1);
   b.message({ repos: [], waiting: 0, running: false });
   assert.equal(b.document.title, 'multi-link');
-  assert.match(b.page.innerHTML, /No sessions in the last 2 hours/);
+  assert.match(b.page.innerHTML, /No recent sessions/);
+});
+
+test('a second tab keeps Hide prompts on and follows it', () => {
+  const b = browser();
+  b.message(multi);
+  // Another tab turned it on; this tab only opens a card.
+  b.storage.set('multi-link.web.hidePrompts', '1');
+  b.click({ dataset: { repo: '/home/dev/repo-s' } });
+  assert.equal(b.storage.get('multi-link.web.hidePrompts'), '1');
+  b.listeners.storage({ key: 'multi-link.web.hidePrompts', newValue: '1' });
+  assert.match(b.page.innerHTML, /aria-checked="true"/);
+  b.listeners.storage({ key: 'other', newValue: null });
+  assert.match(b.page.innerHTML, /aria-checked="true"/);
+  b.listeners.storage({ key: 'multi-link.web.hidePrompts', newValue: null });
+  assert.match(b.page.innerHTML, /aria-checked="false"/);
 });
 
 test('browser survives blocked/corrupt storage and copies or selects the real id', async () => {
@@ -516,7 +531,7 @@ test('B7-B8 runs use nested session labels and idle runs fold without actions', 
   repo.statuses = { working: 1, your_turn: 1 }; report.repos = [repo];
   const html = render(report);
   assert.match(html, /child s-working nest-1/);
-  assert.match(html, /codex<\/span> · step 29\.11c · likely/);
+  assert.match(html, /codex<\/span> · step 29\.11c<\/span><span class="likely"> · likely<\/span>/);
   assert.match(html, /1 codex run finished, last 1:33am/);
   assert.doesNotMatch(html, /data-id="folded-run"/);
   assert.match(html, /data-id="working-run"/);

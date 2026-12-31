@@ -86,7 +86,9 @@ function rowHtml(row, child, hidePrompts, depth = row.depth ?? 0, ancestry = '')
   const tool = `<span class="h-${row.harness === 'claude' ? 'claude' : row.harness === 'codex' ? 'codex' : 'unknown'}">${esc(row.harness)}</span>`;
   const detail = !hidePrompts && status != null && row.detail ? `<span class="detail">“${esc(row.detail)}”</span>` : '';
   const label = child && status == null ? `└ ${tool} · ${esc(row.match === 'heuristic' ? 'likely' : row.match)}`
-    : `${tool} · ${esc(visibleLabel(row, hidePrompts))}${child && ['heuristic', 'likely'].includes(row.match) ? ' · likely' : ''}`;
+    : child && ['heuristic', 'likely'].includes(row.match)
+      ? `<span class="cut">${tool} · ${esc(visibleLabel(row, hidePrompts))}</span><span class="likely"> · likely</span>`
+      : `${tool} · ${esc(visibleLabel(row, hidePrompts))}`;
   const prompt = hidePrompts ? '' : row.harness === 'codex' && row.said != null
     ? `<span class="said">said: ${esc(row.said)}</span>`
     : `<span class="ask">“${esc(row.asked)}”</span>`;
@@ -177,8 +179,8 @@ export function render(report, { open = new Set(), hidePrompts = false, columns 
   const banner = connection === 'recon' ? '<div class="banner recon">Lost the connection to multi-link web. Retrying… The rows below are from before.</div>'
     : connection === 'err' ? `<div class="banner">${esc(report.error)} · Showing the last good data.</div>` : '';
   const body = cards.length ? grid : report.repos
-    ? '<div class="empty"><b>No sessions in the last 2 hours</b>Waiting and stale sessions show here at any age.</div>'
+    ? '<div class="empty"><b>No recent sessions</b>Finished ones hide after 60 minutes. Ones that need you or are working stay.</div>'
     : '<div class="empty">Starting…</div>';
   return `<header class="top"><h1 class="brand">multi-link</h1>${report.statuses != null ? statusCounts(report.statuses)
-    : `${report.waiting ? `<span class="pill warn">${esc(report.waiting)} waiting</span>` : ''}<span class="pill ${report.running ? 'run' : 't-dim'}">${report.running ? 'running' : 'nothing running'}</span>`}<button type="button" class="sw" id="hide-prompts" role="switch" aria-checked="${hidePrompts}"><span class="knob" aria-hidden="true"></span>Hide prompts</button><span class="status ${connection}" role="status"><span class="dot" aria-hidden="true"></span><span id="status-text">${esc(statusText(report, now))}</span></span></header>${banner}${body}<footer class="footer"><span>${repos.length} repos · last 2 h</span><span>read-only</span></footer>`;
+    : `${report.waiting ? `<span class="pill warn">${esc(report.waiting)} waiting</span>` : ''}<span class="pill ${report.running ? 'run' : 't-dim'}">${report.running ? 'running' : 'nothing running'}</span>`}<button type="button" class="sw" id="hide-prompts" role="switch" aria-checked="${hidePrompts}"><span class="knob" aria-hidden="true"></span>Hide prompts</button><span class="status ${connection}" role="status"><span class="dot" aria-hidden="true"></span><span id="status-text">${esc(statusText(report, now))}</span></span></header>${banner}${body}<footer class="footer"><span>${repos.length} repos · finished sessions hide after 60 min</span><span>read-only</span></footer>`;
 }

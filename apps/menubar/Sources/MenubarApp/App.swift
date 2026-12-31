@@ -408,8 +408,11 @@ private struct SessionRow: View {
                     Text(row.isChild && !row.nested ? "" : row.symbol).foregroundStyle(color(palette.color(row.tint)))
                     (Text(row.nested ? "" : row.labelPrefix).foregroundColor(color(palette.dim))
                         + Text(row.toolName ?? "").foregroundColor(color(palette.toolColor(row) ?? palette.foreground)))
-                    Text(row.title).foregroundStyle(color(row.status == "idle" ? palette.dim : palette.foreground))
-                        .lineLimit(1).truncationMode(.tail)
+                    HStack(spacing: 0) {
+                        Text(row.titleText).lineLimit(1).truncationMode(.tail)
+                        if !row.titleSuffix.isEmpty { Text(row.titleSuffix).fixedSize() }
+                    }
+                    .foregroundStyle(color(row.status == "idle" ? palette.dim : palette.foreground))
                     Text(row.phrase).foregroundStyle(color(palette.phraseColor(row))).fixedSize()
                 }
                 if row.status == "needs_you", let detail = row.detail, !detail.isEmpty {
