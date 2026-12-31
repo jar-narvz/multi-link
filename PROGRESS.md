@@ -1,23 +1,16 @@
 # PROGRESS.md — multi-link
 
 ## Current state
-**29.12 built (2026-12-31): Release 2.0** (planned as 1.23; owner's choice). Docs, images, version and checks done; the owner publishes. Phase 28 (phone) becomes 2.1.
+**Release 2.0 published (2026-12-31):** GitHub release and Homebrew cask are live; the owner runs 2.0.0 from Applications with its hooks. Phase 29 is done. Next: Phase 28 (phone, Release 2.1), only when the owner asks.
 **29.11k done (2026-12-30):** last check before release: two reviews of the whole release, one of the fixes (2 rounds), 15 fixes K1-K15, all checks pass. Test app built from this code. Next: the owner's final look and one real alert, then 29.12.
 **29.11j done (2026-12-30):** alerts name the repo, step or task, minutes and one plain sentence; a click opens the Claude session; log paths in a command's own variable link. Open: a real alert and the owner's click.
 **29.11g, 29.11h and 29.11i done and combined (2026-12-30):** facts, words and order, yellow for sessions that stopped to ask. Rust 959 / 0 failed / 2 ignored; web 54; Swift 77; 13 of 13 key runs; closed CPU 1.14 % + 0.10 % children. Test app built from this code. Waiting for the owner's look.
 **29.11f done (2026-12-30):** one row for running subagents; core owns `subagents_running`.
 **29.11e done (2026-12-30):** at most three idle rows per repo. Open: one Swift test failed once during 29.11c, name not kept.
 
-**HANDOFF (Claude, 2026-12-30): Release 2.0 (was 1.23) is committed through 29.12. Next: the owner pushes, tags `v2.0` and publishes; then Phase 28.**
-- **Where:** worktree `.claude/worktrees/project-status-roadmap-3a41c9`, branch `claude/project-status-roadmap-3a41c9`.
-  Commits after `v1.22` are local only: nothing is pushed or tagged. The owner's installed app is 1.22. Test app and web server are stopped.
-- **Committed and reviewed:** 29.6-29.9, 29.11. One small unreviewed edit: "needs you" before "stuck" in the timeline legend.
-- **Next, in order:**
-  1. 29.10b: done. Owner's look in 29.10c also checks that every open and close of the menu reaches the watcher.
-  2. 29.10c: done. Not yet confirmed by the owner: the age drops back on every reopen, not only the first.
-  4. 29.12: README and reference still describe 1.22 (blue working, green "your turn", no 7 / 60 min rule); version
-     1.23, check doc, before/after power table. The owner sees the menu bar, TUI and web page before the tag.
-  5. Owner publishes, one command at a time. Then Phase 28 (phone, Release 1.24).
+**HANDOFF (Claude, 2026-12-31): nothing open for 2.0. Next step: 28.0, when the owner asks.**
+- Commits for 2.0 were combined from 120 to 19, one per piece of work, before publishing (owner's choice). The files are identical;
+  the old history is only in the local branch `backup/2.0-120-commits`. Aim for 1-3 commits per step from now on.
 
 **Phase 29 round 4, step notes:**
 - Step 29.10c: 432 pt terminal surface, 12 pt monospace / 19 pt lines, square status outlines, inset headers,
@@ -1269,6 +1262,15 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-31 — Step 29.12, publishing — Owner (commands), Claude (checks)
+- **Did:** pushed `main`, combined 120 commits into 19 (force-push approved and run by the owner, before the release was public), tagged `v2.0`, published, upgraded.
+- **Changed:** `PROGRESS.md` only.
+- **Verify:** CI passed on `b455f5a`; release run: gate and release passed; the DMG digest on GitHub equals its `.sha256` file and the cask (`6e86d285…`);
+  cask run passed, tap at 2.0; `multi-link --version` → `multi-link 2.0.0`; hooks `ok`, all pointing to `/Applications`; tree of the 19 commits equals the 120.
+- **Review:** log entry only, no code.
+- **Gotchas:** GitHub had few free Macs, so jobs waited in line. `brew upgrade` now asks y/n. Trying a test app moves the hooks to it: finish with
+  `multi-link hook apply --take-over` from the installed app.
 
 ### 2026-12-31 — Step 29.12 — Claude (Claude-only mode, as 29.11k)
 - **Did:** Release 2.0 (owner: not 1.23): version, README, reference, design, install guide, check page with a power table, new images from made-up data. Two fixes found while
