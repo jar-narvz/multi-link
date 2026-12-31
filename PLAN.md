@@ -4009,7 +4009,7 @@ Later phases (ordered, planned one at a time after this one closes; each gets it
   `actionlint` → no output, exit 0. On GitHub (owner, after push): the next tag's Release run shows jobs `gate`
   (ubuntu) and `release` (macOS) only.
 
-### Phase 28 — multi-link on my phone, through Tailscale (Release 1.23; on hold for Phase 29 since 2026-12-12)
+### Phase 28 — multi-link on my phone, through Tailscale (Release 2.1, was 1.23; on hold for Phase 29 since 2026-12-12)
 Need (owner, 2026-11-30, restated 2026-12-12): "see what's working, waiting and done in every repo from my phone",
 with the phone and the laptop on the same connection. Current state: `multi-link web` (Phase 27) serves the page on
 `127.0.0.1` only and refuses any other `Host`, so a phone cannot reach it; the page is already responsive to 360 px.
@@ -4051,7 +4051,7 @@ Decisions:
 - **P4 Copy id uses the real clipboard on the phone** (HTTPS is a secure context); the Phase 27 fallback box stays
   for anything else. No page code change is planned; 28.2 checks the phone layout against board 27 mockup T at 375 px.
   A failed phone check blocks the release: Claude plans a fix step (28.1b, naming the page files) before any repair.
-- **P5 Release 1.23** through the Phase 22 pipeline, now with Step 27.3b's `gate` → `release` flow.
+- **P5 Release 2.1** (was 1.23) through the Phase 22 pipeline, now with Step 27.3b's `gate` → `release` flow.
 
 Non-goals: binding a LAN address, tokens, QR codes, self-signed TLS (all made unnecessary by P1); starting the server
 from the menu-bar app or at login (the Mac must be awake and `multi-link web` running; README says so); Tailscale
@@ -4095,7 +4095,7 @@ Android-specific checks; changing the page's look.
   `:`, `*`, or is empty) exits 2 with a message; the Funnel header 403 even with a valid Host and Origin (if pinned);
   the listener still `127.0.0.1` only; the second stdout line.
 
-### Step 28.2 — Phone check, README, Release 1.23, owner check (Claude)
+### Step 28.2 — Phone check, README, Release 2.1 (was 1.23), owner check (Claude)
 - Depends on: 28.1. Real run before release with the checkout's build (`target/debug/multi-link web --allow-host
   <name>`; Homebrew's 1.21 lacks the flag) and serve pointed at the same port; repeated after `brew upgrade` with
   `/opt/homebrew/bin/multi-link`. On the owner's iPhone: real repos, the waiting count in the tab title, a live change
@@ -4103,15 +4103,15 @@ Android-specific checks; changing the page's look.
   backgrounding Safari, layout compared with board 27 mockup T at 375 px (owner screenshot). A failure blocks the
   release (P4). README: a short "On your phone" section (install Tailscale on both, one serve command, one `web` command,
   how to stop and undo; Funnel warning); Limitations: Mac awake and server running, anyone on the tailnet can read it.
-  `apps/menubar/Info.plist` and `Cargo.toml` to `1.23` / `1.23.0`; `docs/history/phase28-check.md` with Claude's
-  checks and the owner checklist (push, CI, tag `v1.23` with the new gate flow, publish, `brew upgrade`, phone).
+  `apps/menubar/Info.plist` and `Cargo.toml` to `2.1` / `2.1.0`; `docs/history/phase28-check.md` with Claude's
+  checks and the owner checklist (push, CI, tag `v2.1` with the new gate flow, publish, `brew upgrade`, phone).
   **Owner: release and use it (stop and ask).**
 - Files: `README.md`, `docs/reference.md`, `docs/install.md`, `docs/history/phase28-check.md`,
   `docs/history/README.md`, `apps/menubar/Info.plist`, `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`
 - Verify (whole phase): `TZ=UTC cargo test --workspace` (0 failed), clippy and fmt as above; `sh
   fixtures/expected/web/check.sh` → exit 0; `fixtures/expected/menubar/check.sh` → exit 0; node tests 0 failures;
   `(cd apps/menubar && swift test --disable-sandbox)` → 48 pass (unchanged); `python3 -I tools/check-links.py` → exit
-  0; `apps/menubar/release.sh` → DMG 1.23; the owner's phone answer recorded.
+  0; `apps/menubar/release.sh` → DMG 2.1; the owner's phone answer recorded.
 
 ### Phase 29 — Working, done or waiting on me, at a glance (Release 1.22)
 Need (owner, 2026-12-12): "on every dashboard (TUI, menu bar, web, future ones) make it quick to see which sessions
@@ -4170,7 +4170,7 @@ Decisions:
   the web page's collapsed active cards and the menu-bar blocks all keep it visible, within the same `--since`
   window as today. The summary lines gain counts by `status` (`◆ 2 need you
   · ◇ 1 your turn · ● 5 working · ! 1 stuck`).
-- **V6 Release 1.22** through the Phase 22 pipeline with Step 27.3b's gate (its first tag). Phase 28 moves to 1.23.
+- **V6 Release 1.22** through the Phase 22 pipeline with Step 27.3b's gate (its first tag). Phase 28 moves to 1.23 (since 2026-12-31: 2.1).
 
 Non-goals: Codex waiting detection; answering a question or approving from a dashboard (still read-only);
 notifications for "your turn" (Phase 31 browser notifications may reuse `status`); re-ordering by `status`; a light
@@ -4339,7 +4339,7 @@ TUI theme; new surfaces.
   fixtures/expected/web/check.sh` → exit 0; node tests 0 failures; `(cd apps/menubar && swift test --disable-sandbox)` all pass;
   `python3 -I tools/check-links.py` → exit 0; `apps/menubar/release.sh` → DMG 1.22; the owner's answer recorded.
 
-### Phase 29, round 4 — owner's check of 1.22 (2026-12-27): quieter, cheaper, Release 1.23
+### Phase 29, round 4 — owner's check of 1.22 (2026-12-27): quieter, cheaper, Release 2.0 (planned as 1.23)
 Owner's answer to the 29.5 checklist: colours in Terminal fixed; the menu bar is not the board's layout, old sessions
 colour everything green, and the app uses too much power. Authority for looks: `docs/boards/board29-quiet.html` (it
 overrides palette G where they differ). Measured on this Mac (1.22, 478 Claude + 14 Codex transcripts, 1.2 GB):
@@ -4489,7 +4489,7 @@ Decisions (they replace V2-V5 where they differ):
 ### Step 29.11b — Sessions nest under the session that started them, everywhere (Codex)
 - Need (owner, 2026-12-30): the app's sidebar nests started sessions; menu bar, TUI home and web list them flat. The
   link is already read (`started_by`, Step 8.4c, always exact), but only the repo timeline draws it. This replaces
-  8.4c's "home is unchanged". Owner chose all three surfaces, in 1.23.
+  8.4c's "home is unchanged". Owner chose all three surfaces, in this release.
 - **N1 One rule in Rust.** A pure function in `crates/model/src/rules.rs` takes a repo's shown rows in today's order with
   each row's parent id and returns that list in tree order with a depth. A parent counts only if it is shown in the
   same repo; otherwise the child is depth 0. A family sits where its earliest member stood; siblings likewise. Every row
@@ -4767,11 +4767,15 @@ Decisions (they replace V2-V5 where they differ):
   `crates/cli/{src,tests}/**`, `fixtures/expected/**`, `docs/output-schema.md`, `PROGRESS.md`, plus what the core findings name.
 - Verify: a failing test first per item; workspace, web, Swift, clippy, fmt, 13 key runs; seeds 81-140 with no repo-order difference; closed CPU ≤ 1.5 %.
 
-### Step 29.12 — Real check, docs, Release 1.23 (Claude)
-- Files: `README.md`, `docs/{design,reference}.md`, `docs/history/phase29-check.md`, `apps/menubar/Info.plist`,
-  `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`
+### Step 29.12 — Real check, docs, Release 2.0 (Claude)
+- Owner, 2026-12-31: this release is **2.0**, not 1.23.
+- Files: `README.md`, `docs/{design,reference}.md`, `docs/history/{README,phase29-round4-check}.md`, `docs/img/*`, `tools/demo.tape`,
+  `apps/menubar/Info.plist`, `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`; one fix found while documenting: the web tab title counts
+  `statuses.needs_you` like the menu icon; one regression found by the docs review: 29.10c showed `setup` only while something was left, so
+  Remove hooks and Use in Terminal became unreachable; the footer keeps a dim `setup` link (`apps/menubar/{Sources,Tests}`, `docs/install.md`);
+  tab title in (`crates/cli/web/{app.mjs,tests/render.test.mjs}`, board 27 mockup)
 - Verify: the 29.5 list; before / after power table; the owner looks at the real menu bar, TUI and web **before** the
-  tag. Phase 28 moves to Release 1.24.
+  tag. Phase 28 moves to Release 2.1.
 
 ### Backlog (ordered, uncommitted)
 `hook check` shipped in Phase 10 · live grid shipped in Phase 14 · faster cold first load in Phase 15 · Claude Code pane in Phase 16 · pane strip, actions and Codex-done notifications in Phase 17 · terminal tab jump in Phase 18 (tmux / Herdr panes stay optional backlog) · desktop menu-bar app in Phase 19 · Claude Code pane retired in Phase 20 · easy first install and logo in Phase 21 · release pipeline (CI, tap, Terminal) in Phase 22 · stale Notifications error, hooks owned by another copy, first real brew upgrade in Phase 24 (Release 1.20) · MIT license, `--version`, `docs/history/` in Phase 26 · web browser app in Phase 27 (localhost, terminal style in 27.2b), phone through Tailscale in Phase 28 (owner choice 2026-12-12, replacing "phone on LAN"; on hold), state colours in Phase 29 (board-states, palette G), timeline / step graph and browser notifications as Phases 30–31 · notarized download (if the owner enrolls).

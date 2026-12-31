@@ -469,7 +469,8 @@ private func script(at url: URL, body: String) throws {
     try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
 }
 private func eventually(_ condition: () async -> Bool) async throws {
-    for _ in 0..<300 {
+    // 20 s: a new script can take 3 s to start while macOS checks it. Only a failure waits this long.
+    for _ in 0..<2000 {
         if await condition() { return }
         try await Task.sleep(for: .milliseconds(10))
     }

@@ -44,7 +44,8 @@ export function reduce(state, line, receivedAt = state.receivedAt) {
 }
 
 export function title(report) {
-  return report.waiting > 0 ? `(${report.waiting}) multi-link` : 'multi-link';
+  const waiting = report.statuses?.needs_you ?? report.waiting;
+  return waiting > 0 ? `(${waiting}) multi-link` : 'multi-link';
 }
 
 export function statusText(state, now = state.receivedAt) {

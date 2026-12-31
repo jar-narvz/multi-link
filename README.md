@@ -1,6 +1,6 @@
 # multi-link
 
-![multi-link's terminal dashboard: the home screen with every repo's Claude and Codex sessions, a repo timeline with a Claude session handing a step to Codex, that step's graph (plan, implement, verify and commit) and the live grid of what every agent is doing now](docs/img/demo-phase14-fixture.gif)
+![multi-link's terminal dashboard: the home screen with every repo's Claude and Codex sessions, a repo timeline with a Claude session handing a step to Codex, that step's graph (plan, implement, verify and commit) and the live grid of what every agent is doing now](docs/img/demo-2.0-fixture.gif)
 
 *Recorded with [VHS](https://github.com/charmbracelet/vhs) from synthetic test data (`fixtures/sessions-phase14`,
 `tools/demo.tape`), so no real prompts are shown.*
@@ -31,23 +31,27 @@ shows its own sessions, one window at a time. multi-link reads them all and puts
 A **hand-off** is when a Claude session starts a Codex run, for example by running `codex exec "…"`: Claude plans
 and reviews, Codex implements.
 
-![Home screen on a synthetic fixture](docs/img/home-phase6-fixture.png)
+<img src="docs/img/menubar-2.0-example.png" width="432" alt="The menu: three repos in boxes. In photo-sorter one Claude session asks a question and another waits for a background command; in recipe-api a Codex run works under the Claude session that started it; notes-site has one finished and one idle session.">
 
-*The home screen, rendered from synthetic test data (`fixtures/sessions-phase6`). Real renders are not committed
-because they show your prompts. This image and the demo above predate Release 1.22's status colours
-([Using it](#using-it)).*
+*The menu, drawn by the app from made-up sessions.*
+
+![The terminal home screen: three repos, with sessions that need you, are working, done or idle](docs/img/home-2.0-fixture.png)
+
+*The terminal home screen, drawn from synthetic test data (`fixtures/sessions-phase6`). Real screens are not committed
+because they show prompts.*
 
 ## What it does
 
-- **Menu-bar app.** The `ml` icon shows how many Claude sessions are waiting on you (Codex sessions are not counted:
-  see Limitations). Click it to see every repo's sessions. It sends a notification when a handed-off Codex run
-  finishes its turn.
+- **Menu-bar app.** The `ml` icon shows how many Claude sessions need you (Codex questions are not detected: see
+  Limitations). Click it to see every repo's sessions. When a handed-off Codex run finishes its turn, a notification
+  names the repo, the step and what Codex said; click it to open the Claude session that started the run.
 - **Terminal dashboard** (`multi-link tui`) with four views: [home](docs/reference.md#home-screen) (repos sorted by
   who needs you), a [repo timeline](docs/reference.md#repo-view), a [step graph](docs/reference.md#step-graph) (one
   PLAN.md step's planning, implementing and review, in order) and a [live grid](docs/reference.md#live-grid) (what
   every active agent is doing now).
-- **Claude → Codex links.** Each Codex run sits under the Claude session that started it. A link is marked
-  `confirmed` when Codex's session id was seen, and `matched by time` when it is a guess.
+- **Who started what.** Codex runs, running subagents and sessions started by another session sit under the session
+  that started them, when both are in the same repo. A Codex link that is a guess is always marked: `likely`, or
+  `matched by time` in the timeline and the live grid.
 - **Open or jump.** Open a session in the Claude desktop app (if you use it), resume a finished one, or bring a
   running terminal session's tab to the front.
 - **Plan steps.** If a repo has a `PLAN.md` / `PROGRESS.md` and your hand-off prompts name a step (`Step 6.7`),
@@ -116,23 +120,26 @@ Every view shows the same status for a session, with the same symbol, words and 
 
 | | Status | Meaning |
 |---|---|---|
-| `◆` amber | `question` / `approve` / `needs you` | It stopped to ask you something or wants permission |
-| `◇` green | `done · your turn` | It finished its turn and waits for your next message |
-| `●` blue | `working` | It is working now |
+| `●` orange | `working · 28 min` / `background · 6 min` | It is working, or a command it left running has not finished |
+| `◆` yellow | `question` / `approve` / `needs you` | It stopped to ask you something or wants permission |
+| `✓` green | `done · 3 min` | It finished its turn in the last 15 minutes |
+| `◌` grey | `idle · 22 min` | It finished more than 15 minutes ago |
 | `!` red | `stuck` | It should be working but has gone quiet |
-| `○` grey | `ended` / `done` | The session or Codex run is over |
+| `○` grey | `ended` | The session is over |
 
-A state multi-link can't read shows as `? state unknown`. Orange and blue on a tool's name only say which tool it is:
-Claude or Codex.
+A session stays orange while its subagents run. A repo's box takes the colour of its most recently active session. After
+60 quiet minutes a session leaves these lists, unless it needs you or is working; a repo shows at most three idle
+sessions and counts the rest. A state multi-link can't read shows as `? state unknown`. The colours of the words
+`claude` and `codex` only say which tool it is.
 
-**Menu bar.** Click `ml` to see one block per repo, headed by its current plan step, with each session and its Codex
-hand-offs. Click a session row to open it or jump to its terminal tab; click a Codex row to copy its id.
-`Open TUI` opens the terminal dashboard, and `Setup…` reopens the setup window.
+**Menu bar.** Click `ml` to see one box per repo, headed by its current plan step, with each session and the work it
+started. Click a session row to open it or jump to its terminal tab; click a Codex row to copy its id. While the menu is
+closed it checks every 10 seconds. `open tui` opens the terminal dashboard, and `setup` reopens the setup window.
 
 **Browser.** Run `multi-link web --open` to see the menu bar's view in a browser tab at `http://127.0.0.1:4747/`:
-one card per repo, styled like the terminal dashboard. Repos with nothing working, stuck or waiting for you fold to one
-line, and each active card shows all working sessions (click to see ended sessions). **Hide prompts** hides the quoted prompts.
-The tab title shows how many sessions wait on you. It is read-only (only **Copy id**) and updates every 3 seconds.
+one card per repo, styled like the terminal dashboard. Repos with only idle or ended sessions fold to one line; click a
+card to see everything in it. **Hide prompts** hides the quoted prompts in every tab.
+The tab title shows how many sessions need you. It is read-only (only **Copy id**) and updates every 3 seconds (10 when nothing changes).
 Ctrl-C stops it.
 
 **Terminal dashboard.** Run `multi-link tui` (or `multi-link tui --live` to start on the live grid).
@@ -179,7 +186,10 @@ multi-link open <session-id-prefix> --dry-run
   Mac may not allow that.
 - **Undocumented transcript formats.** A Claude Code or Codex update can break a rule; unknown records are skipped and
   counted, and states or links may become `unknown`.
-- **Links matched by time can be wrong.** Only `confirmed` links are certain.
+- **Links matched by time can be wrong**, so they are marked. A confirmed link can be wrong in one known case: a
+  script or your own terminal overwrote the log file of an old hand-off.
+- **A question asked only in Claude's text shows as done**, because nothing in the transcript marks it as a question.
+- **A command left running, such as a dev server, keeps its session orange** for up to 60 minutes.
 - **Codex questions and approvals are not detected**, and Codex "done" only means its last turn completed.
 - **The terminal jump works in Terminal.app**; iTerm2 is untested, and tmux and other terminals are not supported.
 - **The browser page listens on this Mac only** (`127.0.0.1`), but any other user account on the same Mac can open

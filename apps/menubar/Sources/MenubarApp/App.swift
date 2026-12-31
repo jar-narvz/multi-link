@@ -208,10 +208,9 @@ private struct TerminalPopover: View {
                     .disabled(setup?.isTemporary == true || setup?.busy == true)
                     .help("Open multi-link at login")
                     .accessibilityLabel("Open at login, \(setup.map { $0.loginEnabled ? "enabled" : "disabled" } ?? "unavailable in fixture")")
-                    if let setup, setup.remaining > 0 {
-                        Button("! setup: \(setup.remaining) left", action: openSetup)
-                            .foregroundStyle(color(palette.warn))
-                    }
+                    Button(setup?.menuTitle ?? "setup", action: openSetup)
+                        .foregroundStyle(color((setup?.remaining ?? 0) > 0 ? palette.warn : palette.dim))
+                        .help("Hooks, notifications and Use in Terminal")
                 }.fixedSize()
                 HStack(spacing: 21) {
                     Button("open tui", action: openTUI).fontWeight(.semibold)

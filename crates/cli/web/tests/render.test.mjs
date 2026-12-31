@@ -400,7 +400,8 @@ test('header uses report status counts in board order and keeps the waiting tab 
   ];
   assert.ok(header.includes(expected.join('')));
   assert.ok(!header.includes('class="pill'));
-  assert.equal(title(report), '(9) multi-link');
+  assert.equal(title(report), '(4) multi-link', 'the tab counts what the header calls needs you, not legacy waiting');
+  assert.equal(title({ ...report, statuses: undefined }), '(9) multi-link');
   assert.match(css, /\.status-count \{ color: var\(--state-fg\); white-space: nowrap; \}/);
   assert.match(css, /\.status-count\.s-needs_you \{ font-weight: 700; \}/);
 });

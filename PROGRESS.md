@@ -1,13 +1,14 @@
 # PROGRESS.md — multi-link
 
 ## Current state
+**29.12 built (2026-12-31): Release 2.0** (planned as 1.23; owner's choice). Docs, images, version and checks done; the owner publishes. Phase 28 (phone) becomes 2.1.
 **29.11k done (2026-12-30):** last check before release: two reviews of the whole release, one of the fixes (2 rounds), 15 fixes K1-K15, all checks pass. Test app built from this code. Next: the owner's final look and one real alert, then 29.12.
 **29.11j done (2026-12-30):** alerts name the repo, step or task, minutes and one plain sentence; a click opens the Claude session; log paths in a command's own variable link. Open: a real alert and the owner's click.
 **29.11g, 29.11h and 29.11i done and combined (2026-12-30):** facts, words and order, yellow for sessions that stopped to ask. Rust 959 / 0 failed / 2 ignored; web 54; Swift 77; 13 of 13 key runs; closed CPU 1.14 % + 0.10 % children. Test app built from this code. Waiting for the owner's look.
 **29.11f done (2026-12-30):** one row for running subagents; core owns `subagents_running`.
 **29.11e done (2026-12-30):** at most three idle rows per repo. Open: one Swift test failed once during 29.11c, name not kept.
 
-**HANDOFF (Claude, 2026-12-30): Release 1.23 is in progress; 29.6 to 29.11i are committed, including the edge-case review 29.11d and its fixes. Next: the owner's checklist, then 29.12.**
+**HANDOFF (Claude, 2026-12-30): Release 2.0 (was 1.23) is committed through 29.12. Next: the owner pushes, tags `v2.0` and publishes; then Phase 28.**
 - **Where:** worktree `.claude/worktrees/project-status-roadmap-3a41c9`, branch `claude/project-status-roadmap-3a41c9`.
   Commits after `v1.22` are local only: nothing is pushed or tagged. The owner's installed app is 1.22. Test app and web server are stopped.
 - **Committed and reviewed:** 29.6-29.9, 29.11. One small unreviewed edit: "needs you" before "stuck" in the timeline legend.
@@ -1268,6 +1269,15 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-31 — Step 29.12 — Claude (Claude-only mode, as 29.11k)
+- **Did:** Release 2.0 (owner: not 1.23): version, README, reference, design, install guide, check page with a power table, new images from made-up data. Two fixes found while
+  documenting: the web tab title counts sessions that stopped to ask; the menu's footer keeps a `setup` link (29.10c had made Remove hooks and Use in Terminal unreachable).
+- **Changed:** the step's files, `docs/install.md`, `docs/img/*2.0*`, `apps/menubar/{Sources,Tests}`, `crates/cli/web/{app.mjs,tests/render.test.mjs}`, board 27 mockup.
+- **Verify:** workspace 983 / 0 failed / 2 ignored; web 56/56; Swift 80/80; clippy, fmt clean; keys 13/13, HTTP key 17 ok; seeds 701-720 0 differences; watcher 74/74; 4 Codex runs,
+  4 events; closed 300 s 1.15 + 0.15 = 1.30 %; 155 links ok; `release.sh` built the 2.0 DMG. Closed CPU against 1.22: 2.07 vs 30.65 % and 1.28 vs 16.31 %.
+- **Review:** a fresh Claude agent read the docs against the code: 8 findings, all accepted.
+- **Gotchas:** Swift watcher tests failed at random while macOS's `syspolicyd` was overloaded (a new script took 2.8 s to start, limit 3 s); the limit is now 20 s.
 
 ### 2026-12-30 — Step 29.11k — Claude (Claude-only mode; owner: do not wait for Codex)
 - **Did:** screens K1-K8 (Hide prompts across tabs, `likely` never cut, terminal scroll, names and counts, repo order) and logic K9-K15 (a reused log keeps each run with its own

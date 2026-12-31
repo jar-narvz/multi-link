@@ -46,7 +46,11 @@ instead of `outdated`; only `--take-over` or the app's **Turn on** moves them ([
 tab on this Mac, in the terminal dashboard's style ([check](history/phase27-check.md)). Release 1.22 gives every view
 the same [status words and colours](#session-status): working, done and your turn, needs you, stuck or ended. It also
 fixes garbled colours in Terminal.app and a "needs you" that never went away after a session was killed at a prompt
-([check](history/phase29-check.md)).
+([check](history/phase29-check.md)). Release 2.0 redraws all three screens in one quiet style and changes what the colours
+mean: orange is working, green is done, and a session turns grey after 15 minutes and leaves the lists after 60. It
+shows running subagents, started sessions and background commands under or on the session they belong to, marks sessions
+that stopped to ask, rewrites the notifications, and uses far less power in the background
+([check](history/phase29-round4-check.md)).
 
 What the releases add up to:
 
@@ -60,34 +64,51 @@ What the releases add up to:
 - Shows every live session at once as a card: its state, for how long, its last few calls and the run it handed to.
 - Opens in about 2 s, with a school of fish and a real file counter while the first load runs.
 - Shows the menu bar's view in a browser tab, live, on this Mac only.
+- Uses little power in the background: only changed transcripts are read again, and the closed menu checks every 10 s.
 
 ## Session status
 
-Every view (terminal, menu bar, web page) shows the same status for a session (Release 1.22). It is decided once, in the
-CLI, and carried in the JSON as `status`, `needs`, `detail` and `status_since` ([output schema](output-schema.md)).
+Every view (terminal, menu bar, web page) shows the same status for a session, with the same words (Release 2.0; the first
+shared version was 1.22). It is decided once, in the CLI, and carried in the JSON as `status`, `needs`, `detail` and
+`status_since` ([output schema](output-schema.md)).
 
 | Symbol, colour | Words | When |
 |---|---|---|
-| `◆` amber | `question · since 8:06pm` | Claude asked a multiple-choice question or for plan approval |
-| `◆` amber | `approve · since 8:05pm` | Claude wants permission to use a tool |
-| `◆` amber | `needs you · since 8:08pm` | Claude is waiting for something else, such as a sign-in dialog |
-| `◇` green | `done · your turn · 47 min` | the turn ended and the session waits for your next message |
-| `●` blue | `working · 28 min` | a turn is running |
+| `●` orange | `working · 28 min` | a turn is running, or subagents of the session are |
+| `●` orange | `background · 6 min` | the turn ended, but a command it started in the background still runs |
+| `◆` yellow | `question · 2 min` | Claude asked a multiple-choice question or for plan approval, or a session in the desktop app ended its turn saying it is blocked on your answer |
+| `◆` yellow | `approve · 2 min` | Claude wants permission to use a tool |
+| `◆` yellow | `needs you · 2 min` | Claude is waiting for something else, such as a sign-in dialog |
+| `✓` green | `done · 3 min` | the turn ended at most 15 minutes ago |
+| `◌` grey | `idle · 22 min` | the turn ended more than 15 minutes ago, and nothing it started has worked since |
 | `!` red | `stuck · quiet since 7:10pm` | a turn is open but nothing has been written for over 5 minutes and no running process confirms it |
-| `○` grey | `ended 9:49pm` / `done 7:40pm` | the Claude session ended / the `codex exec` run finished its last turn |
+| `○` grey | `ended 9:49pm` | the Claude session ended, or a Codex turn was interrupted |
 | `?` grey | `state unknown` | no evidence either way |
 
-The web page also shows the `detail` when it is known: the question, the plan's title, or the tool and a short input
-(**Hide prompts** hides it). The terminal and the menu bar do not show it; it is in the JSON.
+- **Minutes** become whole hours from 60 (`approve · 3 h`). A missing time is left out, never guessed.
+- **Hidden after 60 quiet minutes** on home, the live grid, the menu bar and the web page. Sessions that need you or
+  are working never hide, and a shown session keeps the sessions above it. The repo view and the `sessions` and
+  `overview` JSON are not cut.
+- **At most three idle sessions per repo**, then `N more idle`.
+- **A repo's box** takes the colour of its most recently active session (a working one counts as active now). Idle and
+  ended sessions colour it only when there is nothing else. The counts beside its name cover the listed sessions, also
+  idle ones behind `N more idle`, but not ended sessions or folded runs, so a yellow count can sit in an orange box.
+- **Nesting.** Under a session come `└ ● 4 subagents` while they run, the Codex runs it started and the sessions it
+  started, at any depth. A session above working ones stays green instead of turning idle. A finished run keeps its row while it
+  is `done`; once idle it folds into `N codex runs finished, last 7:40pm`. A run in another repo shows in its own repo.
+- **`likely`** marks a Codex run matched by time instead of by its id. It is never cut off. The repo view and the live
+  grid say `matched by time` instead.
 
-Claude orange and Codex blue colour only the tool's name. With `NO_COLOR` the symbols and words stay. A missing time is
-left out, never guessed. `status` changes only how a session looks: sorting and the history window still use `state`
-([States and links](#states-and-links-release-16)), where these are called `waiting`, `idle`, `busy`, `stale` and
-`finished`. Some screenshots below predate 1.22 and show the older words and colours.
+The web page and the menu bar also show the `detail` when it is known: the question, the plan's title, or the tool and a
+short input (**Hide prompts** hides it on the page). The terminal does not show it; it is in the JSON.
+
+The words `claude` and `codex` have their own colours, which only name the tool. With `NO_COLOR` the symbols and words
+stay. `state` in the JSON keeps its older names (`waiting`, `idle`, `busy`, `stale`, `finished`;
+[States and links](#states-and-links-release-16)), and the history window still uses it.
 
 ## Home screen
 
-![Home screen on the phase6 fixture](img/home-phase6-fixture.png)
+![Home screen on the phase6 fixture](img/home-2.0-fixture.png)
 
 Times use a 12-hour clock with lowercase `am`/`pm`, no leading zero or space (`9:05pm`, with seconds
 `8:05:43am`).
@@ -97,12 +118,11 @@ Times use a 12-hour clock with lowercase `am`/`pm`, no leading zero or space (`9
 [docs/history/phase6-check.md](history/phase6-check.md)). Real renders are not committed because they show prompts.
 The real terminal uses your own font.*
 
-- **Top line:** `● working`, `◇ your turn`, `! stuck` and done-or-unknown counts, repos and hand-offs, and on the right
-  `◆ N need you` in amber when a session is waiting. With nothing waiting and no hook records seen, it
-  says `◆ needs-you partial: no hook records seen` instead of claiming zero.
-- **A card for each repo with a session that needs you, waits for your turn, works or is stuck:** a rounded
-  card in its most urgent session's status colour, titled with its latest PLAN.md step. Each such session is
-  one line: harness, a label (its custom title, else its latest step, else its latest prompt in quotes, falling back to its first prompt, else `claude · no prompt`), a status
+- **Top line:** how many sessions need you, work, are done, idle or stuck, and how many repos. With nothing waiting and
+  no hook records seen, it says `◆ needs-you partial: no hook records seen` instead of claiming zero.
+- **A card for each repo with a session that needs you, works, is done, idle or stuck:** a rounded
+  card in the colour of its most recently active session, titled with its latest PLAN.md step, with its counts on the
+  right. Each such session is one line, with the work it started below it: harness, a label (its custom title, else its latest step, else its latest prompt in quotes, falling back to its first prompt, else `claude · no prompt`), a status
   phrase ([Session status](#session-status)) and its place (`worktree <folder>` or the current main branch).
   App background preambles are skipped separately for each prompt candidate. A repo header adds
   `· latest hand-off step <id>` when the hand-off differs from the logged step.
@@ -116,8 +136,8 @@ The real terminal uses your own font.*
   step 6.3 to codex · codex done`).
 - **The window is named:** the header and the card's lines say `last 2h`, or the `--since` window
   (`last 16h`).
-- **Idle repos are one sentence:** `idle · last active 1 min ago · claude handed work to codex at 10:23pm,
-  codex done`. Repos with no activity in the window share one `quiet` line.
+- **Repos with only ended sessions are one line** below the cards; repos with no activity in the window share one
+  `quiet` line.
 - **Codex Desktop imports are hidden** (they are Claude chats copied into Codex Desktop, not runs); the
   footer counts them.
 - **Colour** uses truecolor when `COLORTERM` is `truecolor`/`24bit`, else 256 colours. Terminal.app
@@ -127,14 +147,14 @@ The real terminal uses your own font.*
 
 ## Repo view
 
-![Repo view on the phase6 fixture](img/repo-phase6-fixture.png)
+![Repo view on the phase6 fixture](img/repo-2.0-fixture.png)
 
 *Same fixture, repo `repo-r`, its newest lane selected.*
 
 - **Enter** (or `t`) on a home repo opens it. One lane per session with activity in the window, newest
   first; each Codex run sits under the Claude session that handed it work (`└▸`).
-- **Bars are recorded activity:** timestamps at most 5 minutes apart form one burst. Claude bursts are
-  orange, Codex blue; `✓` marks a finished Codex run, `◆` a session waiting on you.
+- **Bars are recorded activity:** timestamps at most 5 minutes apart form one burst. Bars have their tool's colour
+  (Claude or Codex), and each session's outline has its status colour, dotted grey when idle; `✓` marks a finished Codex run, `◆` a session waiting on you.
 - **Now line:** a magenta `┃` runs down the lanes at the current time, with `▼` and the `now` label on the axis.
   Bars, `✓` and `◆` draw over it, so a session that is working now visibly reaches it; grid and link lines give
   way to it. Magenta means now and nothing else, in both views. Panned into the past, the line is not drawn.
@@ -204,7 +224,7 @@ shows as implement, fix round 1 and fix round 2, with a Claude review between th
 
 ## Live grid
 
-![Live grid on the phase14 fixture](img/live-phase14-fixture.png)
+![Live grid on the phase14 fixture](img/live-2.0-fixture.png)
 
 *HTML render of the live grid on the synthetic fixture report `fixtures/expected/phase14/live.json` at 120×40
 (`home_html --live-grid`; real check in [docs/history/phase14-check.md](history/phase14-check.md)). Real renders are not committed
@@ -213,8 +233,8 @@ because they show prompts.*
 What is each agent doing right now, without switching terminal tabs? Press **`l`** on home or in a repo view, or start
 with `multi-link tui --live`.
 
-- **One card per session that is working, needs you or is stuck**, both harnesses, all repos, within the TUI's
-  window. Idle sessions are one line (`◇ 2 your turn · 7 idle sessions (repo-m · repo-n) · home shows them`); home still lists them.
+- **One card per session that is working, needs you or is stuck**, plus the sessions above it, both harnesses, all repos, within the TUI's
+  window. The other done and idle sessions are counted on one line; home lists them.
 - **Rows pair a Claude card with the Codex runs it started** (`──▸`; more children stack below with `└──▸`). A Codex
   card's parent is the Claude session of its latest confirmed or time-matched link. Waiting rows come first (longest
   wait first), then working, then stuck.
@@ -254,9 +274,10 @@ scan. Saves also remove abandoned `.tmp` files older than one hour, leaving newe
 Thus an active transcript does not cause the entire cache to be rewritten every 3 seconds.
 Cache failures do not alter report output.
 
-Menu-bar watch and web scans use 3-second intervals while reports change or something is running,
-and 10-second intervals after 10 unchanged scans. The comparison ignores `now` and `phrase`;
-a change, error or recovery returns to 3 seconds.
+The menu bar's watcher checks every 10 seconds while the menu is closed. While it is open, and on the web page, scans run
+every 3 seconds while reports change or something is running, and every 10 seconds after 10 unchanged scans. The
+comparison ignores `now` and `phrase`; a change, error or recovery returns to 3 seconds. A check with no changed file
+reuses the last report, and a grown transcript is read only from where the last read stopped.
 
 Release 1.12 parses files on
 every core, so the cold `multi-link overview --json` went from 7.99 s to 1.16 s (median of 3 runs on the owner's
@@ -282,12 +303,13 @@ Releases 1.13–1.15 shipped a Claude Code mod that showed a repo's sessions in 
 ## Menu-bar app (macOS)
 
 A small SwiftUI app (Release 1.16, `apps/menubar/`) puts multi-link in the macOS menu bar, so you can see every repo's
-sessions without a terminal or a Claude Code window (board 19: P2, I1). The icon reads `ml` plus the number of Claude
-sessions waiting on you, or `ml ○` when nothing is running. Its popover has one block per repo, in the home screen's
-order, headed by its current step, with the repo view's rows and their Codex hand-offs under them. Clicking a row opens it
+sessions without a terminal or a Claude Code window (board 19: P2, I1). The icon reads `ml ◆` plus the number of Claude
+sessions that need you, or `ml ○` when nothing is running. Its popover looks like the terminal dashboard (Release 2.0): one
+box per repo, in the home screen's order, headed by its current step and counts, with the same rows, words and colours
+([Session status](#session-status)). Clicking a row opens it
 in the app or jumps to its terminal tab (`multi-link open --no-resume`); a Codex row copies its id. The footer has
-`Open TUI` and `Quit`. While it runs and is allowed to notify, the app sends the `codex finished (<step>)`
-notifications under its own name. Only one copy runs at a time (a lock file, `~/.multi-link/menubar.lock`); a second
+`setup`, `open tui` and `quit`. While it runs and is allowed to notify, the app sends the [Codex notifications](#run)
+under its own name. Only one copy runs at a time (a lock file, `~/.multi-link/menubar.lock`); a second
 one says `multi-link is already running` and quits.
 
 
@@ -296,8 +318,8 @@ Release 1.18 ships it as one download with the CLI inside and a setup window ([i
 - It runs the CLI bundled inside it (`Contents/MacOS/multi-link`), so the app and its CLI are always the same
   version. Only if that is missing does it look in `~/.cargo/bin`, `/opt/homebrew/bin` and `/usr/local/bin`, or a
   path saved with `defaults write dev.multi-link.menubar multiLinkBinary <path>`.
-- The setup window (first launch, or `Setup…` in the popover) turns on the Claude hooks and asks for notifications;
-  if the hooks call another copy of multi-link, the Hooks row is amber ("Hooks use another copy: <path>") and Turn on
+- The setup window (first launch, or `setup` in the popover) turns on the Claude hooks and asks for notifications;
+  if the hooks call another copy of multi-link, the Hooks row is yellow ("Hooks use another copy: <path>") and Turn on
   moves them to this app (`hook apply --take-over`, Release 1.20). **Open at login** in the popover starts it at login. macOS asks once to let it control Terminal, on the first jump.
 - `apps/menubar/release.sh` builds the app and packs it into `apps/menubar/build/multi-link-<version>-arm64.dmg`.
 - The app is signed ad hoc, never notarized. Its signature names the bundle id, so a new version keeps the
@@ -305,19 +327,23 @@ Release 1.18 ships it as one download with the CLI inside and a setup window ([i
 - On a MacBook with a notch and a full menu bar, macOS hides new items behind the notch. If `ml` doesn't appear, remove
   or ⌘-drag away a menu-bar icon or two.
 
+![The menu on made-up sessions](img/menubar-2.0-example.png)
+
+*Drawn by the app itself (`multi-link-menubar --render-popover <menubar.json> <dir>`) from made-up sessions.*
+
 ## Web page
 
 `multi-link web` (Release 1.21) serves the menu bar's report as a page on `http://127.0.0.1:4747/` (board 27, layout
 W-B, terminal style; [design](design.md#phase-27-decisions)). One card per repo, placed in as many 320 px columns as
 fit (one on a phone-width window):
 
-- A repo where nothing works, is stuck or waits for you shows one line, `▸ name · N sessions · <latest phrase>`; click it to
+- A repo with only idle or ended sessions shows one line, `▸ name · N sessions · <latest phrase>`; click it to
   open the card.
-- An active card shows every session that needs you, is working, done or stuck, with their Codex hand-offs, then
-  `N ended` for hidden ended sessions; click it for every row, `Show less` to fold again.
-- Codex rows show what Codex last said (or the prompt, when nothing was said yet); other rows show the prompt. **Hide prompts** hides both. The folds and the
-  switch are remembered per browser.
-- The tab title is `(N) multi-link` while N sessions wait on you. If the server stops, a banner says so and the page
+- An active card shows its sessions with the work they started, up to three idle ones, then `N more idle` and `N ended`
+  for the rest; click for every row, `Show less` to fold again.
+- Codex rows show what Codex last said (or the prompt, when nothing was said yet); other rows show the prompt. **Hide prompts** hides both. The switch is
+  shared by every tab and remembered; each tab keeps its own open cards.
+- The tab title is `(N) multi-link` while N sessions need you. If the server stops, a banner says so and the page
   reconnects by itself when it is back.
 - The only action is **Copy id**. Colours are the terminal dashboard's (dark) or the same roles on white (light), by
   your system setting; the tab icon is the app's icon.
@@ -369,7 +395,8 @@ in [docs/history/phase9-check.md](history/phase9-check.md).
   file wins. On 2026-11-08 this added 202 Codex sessions (223 → 425).
 - **Redirect rule.** When a `codex exec` hand-off sends stdout to a file (`> log 2>&1`, `>>`, `1>`, `&>`, `&>>`,
   `>|`), the hook and the scanner read that file for Codex's `session id:` line. The link is `exact` (`redirect_file`)
-  only when the file holds exactly one such line. The target may use `$NAME` or `${NAME}` unquoted or
+  only when the file holds exactly one such line and that run can be the hand-off's own: it did not start before the
+  hand-off, and no later hand-off names it too. The target may use `$NAME` or `${NAME}` unquoted or
   double quoted when an earlier segment of that command is only `NAME=<literal>` or `export NAME=<literal>`,
   assigned exactly once at the same level. No environment lookup, nested expansion, or subshell assignments;
   anything that leaves the value uncertain (`read`, `source`, a group, a function, a conditional assignment)
@@ -412,7 +439,7 @@ corresponding external program; hook recording writes multi-link's own state dir
 
 `multi-link web --open` opens the [web page](#web-page) in your browser at `http://127.0.0.1:4747/`.
 Use `--port 0` for a free port (the command prints its URL), or `--port <n>` to choose one; a port in use exits 1
-with a hint. It refreshes every 3 seconds while running; Ctrl-C stops it. It accepts `--root` and `--now` for fixture
+with a hint. It refreshes every 3 seconds, or 10 when nothing changes; Ctrl-C stops it. It accepts `--root` and `--now` for fixture
 data and makes no outbound network calls.
 
 Use ↑/↓ to select, Enter (or `t`) to open a repo view, `o` to open (or jump to a running session's terminal tab,
@@ -439,8 +466,8 @@ to `tui` or the report commands. `--root` enables fixture mode and disables real
 Hooks are set up with `hook check` ([install.md](install.md#hook-setup)). See the [design](design.md) for hook behavior and
 state rules.
 
-Codex completion banners show `Codex finished · <repo>`, then the step (or prompt) and elapsed
-hand-off time, then a plain first sentence from Codex's final message. Heuristic matches say `likely`.
+Notifications come from the menu-bar app when a Codex run that Claude handed off finishes. They show `Codex finished · <repo>`, then the step (or prompt) and elapsed
+hand-off time, then a plain first sentence from Codex's final message. Runs matched by time say `likely`.
 Clicking a banner opens the Claude session that handed off, using `open --no-resume`; an open failure
 appears in the menu's notice line. Dismissing a banner has no action. Older events without the new
 text or parent fields retain their previous display and have no click action.
@@ -463,6 +490,15 @@ text or parent fields retain their previous display and have no click action.
 
 - Claude Code and Codex transcript formats are undocumented and may change. Unknown records
   are skipped and counted; missing evidence can leave states or links unknown.
+- A question Claude asks only in its text, or that the desktop app shows only on screen, reads as `done`: nothing in the
+  transcript marks it. Only a multiple-choice question, a plan approval, a permission prompt or a turn that says it is
+  blocked turns yellow.
+- `background` relies on undocumented records of when a command started and ended. A command that never reports an end,
+  such as a dev server, keeps its session orange for 60 minutes.
+- A subagent counts as running until its finish record, or until it has written nothing for 60 minutes.
+- A link confirmed by a log file (`redirect_file`) is wrong if something that is no hand-off, such as a script or your
+  own terminal, later runs Codex into the same file. A change to only that file reaches an open menu after up to about
+  60 seconds.
 - Codex questions and approvals are not detected, and automatic Codex opening is unsupported.
 - A question's text comes from the transcript, which Claude Code can write just after the prompt opens, so on the web page it may
   appear one refresh late.
@@ -557,10 +593,10 @@ the Phase 4 home check is in [docs/history/phase4-check.md](history/phase4-check
 For the maintainer. Releases are built by GitHub Actions, never by hand.
 
 1. Set the new version in `apps/menubar/Info.plist` (both `CFBundleShortVersionString` and `CFBundleVersion`) and
-   `[workspace.package]` `version` in the root `Cargo.toml` (`1.21` in the plist → `1.21.0` in Cargo). The
+   `[workspace.package]` `version` in the root `Cargo.toml` (`2.0` in the plist → `2.0.0` in Cargo). The
    `plist_version_matches_cargo` test fails CI if either plist key differs from Cargo. Commit, push `main` and wait
    for the [CI workflow](../.github/workflows/ci.yml) to pass.
-2. Tag that commit and push the tag: `git tag v1.22 && git push origin v1.22` (with the new version). The
+2. Tag that commit and push the tag: `git tag v2.0 && git push origin v2.0` (with the new version). The
    [release workflow](../.github/workflows/release.yml) refuses a tag that doesn't equal `v` + the plist version or whose
    commit is not on `main`, waits (up to 45 min, on Ubuntu) until the CI run from pushing that commit to `main` has
    passed, builds the DMG with `apps/menubar/release.sh` on the only macOS runner it uses, and opens a **draft**

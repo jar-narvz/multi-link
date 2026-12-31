@@ -1739,6 +1739,26 @@ Constructors of Session / SessionRow / Card: `crates/core/src/{sessions,overview
 setup states, not session states, and stay out).
 
 
+### Phase 29 round 4 (Release 2.0): quieter, cheaper, and true about work in progress
+
+After 1.22 the owner reported three problems: old sessions coloured everything green, the menu bar did not look like the
+rest, and the app used too much power. These decisions replace V2-V5 above where they differ. Boards:
+`docs/boards/board29-quiet.html` and `board29-menubar-terminal.html`. Every rule, with its edge cases, is in PLAN.md
+(Phase 29, round 4) and the [output schema](output-schema.md).
+
+| Decision | Why |
+| --- | --- |
+| Working is orange, done is green (`done · 3 min`), needs you yellow; muted colours | "Done" and "your turn" said the same thing twice, and bright colours made nothing stand out |
+| Done turns into grey `idle` after 15 minutes (first 7; the owner found that too short) and leaves the lists after 60 | A session finished an hour ago should not compete with one finished now |
+| At most three idle rows per repo; the rest are counted | Idle rows pushed working ones off the screen |
+| A box takes the colour of its most recently active session, not its most urgent | One old question kept a whole repo yellow while work went on in it; the yellow count still shows |
+| Codex runs, subagents and started sessions are rows under their session; a session is not idle while something under it works | "Idle" over a running Codex run was false |
+| A session stays orange while its subagents or a background command it started still run (at most 60 min) | Its turn has ended, but it will go on by itself, so green was false |
+| A turn that ends with a blocking question from the desktop app's wrap-up is `needs you` | The session is waiting for an answer, which is what the tool exists to show. Only that explicit mark counts; a question mark in the text does not |
+| Rules live once, in Rust (`crates/model/src/rules.rs`); Swift and the page only draw | The three screens had drifted apart when each ranked rows itself |
+| One transcript walk per check, a parsed-file cache on disk, reading only the appended part, 10 s checks while the menu is closed | Power: see the [before / after table](history/phase29-round4-check.md#power) |
+| A log file counts as proof of a link only for the last hand-off that could own the run in it | Reused logs linked a hand-off to someone else's run. An upper time limit was tried and dropped: a hand-off can wait long for a permission, and correct links were lost |
+
 ### Phase 29.10b quieter watcher
 
 The app owns an stdin pipe and sends popover visibility at launch, on appearance/disappearance,

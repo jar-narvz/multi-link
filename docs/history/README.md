@@ -29,3 +29,4 @@ Owner checks and Phase 0 findings, one file per phase, kept as the build record.
 - [Phase 24 check: two setup fixes, Release 1.20, the first real brew upgrade](phase24-check.md)
 - [Phase 27 check: multi-link in a browser tab, Release 1.21](phase27-check.md)
 - [Phase 29 check: working, done or waiting on me, Release 1.22](phase29-check.md)
+- [Phase 29 round 4 check: quieter, cheaper, true about work in progress, Release 2.0](phase29-round4-check.md)

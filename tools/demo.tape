@@ -4,7 +4,7 @@
 #   vhs tools/demo.tape
 # Screens: home -> repo timeline -> step graph -> live grid.
 
-Output "docs/img/demo-phase14-fixture.gif"
+Output "docs/img/demo-2.0-fixture.gif"
 
 Set Shell bash
 Set Width 1400

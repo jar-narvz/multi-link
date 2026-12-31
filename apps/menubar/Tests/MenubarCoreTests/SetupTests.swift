@@ -54,6 +54,15 @@ import UserNotifications
 }
 private enum FakeError: LocalizedError { case refused; var errorDescription: String? { "Operation not permitted" } }
 
+/// The menu is the only way back to Remove hooks and Use in Terminal, so its link never goes away.
+@Test @MainActor func setupStaysInTheMenuWhenNothingIsLeft() async {
+    let fake = SetupFakes(); let model = fake.model()
+    fake.hooks = "ok"; fake.notification = SetupNotificationStatus(authorization: .authorized, alerts: .enabled)
+    await model.refresh()
+    #expect(model.remaining == 0)
+    #expect(model.menuTitle == "setup")
+}
+
 @Test @MainActor func hooksStatesAndInvalidJSON() async {
     let fake = SetupFakes(); let model = fake.model()
     for state in ["ok", "attention", "fixable", "unreadable"] {
@@ -63,6 +72,7 @@ private enum FakeError: LocalizedError { case refused; var errorDescription: Str
         #expect(model.canTurnOnHooks == (state == "fixable"))
         #expect(model.hooksGreen == ["ok", "attention"].contains(state))
         #expect(model.remaining == (model.hooksGreen ? 1 : 2))
+        #expect(model.menuTitle == (model.hooksGreen ? "! setup: 1 left" : "! setup: 2 left"))
     }
     fake.hooks = "attention"; await model.refresh()
     #expect(model.hooksMessage == "On, except PreToolUse: you changed that one, so it's left as is.")

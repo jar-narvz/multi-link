@@ -116,6 +116,7 @@ private struct SetupReport: Decodable {
     public var notificationsGreen: Bool { notification.green }
     public var loginEnabled: Bool { loginStatus == .enabled }
     public var remaining: Int { (hooksGreen ? 0 : 1) + (notificationsGreen ? 0 : 1) }
+    public var menuTitle: String { remaining > 0 ? "! setup: \(remaining) left" : "setup" }
     public var hooksMessage: String {
         if let owners = hooks?.owners, let first = owners.first {
             return "Hooks use another copy: \(first)" + (owners.count > 1 ? " +\(owners.count - 1) more" : "")

@@ -50,7 +50,7 @@ without a backup.
 
 No terminal needed.
 
-1. Download `multi-link-1.20-arm64.dmg` from the [releases page](https://github.com/jar-narvz/multi-link/releases).
+1. Download `multi-link-<version>-arm64.dmg` from the [releases page](https://github.com/jar-narvz/multi-link/releases).
 2. Open it and drag **multi-link** onto **Applications** (`~/Applications` works too) before opening it. A copy
    opened inside the download is blocked the same way (step 3) and then shows only "Move multi-link to Applications
    first", starting nothing.
@@ -61,11 +61,11 @@ No terminal needed.
    your settings file beside it), asks macOS to allow notifications, and turns on **Open at login**. Rows turn green
    on their own once each part is on; if macOS says notifications are off, **Open Settings** goes straight there.
    Start a new Claude session so it loads the hooks. If your hooks already call another copy of multi-link (for
-   example a `~/.cargo/bin/multi-link` source build), the Hooks row is amber with "Hooks use another copy: <path>";
+   example a `~/.cargo/bin/multi-link` source build), the Hooks row is yellow with "Hooks use another copy: <path>";
    **Turn on** (or **Turn on everything**) moves them to this app, with the usual backup
    ([hook setup](#hook-setup)).
 
-The menu-bar item `ml` is the app; `Setup…` in its popover reopens the window. The app carries its own copy of the
+The menu-bar item `ml` is the app; `setup` in its popover reopens the window. The app carries its own copy of the
 command-line tool, so it needs nothing else installed.
 
 ### Use in Terminal
@@ -111,7 +111,7 @@ open apps/menubar/build/multi-link.app
 
 ### Uninstall
 
-1. In the app, `Setup…` → **Remove hooks** (or run
+1. In the app, `setup` → **Remove hooks** (or run
    `/Applications/multi-link.app/Contents/MacOS/multi-link hook remove`; `multi-link hook remove` for a cargo install). Only
    multi-link's entries leave the settings file; a backup is saved beside it first.
 2. Uncheck **Open at login** in the popover.
@@ -174,7 +174,7 @@ backup. `multi-link setup --take-over` says the owners will be moved if applied,
 to answer yes. Without the flag, setup suggests the optional takeover command. Plain `setup --yes` leaves other
 owners alone. `setup --json` always stays read-only and rejects `--take-over` and `--yes`; its hooks item includes
 `owners`, a sorted unique array of canonical paths from `other copy` events only, empty when none. The other binary
-is never executed. In the setup window an `other copy` owner shows as an amber "Hooks use another copy: <path>"
+is never executed. In the setup window an `other copy` owner shows as a yellow "Hooks use another copy: <path>"
 (the first path, then "+N more") and counts as not done; **Turn on** and **Turn on everything** run
 `multi-link hook apply --take-over`, because the click is your choice. **Remove** does not take a flag.
 
