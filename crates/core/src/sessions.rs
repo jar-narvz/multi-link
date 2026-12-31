@@ -108,7 +108,7 @@ pub(crate) fn assemble(
                 .as_ref()
                 .and_then(|(r, _)| record_state_since(state, state_evidence, r))
         };
-        let status = crate::state::status(
+        let mut status = crate::state::status(
             state,
             state_evidence,
             Harness::Claude,
@@ -116,13 +116,26 @@ pub(crate) fn assemble(
                 .as_ref()
                 .map_or(Liveness::Unavailable, |(_, live)| *live),
         );
-        let (needs, detail) =
+        let (mut needs, mut detail) =
             crate::state::needs(state, record.as_ref().map(|(r, _)| r), &transcript.pending);
-        let status_since = if status == multi_link_model::Status::YourTurn {
+        let mut status_since = if status == multi_link_model::Status::YourTurn {
             record.as_ref().map(|(r, _)| r.status_updated_at)
         } else {
             state_since
         };
+        // An explicit desktop wrap-up question refines presentation only. A busy,
+        // waiting or ended session keeps its own evidence and need.
+        if status == multi_link_model::Status::YourTurn
+            && let (Some(ask), Some(ended_at)) = (
+                transcript.turn_question.ask.as_ref(),
+                transcript.turn_question.ended_at,
+            )
+        {
+            status = multi_link_model::Status::NeedsYou;
+            needs = Some(multi_link_model::Needs::Question);
+            detail = Some(ask.clone());
+            status_since = Some(ended_at);
+        }
         // S2: only a live process runs subagents. As for "done", a failed check is not
         // evidence of an exit; a session without a record has no process to ask about.
         let subagents_running = record

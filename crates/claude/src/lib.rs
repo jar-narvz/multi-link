@@ -60,6 +60,53 @@ pub struct Transcript {
     pub clean_exit: bool,
     /// Latest timestamp of any own main-transcript turn; excludes meta and local echoes.
     pub last_turn_at: Option<Timestamp>,
+    /// Required in parsed caches: absence must invalidate an older parse. Boxed to
+    /// keep the scanner's per-file job small.
+    pub turn_question: Box<TurnQuestion>,
+}
+
+/// The last wrap-up call of the latest own main turn, if it explicitly asks for help.
+#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TurnQuestion {
+    pub ask: Option<String>,
+    pub ended_at: Option<Timestamp>,
+}
+
+impl TurnQuestion {
+    fn record(&mut self, value: &Value, at: Option<Timestamp>) {
+        let content = &value["message"]["content"];
+        let tool_result = content.as_array().is_some_and(|blocks| {
+            !blocks.is_empty() && blocks.iter().all(|b| b["type"] == "tool_result")
+        });
+        if (value["type"] == "user" && !tool_result)
+            || (value["type"] == "queue-operation" && value["operation"] == "enqueue")
+        {
+            *self = Self::default();
+        }
+        if value["type"] == "assistant"
+            && let Some(blocks) = content.as_array()
+        {
+            for block in blocks {
+                if block["type"] == "tool_use"
+                    && block["name"]
+                        .as_str()
+                        .is_some_and(|name| name.ends_with("ccd_turn__wrap_up"))
+                {
+                    self.ask = (block["input"]["blocked"] == true)
+                        .then(|| block["input"]["ask"].as_str())
+                        .flatten()
+                        .filter(|ask| !ask.trim().is_empty())
+                        .map(str::to_owned);
+                    self.ended_at = None;
+                }
+            }
+        }
+        if self.ask.is_some()
+            && (value["type"] == "assistant" || tool_result || value["type"] == "cost-state")
+        {
+            self.ended_at = self.ended_at.max(at);
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -555,6 +602,7 @@ impl Parser {
             entrypoint: None,
             clean_exit: false,
             last_turn_at: None,
+            turn_question: Box::default(),
         };
         let activity_id = if subagent {
             path.parent()
@@ -638,6 +686,9 @@ impl Parser {
             let own_record = value["sessionId"]
                 .as_str()
                 .is_none_or(|id| id == activity_id.as_str());
+            if !subagent && own_record {
+                transcript.turn_question.record(&value, at);
+            }
             if own_record {
                 transcript.activity_timestamps.extend(at);
                 if let (Some(at), Some(agent)) = (at, finished_subagent(&value)) {

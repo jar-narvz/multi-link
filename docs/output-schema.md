@@ -140,6 +140,18 @@ A null `status_since` omits the time from the phrase; `last_activity` is never u
 The live report adds `idle.your_turn` (omitted when zero). Keys:
 `fixtures/expected/phase29/` over `fixtures/sessions-phase29`.
 
+**Step 29.11i:** A Claude session whose own status is `your_turn` becomes `needs_you`, with
+`needs: "question"`, `detail` equal to the last `ccd_turn__wrap_up` tool call's `ask`, and
+`status_since` dated from that turn's end, only when that call has boolean `blocked: true`
+and a nonempty string `ask`. The tool name must end with `ccd_turn__wrap_up`. The latest call
+wins; optional asks, recaps, question marks and malformed inputs do not qualify. Any later
+own user prompt, message or queued notification clears the fact; tool results continue the
+same turn. Subagent files and inherited fork records never supply it. A dead process stays
+ended, and running subagents cannot override `needs_you`. It never ages to idle; counts,
+visibility and presentation follow the existing status rules. Legacy `state`, waiting totals,
+notifications and links are unchanged. The parsed-cache fact is required: entries missing it
+are misses, independently of the cache version managed in Step 29.11g.
+
 **Phase 14 changes (Step 14.0, design L0–L5):** new report `live` and its section below (cards, groups, idle line,
 hand-off feed). No Session, SessionRow, link, overview or graph key changes; every committed key stays equal. New
 isolated fixture root `fixtures/sessions-phase14/` with key `fixtures/expected/phase14/live.json` (`check.sh`; Phase 14
