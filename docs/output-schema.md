@@ -284,7 +284,11 @@ user (a permission prompt, H3). Transcripts carry no waiting signal (Phase 0 (b)
 live session record does (`status: "waiting"` + `waitingFor`, design H11), and the hook adds a fallback
 for sessions without a record (H8). Codex waiting is unsupported.
 
-`state_evidence` ∈ `process_exit | session_record | open_turn | turns_complete | no_signal | hook | transcript_exit | session_end`
+An interrupted Codex session uses the matching `turn_aborted` timestamp for both
+`status_since` and `state_since`. A later `task_started` reopens it; an abort for another
+turn id changes nothing. This is exit evidence, not a successful completion.
+
+`state_evidence` ∈ `process_exit | session_record | open_turn | turns_complete | turn_aborted | no_signal | hook | transcript_exit | session_end`
 (the last two since Phase 9).
 
 Rows are checked top to bottom; the first match wins. If the process probe cannot run (fixture mode,
@@ -303,9 +307,10 @@ Rows are checked top to bottom; the first match wins. If the process probe canno
 | *(Phase 9, R2)* Claude transcript, no session record, and the last `cost-state` record of its main transcript (own `sessionId` or none) comes after its last turn (below). | `finished` | `transcript_exit` |
 | Claude transcript, no session record, and the session's latest hook record is an uncleared `waiting` with now − `at` ≤ 24 h (Hook records → Waiting; future `at` counts). Design H8: after `finished` (a record session never reaches this row, so the record's own status always wins), before the transcript-only fallback. | `waiting` | `hook` |
 | Claude transcript, no session record | `unknown` | `no_signal` |
-| Codex, last `task_started` turn has no `task_complete`, `last_activity` ≤ 300 s ago | `busy` | `open_turn` |
+| Codex, last `task_started` turn has neither `task_complete` nor matching `turn_aborted`, `last_activity` ≤ 300 s ago | `busy` | `open_turn` |
 | Codex, open turn, older than 300 s | `stale` | `open_turn` |
 | Codex, last `task_started` turn has its `task_complete` (the latest turn governs; an earlier unmatched turn was interrupted and is ignored) | `unknown` | `turns_complete` |
+| Codex, latest turn has a matching `turn_aborted` | `finished` | `turn_aborted` |
 | Codex, no `task_started` in the file | `unknown` | `no_signal` |
 
 **Turn (R2, R5).** A record of the session's main transcript whose `sessionId` is the transcript id or
@@ -1025,8 +1030,8 @@ Every field is present on every part.
 | `kind` | string | `plan`, `implement`, `fix round N`, `review` or `verify + commit` (G3); numbering restarts per chain. |
 | `harness` | `"claude"` \| `"codex"` | |
 | `session` | string \| null | Claude: the parent. Codex: the child; `null` for `unlinked` and `ambiguous`. |
-| `from`, `to` | timestamp \| null | Claude: the cut times (G2). Codex: first turn's `task_started`; last turn's `task_complete`, or its last record when open. `null` with no run. |
-| `status` | string \| null | Codex: `done`, `working`, `stale`, `unlinked`, `ambiguous` or `unavailable` (design, pinned G4). Claude: `null`. |
+| `from`, `to` | timestamp \| null | Claude: the cut times (G2). Codex: first turn's `task_started`; last turn's `task_complete` or matching `turn_aborted`, or its last record when open. `null` with no run. |
+| `status` | string \| null | Codex: `done`, `ended` (interrupted), `working`, `stale`, `unlinked`, `ambiguous` or `unavailable` (design, pinned G4). Claude: `null`. |
 | `run_available` | bool \| null | Codex: `true` when the run's turns were read. `false` for the last three statuses. Claude: `null`. Independent of `edge_in.match`: an `exact` link can have `false`. |
 | `active_ms` | int | Sum of burst ∩ part (Claude) or burst ∩ turn (Codex), in ms. 0 with no run. |
 | `stretches` | int | Number of those pieces. 0 with no run. |
@@ -1112,9 +1117,9 @@ rows and card links. No existing report changes.
 | `window_from` | timestamp \| null | `now − since`; `null` for `--since all`. The TUI's `<period>` is `now − window_from`. |
 | `counts` | `{"waiting", "busy", "stale"}` ints | Cards by `state` (L5). |
 | `groups` | Group[] | L2 order. Every card appears exactly once, as a `head` or in one `children` list. `[]` when there are no cards. |
-| `idle.your_turn` | int, omitted when zero | Non-imported sessions outside the cards whose `status` is `your_turn`. The count is independent of `idle.count`'s activity requirement. |
-| `idle.count` | int | Listed, non-imported sessions that are not cards and have at least one `activity` burst (L1). |
-| `idle.repos` | string[] | Their distinct Session `repo` strings, ascending (the TUI shows basenames). |
+| `idle.your_turn` | int, omitted when zero | Non-imported sessions outside the cards whose `status` is `your_turn`. Each session is counted once by its presentation status. |
+| `idle.count` | int | Visible, non-imported sessions outside the cards whose `status` is `idle`; excludes done, ended and unknown sessions. |
+| `idle.repos` | string[] | Distinct repos of the visible sessions outside cards, ascending (the TUI shows basenames). |
 | `last_handoff` | timestamp \| null | Greatest `at` of the listed links, any `match`; `null` when none. |
 | `feed` | FeedRow[] | At most 4 (L4). |
 
@@ -1397,10 +1402,11 @@ the scan clock; otherwise use the current time. The activity window is 2 hours.
 One-shot output is pretty JSON (2-space indentation, literal Unicode, trailing newline).
 Watch output is compact, flushed NDJSON, using one warm Scanner. Scans start every 3 seconds while
 reports change or `running` is true. After 10 consecutive unchanged successful scans with nothing running,
-the interval becomes 10 seconds. Comparison recursively ignores `now` and `phrase`, as below.
-A row with `subagents_running` also compares the words of its age, because nothing else moves while only subagents write:
-the report repeats when that minute (hour from 60 min) changes. An unchanged-file cached report is rebuilt at each
-subagent's 60-minute silence limit.
+the interval becomes 10 seconds. Pacing recursively ignores `now` and `phrase`, as below.
+All `phrase` values, at any depth, participate in report emission. Only `now` is omitted
+from that comparison. The separate 3 s / 10 s pace comparison omits both `now` and `phrase`,
+so minute updates do not keep a quiet watcher at 3 s. Menu and web rows include a rendered
+`phrase` inside `subagents_running`; it follows the same rule, with no subagent exception.
 A substantive change, an error or recovery resets the interval to 3 seconds; scan time is subtracted
 from the wait. Report fields and completion events are unchanged.
 The menu-bar app may send `popover open\n` or `popover closed\n` on the watcher's stdin.
@@ -1533,9 +1539,12 @@ ends, exclusively, at the next owned hand-off to that same child. The latest rea
 turn starting in that window determines completion; only `task_complete` makes it
 done. A missing rollout or turn is not done. Imported turns are excluded.
 
-A run's first observation is a baseline without notification. Only a later
-not-done to done transition emits an event; disappearing runs and failed scans
-preserve prior observations. Separate hand-offs to one Codex session can each emit.
+The watcher's first successful scan is the baseline without notification. Later scans
+notify a not-done to done transition, or a run first seen done whose completion timestamp
+is strictly after that baseline (including short runs between 10 s checks). Runs already
+done at the baseline never notify. Disappearing runs and failed scans preserve prior
+observations; a restart establishes a fresh baseline. An aborted turn is ended, never done.
+Separate hand-offs to one Codex session can each emit.
 Event lines precede the report or tick for that scan:
 `{"v":1,"event":{"kind":"codex_done","run":invocation,"id":session,"step":string-or-null,"said":string-or-null}}`.
 Event `said` uses graph completion text capped at 120 Unicode characters without

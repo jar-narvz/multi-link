@@ -68,7 +68,10 @@ pub(crate) struct Lane<'a> {
     /// 0 for a top-level lane, +1 per nesting level (S3: any depth).
     pub depth: u16,
 }
-fn visible(r: &SessionRow, imports: bool) -> bool {
+fn visible(r: &SessionRow, imports: bool, entered: Option<&str>) -> bool {
+    if entered == Some(r.id.as_str()) {
+        return true;
+    }
     if r.imported {
         imports
     } else {
@@ -83,19 +86,24 @@ fn newest_first(a: &&SessionRow, b: &&SessionRow) -> std::cmp::Ordering {
 /// Rendering and keyboard selection must use this same ordering and visibility rule.
 /// A visible row nests under its direct parent when that parent is visible, to any depth;
 /// otherwise it is a top-level lane. Every level is newest first (W6), ties by id.
-pub(crate) fn lanes(group: &RepoGroup, imports: bool) -> Vec<Lane<'_>> {
+pub(crate) fn lanes<'a>(
+    group: &'a RepoGroup,
+    imports: bool,
+    entered: Option<&str>,
+) -> Vec<Lane<'a>> {
     fn walk<'a>(
         row: &'a SessionRow,
         parent_visible: bool,
         imports: bool,
+        entered: Option<&str>,
         roots: &mut Vec<&'a SessionRow>,
     ) {
-        let shown = visible(row, imports);
+        let shown = visible(row, imports, entered);
         if shown && !parent_visible {
             roots.push(row);
         }
         for child in &row.children {
-            walk(child, shown, imports, roots);
+            walk(child, shown, imports, entered, roots);
         }
     }
     fn emit<'a>(
@@ -103,6 +111,7 @@ pub(crate) fn lanes(group: &RepoGroup, imports: bool) -> Vec<Lane<'_>> {
         parent: Option<&'a str>,
         depth: u16,
         imports: bool,
+        entered: Option<&str>,
         out: &mut Vec<Lane<'a>>,
     ) {
         out.push(Lane {
@@ -113,11 +122,11 @@ pub(crate) fn lanes(group: &RepoGroup, imports: bool) -> Vec<Lane<'_>> {
         let mut children: Vec<_> = row
             .children
             .iter()
-            .filter(|c| visible(c, imports))
+            .filter(|c| visible(c, imports, entered))
             .collect();
         children.sort_by(newest_first);
         for child in children {
-            emit(child, Some(&row.id), depth + 1, imports, out);
+            emit(child, Some(&row.id), depth + 1, imports, entered, out);
         }
     }
     let mut roots = Vec::new();
@@ -125,12 +134,12 @@ pub(crate) fn lanes(group: &RepoGroup, imports: bool) -> Vec<Lane<'_>> {
         Row::Session(r) => std::slice::from_ref(r),
         Row::Merged(r) => r.rows.as_slice(),
     }) {
-        walk(top, false, imports, &mut roots);
+        walk(top, false, imports, entered, &mut roots);
     }
     roots.sort_by(newest_first);
     let mut out = Vec::new();
     for root in roots {
-        emit(root, None, 0, imports, &mut out);
+        emit(root, None, 0, imports, entered, &mut out);
     }
     out
 }
@@ -409,13 +418,39 @@ pub fn render_repo(
     area: Rect,
     buf: &mut Buffer,
 ) {
+    render_repo_entered(
+        report, links, repo, window, selection, options, None, area, buf,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_repo_entered(
+    report: &OverviewReport,
+    links: &LinksReport,
+    repo: &str,
+    window: TimeWindow,
+    selection: Option<usize>,
+    options: &RepoOptions,
+    entered: Option<&str>,
+    area: Rect,
+    buf: &mut Buffer,
+) {
     let area = area.intersection(buf.area);
     if area.is_empty() {
         return;
     }
     // Local coordinates make clipping safe for embedded buffers too.
     let mut screen = Buffer::empty(Rect::new(0, 0, area.width, area.height));
-    draw_repo(report, links, repo, window, selection, options, &mut screen);
+    draw_repo(
+        report,
+        links,
+        repo,
+        window,
+        selection,
+        options,
+        entered,
+        &mut screen,
+    );
     for y in 0..area.height {
         for x in 0..area.width {
             buf[(area.x + x, area.y + y)] = screen[(x, y)].clone();
@@ -496,6 +531,7 @@ fn draw_repo(
     window: TimeWindow,
     selection: Option<usize>,
     o: &RepoOptions,
+    entered: Option<&str>,
     buf: &mut Buffer,
 ) {
     let t = o.theme;
@@ -509,7 +545,7 @@ fn draw_repo(
         p.put(1, 0, "repo not in this overview", t.secondary, t.screen);
         return;
     };
-    let lanes = lanes(group, o.imports);
+    let lanes = lanes(group, o.imports, entered);
     let bursts: Vec<_> = lanes
         .iter()
         .flat_map(|l| &l.session.activity)

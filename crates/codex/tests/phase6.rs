@@ -254,3 +254,33 @@ fn real_turn_order_excludes_imports_before_and_between_resumes() {
         real
     );
 }
+
+#[test]
+fn matching_abort_closes_only_the_current_turn_and_is_not_completion() {
+    let events = vec![
+        event("task_started", "one", 1),
+        event("turn_aborted", "other", 2),
+        event("turn_aborted", "one", 3),
+    ];
+    let rollout = parse(events.clone());
+    assert_eq!(rollout.turns[0].completed_at, None);
+    assert_eq!(
+        serde_json::to_value(&rollout.turns[0]).unwrap()["aborted_at"],
+        json!(t(3))
+    );
+    assert_eq!(rollout.last_real_complete, None);
+    let mut resumed = events;
+    resumed.push(event("task_started", "two", 4));
+    resumed.push(event("turn_aborted", "one", 5));
+    let rollout = parse(resumed);
+    assert_eq!(
+        rollout.last_activity,
+        t(4),
+        "an abort of an old turn changes nothing"
+    );
+    assert_eq!(rollout.last_turn_complete(), Some(false));
+    assert_eq!(
+        serde_json::to_value(&rollout.turns[1]).unwrap()["aborted_at"],
+        Value::Null
+    );
+}

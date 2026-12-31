@@ -331,7 +331,10 @@ pub fn build(
                         && s.status == multi_link_model::Status::YourTurn
                 })
                 .count(),
-            count: idle.len(),
+            count: idle
+                .iter()
+                .filter(|s| s.status == multi_link_model::Status::Idle)
+                .count(),
             repos: idle
                 .iter()
                 .map(|s| s.repo.clone())

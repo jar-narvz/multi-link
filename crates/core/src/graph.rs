@@ -221,7 +221,9 @@ fn run<'a>(input: &GraphInput<'a>, owned: &[&'a Link], link: &Link) -> Run<'a> {
         // No session, an unreadable rollout, or no turn in the window.
         return no_run(PartStatus::Unavailable, Some(child));
     };
-    let status = if last.completed_at.is_some() {
+    let status = if last.aborted_at.is_some() {
+        PartStatus::Ended
+    } else if last.completed_at.is_some() {
         PartStatus::Done
     } else if input.now.epoch_ms() - last.last_record_at.epoch_ms() > STALE_MS {
         PartStatus::Stale
@@ -238,9 +240,11 @@ fn run<'a>(input: &GraphInput<'a>, owned: &[&'a Link], link: &Link) -> Run<'a> {
 /// The State rule's silence threshold (pinned G4 Status).
 const STALE_MS: i64 = 300_000;
 
-/// A turn's end: `task_complete`, or its last record while open.
+/// A turn's end: completion, interruption, or its last record while open.
 fn turn_end(turn: &Turn) -> Timestamp {
-    turn.completed_at.unwrap_or(turn.last_record_at)
+    turn.completed_at
+        .or(turn.aborted_at)
+        .unwrap_or(turn.last_record_at)
 }
 
 /// One stretch per non-empty burst ∩ turn, single records included; returns
@@ -411,9 +415,11 @@ fn interval(run: &Run<'_>) -> Option<(Timestamp, Timestamp)> {
     Some((run.turns.first()?.start, turn_end(run.turns.last()?)))
 }
 
-/// True while the run's last turn has no `task_complete` (pinned G2 Open run).
+/// True while the run's last turn has neither completion nor interruption.
 fn is_open(run: &Run<'_>) -> bool {
-    run.turns.last().is_some_and(|t| t.completed_at.is_none())
+    run.turns
+        .last()
+        .is_some_and(|t| t.completed_at.is_none() && t.aborted_at.is_none())
 }
 
 /// A listed Claude session's W1 bursts; none for an unknown id.

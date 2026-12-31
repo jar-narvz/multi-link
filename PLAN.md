@@ -4623,6 +4623,74 @@ Decisions (they replace V2-V5 where they differ):
   notifications, links that are only time matches), show the owner the ones that look wrong, fix what they choose.
 - Files: named after the review. Verify: each accepted case has a test that failed first.
 
+- **Done 2026-12-30 (Claude, synthetic homes in the scratchpad, plus a separate Claude reviewer).** An oracle written apart from the
+  code agreed on 551 random repos (4,472 sessions: status, age, visibility, counts, box colour, folds, subagents) and 3,581
+  terminal rows; the live watcher equalled a fresh scan in 100 rounds of random changes. What it did find is fixed in 29.11g
+  (untrue or missing facts) and 29.11h (words and order). Not a defect: the old header step, which is read from the main
+  checkout until the branch is merged. Left for the owner: a turn that ended with a blocking question (`wrap_up`, `blocked: true`,
+  desktop app only) reads `done`, while the app marks it as waiting for them. Backlog: one unreadable transcript blanks the whole report.
+
+### Step 29.11g — Facts the review found wrong (Codex)
+- **G1 Minutes never freeze.** The watch comparison drops `phrase`, so menu and web keep `approve · 2 min` until something else
+  changes. A changed phrase (any depth) sends a full report. The 3 s / 10 s pace keeps using the phrase-free comparison, so a quiet
+  repo still slows down. Then the `subagents_phrase` exception is not needed. Shared by the menu-bar and web loops.
+- **G2 No lost "Codex done".** With the closed menu's 10 s pace a run that starts and ends between two checks is first seen done
+  and never notified (1 of 4 five-second runs; 4 of 4 in 1.22). The first successful pass is the baseline: a run first seen done
+  later notifies if it completed after that baseline. Runs already done at the baseline never notify; markers keep at-most-once.
+- **G3 Hide prompts hides them everywhere** on the web: no `detail` in `title` / `aria-label`; a label that is a quoted prompt
+  (`“…”`) reads `prompt hidden`, also inside `started by …`. Titles and steps stay.
+- **G4 Enter opens the session that was selected.** Repo view lists only sessions with activity in the window, and falls back to
+  lane 0, so `o` / `f` can act on another session. The entered session always gets a lane (empty, dated from its own record) while
+  it is the entered one; the same from the live grid. Never select a different session silently.
+- **G5** The live grid's footer counts done sessions as idle (`2 done · 3 idle` for 2 + 1). Count each once, by status.
+- **G6 An interrupted Codex run is over.** Observed 2026-12-30 with codex exec + SIGINT in a sandbox: `event_msg` with payload
+  `{type: "turn_aborted", turn_id, reason: "interrupted"}` closes the turn and no `task_complete` follows. Today it reads `working`,
+  then `stuck`. It becomes `ended`: state `finished`, additive evidence `turn_aborted`; it folds with the finished runs and never sends
+  a "done" notification. A later `task_started` opens the session again; an abort of another turn id changes nothing. Parse cache
+  version goes up, since cached rollouts lack the fact.
+- **G7** "multi-link is already running" can open behind other windows, leaving a menu that never loads. Bring the app to the front
+  before the alert.
+- Files: `crates/{model,codex,core,cli,tui}/{src,tests}/**`, `crates/cli/web/{app.mjs,tests/**}`, `docs/boards/board27-mockup-t.html`,
+  `apps/menubar/Sources/MenubarApp/App.swift`, `docs/output-schema.md`, keys and goldens only where G1-G7 change them (list each), `PROGRESS.md`
+- Verify: each of G1-G6 has a test that failed first. G1: only the clock moves 60 s -> one full report, pace still reaches 10 s. G2:
+  short run at the 10 s pace, run done before start, restart. Workspace, web, Swift tests, clippy, fmt, 13 key runs. Claude: the
+  same synthetic homes again; closed CPU <= 1.5 %.
+
+### Step 29.11h — Same words and order on every surface (Codex, after 29.11g)
+- **H1** TUI home's `N other sessions` counts rows that are drawn just above it (`1 other session` in a box with one session). Count
+  only sessions not drawn and not in `N more idle` or a finished-runs line; none left: the activity sentence, and no `Hidden` target.
+- **H2** One count order everywhere, the menu's: needs you, working, done, idle, stuck (TUI boxes and header, live header).
+- **H3** One row order in menu, web and TUI home: needs you first, then working, stuck, the rest; newest start first; ties by id.
+  Today TUI is oldest first, and menu / web list a needs-you session under every working one. One comparator in
+  `rules.rs`; families still sit where their earliest member stood (N1). The wire's `section` values do not change.
+- **H4** TUI's one-line repos say `idle` for unknown and ended sessions: use the box status words (`state unknown`, `ended`).
+- **H5** TUI header `N done or unknown` -> `N ended or unknown`, left out when 0.
+- **H6** A long repo name in the TUI is cut with `…` before the counts are dropped; in the repo view header it never touches the window text.
+- **H7** `active about 1 min …, in 0 stretches` -> `no activity in the last 2h`.
+- **H8** Menu: no gap in the box's top line when there are no counts; `1 session ended` without "other" when nothing else is drawn.
+- **H9** Web: the `N recent` button counts ended sessions; say `N ended` / `N other` by what it hides.
+- **H10** A prompt that starts `Base directory for this skill:` is not the owner's words: skip it for labels and the prompt line (next real
+  prompt, else none).
+- Files: as 29.11g plus `apps/menubar/{Sources,Tests}/**`, `crates/cli/web/app.css`, `README.md:134` and `docs/reference.md:316` (web card shows all working rows).
+- Verify: failing test first for each; Workspace, web, Swift, clippy, fmt, keys (each change listed). Claude: synthetic homes on all three.
+
+### Step 29.11i — A session that stopped to ask you is "needs you" (Codex, after 29.11h)
+- Owner, 2026-12-30: yes, yellow. Follow-up question: would most sessions then be yellow? Counted on this Mac, 10 days, 1,744 turns:
+  172 (10 %) ended with the desktop app's `wrap_up` tool and `blocked: true`; 257 more offered an optional next step (`ask` without `blocked`) and
+  about 190 others end in `?`. Only the first group counts, so done stays the normal end of a turn.
+- **I1** A live Claude session whose own status is `your_turn` and whose latest turn has a last `wrap_up` call with `blocked: true` is `needs_you`,
+  need `question`, detail = its `ask` text, dated from the turn's end. An `ask` without `blocked`, a recap, or a `?` in the text stays done.
+  Tool name: ends with `ccd_turn__wrap_up`. Undocumented, desktop app only: any other shape means done, as today.
+- **I2** It ends when anything starts a new turn (any later `user` prompt, notification or message), then the new turn decides. Never read from
+  subagent files or inherited fork records. A session with running subagents stays `needs_you`.
+- **I3** The rest follows from the status: counts, icon `ml ◆N`, box colour, order (H3), never idle, never hidden while its process lives.
+  `state`, legacy `waiting`, notifications and links do not change.
+- Seen: all 3 blocked sessions in the owner's sidebar had the orange dot; 2 orange ones did not have the call (reason unknown), so this matches
+  the app for this cause only.
+- Files: `crates/{model,claude,core}/{src,tests}/**`, `crates/cli/src/**`, `docs/output-schema.md`, `PROGRESS.md`; cache version stays the one of 29.11g.
+- Verify: failing test first: blocked, not blocked, recap, later prompt, later notification, two calls in one turn, malformed input, dead process, subagent
+  file, hidden prompts on web. Workspace, web, Swift, clippy, fmt, keys unchanged. Claude: scenario a18 on all three surfaces and real sessions.
+
 ### Step 29.12 — Real check, docs, Release 1.23 (Claude)
 - Files: `README.md`, `docs/{design,reference}.md`, `docs/history/phase29-check.md`, `apps/menubar/Info.plist`,
   `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`

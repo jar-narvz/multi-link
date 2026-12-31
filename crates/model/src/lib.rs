@@ -45,6 +45,7 @@ string_enum!(StateEvidence {
     NoSignal,
     OpenTurn,
     TurnsComplete,
+    TurnAborted,
     Hook
 });
 string_enum!(StepSource { Unknown, PromptTag });
@@ -382,6 +383,7 @@ pub struct Call {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Turn {
     pub start: Timestamp,
+    pub aborted_at: Option<Timestamp>,
     pub completed_at: Option<Timestamp>,
     pub last_record_at: Timestamp,
     pub prompt: Option<String>,
@@ -566,6 +568,7 @@ pub fn quoted_string(text: &str) -> Option<String> {
 
 string_enum!(PartStatus {
     Done,
+    Ended,
     Working,
     Stale,
     Unlinked,

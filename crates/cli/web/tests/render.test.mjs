@@ -652,3 +652,28 @@ test('a done session with subagents keeps its card, and the row costs one estima
   // Older reports have no field and gain no row.
   assert.doesNotMatch(render(current('multi-repo')), /b-row agents/);
 });
+
+test('Hide prompts removes quoted labels and detail from visible and accessible ancestry', () => {
+  const report = structuredClone(current('multi-repo'));
+  const repo = report.repos[0]; report.repos = [repo];
+  const base = repo.rows[0];
+  repo.rows = [
+    { ...base, id: 'parent', label: '“secret parent”', children: [], handoffs: [], status: 'working',
+      detail: 'secret detail', subagents_running: { count: 1, since: report.now } },
+    { ...base, id: 'nested', label: '“secret child”', children: [], handoffs: [], status: 'working',
+      depth: 1, started_by: 'parent', detail: 'secret nested detail' },
+    { ...base, id: 'title', label: 'Keep this title', children: [], handoffs: [], status: 'working' },
+    { ...base, id: 'step', label: 'step 29.11g', children: [], handoffs: [], status: 'working' },
+  ];
+  const html = render(report, { hidePrompts: true, open: allOpen(report) });
+  for (const secret of ['secret parent', 'secret child', 'secret detail', 'secret nested detail']) {
+    assert.ok(!html.includes(secret), secret);
+  }
+  assert.match(html, /started by prompt hidden/);
+  assert.match(html, /prompt hidden<\/span>/);
+  assert.match(html, /Keep this title/);
+  assert.match(html, /step 29.11g/);
+  const visible = render(report, { open: allOpen(report) });
+  assert.match(visible, /secret parent/);
+  assert.match(visible, /secret nested detail/);
+});

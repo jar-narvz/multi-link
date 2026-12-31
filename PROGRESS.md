@@ -1,6 +1,7 @@
 # PROGRESS.md — multi-link
 
 ## Current state
+**29.11g implemented and verified (2026-12-30, Codex):** G1–G7; Rust 937 passed / 0 failed / 2 ignored; web 53/53; Swift 75/75; clippy, fmt, diff and all 13 key runs passed. 29.11h untouched. Pending Claude review, synthetic-home replay, foreground-alert check and closed CPU <= 1.5 % measurement.
 **29.11f done (2026-12-30):** one row for running subagents; core owns `subagents_running`.
 **29.11e done (2026-12-30):** at most three idle rows per repo. Open: one Swift test failed once during 29.11c, name not kept.
 
@@ -1265,6 +1266,310 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-30 — Step 29.11g: Facts the review found wrong — Codex
+- Did: Read AGENTS.md and Step 29.11g. Wrote and observed failing G1–G6 regressions before their fixes.
+  Split watch report emission from phrase-free pacing; rendered subagent ages use an ordinary wire `phrase`.
+  Notification baseline is the first successful pass; short runs first seen done later notify only for completion
+  after that baseline. Retained permanent markers. Redacted web prompt labels/details in text and accessibility
+  ancestry. Kept the entered home/live session’s empty lane and last known own record across refreshes.
+  Counted done/idle once by presentation status. Parsed matching Codex interruptions as finished/ended with
+  `turn_aborted` evidence, closed raw/graph turns without successful completion, rejected old parse-cache shards.
+  Activated the menu-bar app before its already-running alert (G7). No 29.11h changes; nothing staged or committed.
+- Changed (complete file audit):
+  - `PROGRESS.md`
+  - `apps/menubar/Sources/MenubarApp/App.swift`
+  - `crates/cli/src/rows.rs`
+  - `crates/cli/src/web.rs`
+  - `crates/cli/web/app.mjs`
+  - `crates/cli/web/tests/render.test.mjs`
+  - `crates/codex/src/lib.rs`
+  - `crates/codex/tests/calls.rs`
+  - `crates/codex/tests/phase6.rs`
+  - `crates/core/src/graph.rs`
+  - `crates/core/src/link.rs`
+  - `crates/core/src/live.rs`
+  - `crates/core/src/scan_cache.rs`
+  - `crates/core/src/sessions.rs`
+  - `crates/core/src/state.rs`
+  - `crates/core/tests/graph.rs`
+  - `crates/core/tests/live.rs`
+  - `crates/core/tests/sessions.rs`
+  - `crates/model/src/lib.rs`
+  - `crates/tui/src/app.rs`
+  - `crates/tui/src/graph.rs`
+  - `crates/tui/src/live.rs`
+  - `crates/tui/src/timeline.rs`
+  - `crates/tui/src/view.rs`
+  - `crates/tui/tests/started.rs`
+  - `crates/tui/tests/view.rs`
+  - `docs/boards/board27-mockup-t.html`
+  - `docs/output-schema.md`
+  - `fixtures/expected/phase14/live.json`
+  - `fixtures/expected/tui/live-phase14-100.txt`
+  - `fixtures/expected/tui/live-phase14-children.txt`
+  - `fixtures/expected/tui/live-phase14-short.txt`
+  - `fixtures/expected/tui/live-phase14-stale.txt`
+  - `fixtures/expected/tui/live-phase14-tiny.txt`
+  - `fixtures/expected/tui/live-phase14.txt`
+  Keys/goldens changed only for G5: `fixtures/expected/phase14/live.json` (`idle.count`: 6 → 4),
+  and `fixtures/expected/tui/live-phase14{,-100,-children,-short,-stale,-tiny}.txt` (footer count only).
+  All six paired style goldens and every other key are unchanged.
+- Verify: Full final Verify ran serially with
+  `export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"` and `TZ=UTC`.
+  Rust totals summed from the actual result lines: **937 passed, 0 failed, 2 ignored**.
+  Every command below exited 0. Full output: `/tmp/29g-verify-*.log`; command/status record:
+  `/tmp/29g-final-verify.log` and `/tmp/29g-verify-results.json`.
+  Actual output excerpts (all Rust suite result lines retained):
+  ```text
+  $ TZ=UTC cargo test --workspace --no-fail-fast
+  test result: ok. 92 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.97s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+  test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.34s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+  test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.88s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.20s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.35s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.01s
+  test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.78s
+  test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.23s
+  test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+  test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.59s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.70s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+  test result: ok. 95 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+  test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+  test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+  test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+  test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+  test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 62 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+  test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+  test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+  test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+  test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 26.21s
+  test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+  $ node --test 'crates/cli/web/tests/*.test.mjs'
+  1..53
+  # tests 53
+  # suites 0
+  # pass 53
+  # fail 0
+  # cancelled 0
+  # skipped 0
+  # todo 0
+  # duration_ms 96.3075
+
+  $ (cd apps/menubar && swift test --disable-sandbox)
+  ✔ Test run with 75 tests in 0 suites passed after 11.848 seconds.
+
+  $ cargo clippy --workspace --all-targets --locked -- -D warnings
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 19.33s
+
+  $ cargo fmt --all --check
+  fmt exit: 0
+
+  $ git diff --check
+  diff exit: 0
+
+  RUN key-open-jump: bash fixtures/expected/open-jump/check.sh
+  key-open-jump exit: 0
+  ok   open fork 18000009
+  ok   open fork 18000010
+  ok   open fork 18000011
+  RUN key-phase12: bash fixtures/expected/phase12/check.sh
+  key-phase12 exit: 0
+  ok   links.json
+  ok   overview.json
+  ok   graph-1.1.json
+  RUN key-phase13: bash fixtures/expected/phase13/check.sh
+  key-phase13 exit: 0
+  ok   links.json
+  RUN key-phase14: bash fixtures/expected/phase14/check.sh
+  key-phase14 exit: 0
+  ok   live.json
+  RUN key-menubar: bash fixtures/expected/menubar/check.sh
+  key-menubar exit: 0
+  ok   open-actions
+  ok   phase9-early
+  ok   phase9-noon
+  RUN key-web: bash fixtures/expected/web/check.sh
+  key-web exit: 0
+  ok   header content-security-policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'
+  ok   no CORS headers
+  ok   SSE snapshot = multi-repo key
+  RUN key-phase29: bash fixtures/expected/phase29/check.sh
+  key-phase29 exit: 0
+  ok   sessions
+  ok   overview
+  ok   menubar
+  RUN key-phase9-1: bash fixtures/expected/phase9/check.sh 1
+  key-phase9-1 exit: 0
+  ok   links.json (^9[1-1])
+  ok   graph-1.1.json (^9[1-1])
+  ok   stderr unreadable: 1
+  RUN key-phase9-2: bash fixtures/expected/phase9/check.sh 2
+  key-phase9-2 exit: 0
+  ok   open fork 92000012
+  ok   open fork 92000013
+  ok   open fork 92000014
+  RUN key-phase9-3: bash fixtures/expected/phase9/check.sh 3
+  key-phase9-3 exit: 0
+  ok   open fork 92000012
+  ok   open fork 92000013
+  ok   open fork 92000014
+  RUN key-phase9-4: bash fixtures/expected/phase9/check.sh 4
+  key-phase9-4 exit: 0
+  ok   open fork 94000004
+  ok   open fork 94000006
+  ok   open fork 94000007
+  RUN key-phase9-5: bash fixtures/expected/phase9/check.sh 5
+  key-phase9-5 exit: 0
+  ok   open fork 94000006
+  ok   open fork 94000007
+  note lanes.json is checked by the 9.5 worker-to-App test, not here
+  RUN key-phase9-6: bash fixtures/expected/phase9/check.sh 6
+  key-phase9-6 exit: 0
+  ok   open fork 94000006
+  ok   open fork 94000007
+  note lanes.json is checked by the 9.5 worker-to-App test, not here
+  ```
+  Red evidence (verbatim output lines from the named runs):
+  ```text
+  G1 — 29g-g1-red.log
+    left: Object {"v": Number(1), "tick": String("2026-12-28T20:01:00.000Z")}
+   right: Object {"now": String("2026-12-28T20:01:00.000Z"), "running": Bool(false), "repos": Array [Object {"rows": Array [Object {"children": Array [Object {"children": Array [Object {"phrase": String("approve · 3 min")}]}]}]}]}
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 89 filtered out; finished in 0.00s
+  G1 wire — 29g-g1-wire-red.log
+    left: Object {"count": Number(4), "since": String("2026-11-10T22:20:00.000Z")}
+   right: Object {"count": Number(4), "since": String("2026-11-10T22:20:00.000Z"), "phrase": String("working · 1 min")}
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 90 filtered out; finished in 0.01s
+  G2 — 29g-g2-red.log
+    left: 0
+   right: 1
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 90 filtered out; finished in 0.00s
+  G3 — 29g-g3-red.log
+  # pass 0
+  # fail 1
+  G4 home — 29g-g4-red.log
+    left: Some("11c1f13c-d13f-45b3-8ecd-9c35cb5a3b43")
+   right: Some("00000000-0000-4000-8000-000000000010")
+  test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 60 filtered out; finished in 0.01s
+  G4 live — 29g-g4-live-red.log
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 61 filtered out; finished in 0.00s
+  G4 refresh — 29g-g4-refresh-red.log
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 61 filtered out; finished in 0.01s
+  G5 — 29g-g5-red.log
+    left: 3
+   right: 1
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 14 filtered out; finished in 0.01s
+  G6 parser — 29g-g6-parser-red.log
+    left: Null
+   right: String("2026-11-03T06:00:03.000Z")
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.00s
+  G6 state — 29g-g6-core-red.log
+    left: String("busy")
+   right: "finished"
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 18 filtered out; finished in 0.01s
+  G6 graph — 29g-g6-graph-red.log
+    left: String("stale")
+   right: "ended"
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 52 filtered out; finished in 0.01s
+  G6 notification — 29g-g6-notify-red.log
+  aborted runs never notify done
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 90 filtered out; finished in 0.06s
+  G6 cache — 29g-g6-cache-red.log
+    left: Some(42)
+   right: None
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 94 filtered out; finished in 0.00s
+  G6 — 29g-g6-unmatched-red.log
+    left: Timestamp(2026-11-03 6:00:05.0 +00:00:00)
+   right: Timestamp(2026-11-03 6:00:04.0 +00:00:00)
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.00s
+  G6 — 29g-g6-phrase-red.log
+    left: "done 6:25am"
+   right: "ended 6:25am"
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.00s
+  G6 — 29g-g6-wire-phrase-red.log
+    left: "done 10:20pm"
+   right: "ended 10:20pm"
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 91 filtered out; finished in 0.01s
+  G6 — 29g-g6-outcome-red.log
+    left: "codex done"
+   right: "codex ended"
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.00s
+  G6 — 29g-g6-details-clock-red.log
+    left: Timestamp(2026-11-06 10:00:09.0 +00:00:00)
+   right: Timestamp(2026-11-06 10:00:01.0 +00:00:00)
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+  G6 — 29g-g6-raw-clock-red.log
+    left: Timestamp(2026-12-30 10:09:00.0 +00:00:00)
+   right: Timestamp(2026-12-30 10:00:00.0 +00:00:00)
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 92 filtered out; finished in 0.00s
+  ```
+- Review: Pending Claude, per AGENTS.md. Author checked the changed code and scope; no independent review
+  claimed. Claude owns the same synthetic homes again, closed CPU <= 1.5 %, and G7’s real foreground-alert check.
+- Gotchas: Earlier overlapping checks hit executable-not-found errors and child-start timeouts; initial Swift
+  runs reported 6 and then 19 issues. The final serial Verify above passed every command, including the exact
+  requested Swift command. No remaining automated failures. No production agent directories written.
+  G4’s former ancestor-fallback assertion now expects the entered grandchild to retain its empty lane.
+  G6’s additive graph `ended` status and menu/web `subagents_running.phrase` are documented in output-schema.
+  PLAN.md unchanged; no 29.11h work; nothing staged, committed or pushed.
 
 ### 2026-12-30 — Step 29.11f: One row for running subagents — Claude (subagent)
 

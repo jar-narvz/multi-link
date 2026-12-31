@@ -316,3 +316,46 @@ fn done_idle_and_prompt_phrases_use_minutes_then_hours() {
         );
     }
 }
+
+#[test]
+fn interrupted_codex_says_ended_instead_of_successful_done() {
+    let report = phase6();
+    let mut row = report
+        .repos
+        .iter()
+        .flat_map(view::sessions)
+        .find(|row| row.harness == multi_link_model::Harness::Codex)
+        .unwrap()
+        .clone();
+    row.state = State::Finished;
+    row.state_evidence = multi_link_model::StateEvidence::TurnAborted;
+    row.status = Status::Ended;
+    row.status_since = Some(report.now);
+    assert_eq!(
+        view::status(&row, report.now, time::UtcOffset::UTC),
+        "ended 6:25am"
+    );
+}
+
+#[test]
+fn interrupted_handoff_outcome_is_ended_without_success() {
+    let mut report = phase6();
+    let mut row = report
+        .repos
+        .iter()
+        .flat_map(view::sessions)
+        .find(|row| row.harness == multi_link_model::Harness::Codex)
+        .unwrap()
+        .clone();
+    row.state = State::Finished;
+    row.state_evidence = multi_link_model::StateEvidence::TurnAborted;
+    row.status = Status::Ended;
+    let link = serde_json::from_value(serde_json::json!({
+        "step":null,"parent":"parent","invocation":"run","subagent":null,"form":"exec",
+        "background":false,"at":report.now,"checkout":"/repo","match":"exact",
+        "child":row.id,"evidence":null,"candidates":[]
+    }))
+    .unwrap();
+    report.repos[0].rows = vec![Row::Session(row)];
+    assert_eq!(view::outcome(&link, &report), "codex ended");
+}

@@ -506,11 +506,13 @@ mod tests {
                 multi_link_codex::Turn {
                     turn_id: "first".into(),
                     started_at: stamp(-60000),
+                    aborted_at: None,
                     completed_at: None,
                 },
                 multi_link_codex::Turn {
                     turn_id: "later".into(),
                     started_at: stamp(gap),
+                    aborted_at: None,
                     completed_at: None,
                 },
             ];

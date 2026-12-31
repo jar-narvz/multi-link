@@ -379,17 +379,14 @@ mod tests {
         json!({"v":1,"now":at(now),"waiting":0,"running":false,"repos":[{"rows":[{"phrase":phrase,"children":[{"phrase":phrase}]}]}]})
     }
     #[test]
-    fn unchanged_scan_refreshes_projection_and_error_recovery_forces_report() {
+    fn phrase_change_refreshes_projection_and_error_recovery_forces_report() {
         let mut hub = Hub::default();
         let (_, rx) = hub.subscribe().unwrap();
         assert_eq!(rx.recv().unwrap(), r#"{"v":1,"error":"starting"}"#);
         hub.scanned(Ok((at(0), report(0, "now"))));
         assert_eq!(rx.recv().unwrap(), report(0, "now").to_string());
         hub.scanned(Ok((at(3000), report(3000, "3s"))));
-        assert_eq!(
-            rx.recv().unwrap(),
-            r#"{"v":1,"tick":"1970-01-01T00:00:03.000Z"}"#
-        );
+        assert_eq!(rx.recv().unwrap(), report(3000, "3s").to_string());
         let (_, fresh) = hub.subscribe().unwrap();
         assert_eq!(fresh.recv().unwrap(), report(3000, "3s").to_string());
         hub.scanned(Err(io::Error::other("scan failed").into()));
@@ -515,7 +512,7 @@ mod tests {
         hub.lock()
             .unwrap()
             .scanned(Ok((at(3000), report(3000, "3s"))));
-        assert_eq!(next(&mut first), json!({"v":1,"tick":at(3000)}));
+        assert_eq!(next(&mut first), report(3000, "3s"));
         let (_, mut fresh) = connect("/api/events");
         assert_eq!(next(&mut fresh), report(3000, "3s"));
         hub.lock()

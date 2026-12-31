@@ -19,7 +19,7 @@ use ratatui::{buffer::Buffer, layout::Rect};
 use crate::{
     Fade, GraphOptions, LoadPhase, LoadingOptions, RepoOptions, Target, TimeWindow,
     graph_first_slot, render_graph,
-    timeline::{lanes, render_repo},
+    timeline::{lanes, render_repo_entered},
 };
 
 pub struct Refresh {
@@ -91,6 +91,8 @@ pub struct App {
     offset: Option<time::UtcOffset>,
     timeline: Option<(String, TimeWindow)>,
     home_selection: Option<SelectionIdentity>,
+    entered_session: Option<String>,
+    entered_group: Option<multi_link_model::RepoGroup>,
     explicit_range: bool,
     unfold: bool,
     imports: bool,
@@ -271,8 +273,37 @@ impl App {
         let mut report = self.report.as_ref()?.overview.clone();
         if let Some((repo, _)) = &self.timeline {
             report.repos.retain(|group| &group.repo == repo);
+            if let Some(entered) = &self.entered_group {
+                if let Some(group) = report.repos.first_mut() {
+                    if !crate::view::sessions(group)
+                        .any(|r| Some(&r.id) == self.entered_session.as_ref())
+                    {
+                        group.rows.extend(entered.rows.clone());
+                    }
+                } else {
+                    report.repos.push(entered.clone());
+                }
+            }
         }
         Some(report)
+    }
+
+    fn remember_entered(&mut self, repo: &str, id: Option<&str>) {
+        self.entered_session = id.map(str::to_owned);
+        self.entered_group = self.report.as_ref().and_then(|report| {
+            let group = report
+                .overview
+                .repos
+                .iter()
+                .find(|group| group.repo == repo)?;
+            let mut row = crate::view::sessions(group)
+                .find(|row| Some(row.id.as_str()) == id)?
+                .clone();
+            row.children.clear();
+            let mut snapshot = group.clone();
+            snapshot.rows = vec![multi_link_model::Row::Session(row)];
+            Some(snapshot)
+        });
     }
 
     fn targets<'a>(&self, view: &'a OverviewReport) -> Vec<(&'a str, Target<'a>)> {
@@ -280,7 +311,7 @@ impl App {
             view.repos
                 .iter()
                 .flat_map(|g| {
-                    lanes(g, self.imports)
+                    lanes(g, self.imports, self.entered_session.as_deref())
                         .into_iter()
                         .map(|l| (g.repo.as_str(), Target::Session(l.session)))
                 })
@@ -429,6 +460,8 @@ impl App {
                 }
                 KeyCode::Esc => {
                     if self.timeline.take().is_some() {
+                        self.entered_session = None;
+                        self.entered_group = None;
                         let selected = self.home_selection.take();
                         self.restore_selection(selected.as_ref(), 0);
                     } else {
@@ -438,6 +471,7 @@ impl App {
                 KeyCode::Enter | KeyCode::Char('t') if self.timeline.is_none() => {
                     if let Some((repo, id)) = self.selected() {
                         self.home_selection = self.selection_identity();
+                        self.remember_entered(&repo, id.as_deref());
                         self.timeline = Some((
                             repo,
                             Self::report_window(
@@ -559,6 +593,7 @@ impl App {
                 if self.timeline.is_none() {
                     self.home_selection = self.selection_identity();
                 }
+                self.remember_entered(&card.repo, Some(&card.id));
                 self.timeline = Some((
                     card.repo.clone(),
                     Self::report_window(
@@ -871,7 +906,7 @@ impl App {
                 .repos
                 .iter()
                 .find(|g| &g.repo == repo)
-            && let Some(first) = lanes(group, self.imports)
+            && let Some(first) = lanes(group, self.imports, self.entered_session.as_deref())
                 .iter()
                 .flat_map(|l| &l.session.activity)
                 .map(|b| b.from)
@@ -942,13 +977,14 @@ impl App {
                     theme: self.home_options().theme,
                     offset: self.offset.unwrap_or(time::UtcOffset::UTC),
                 };
-                render_repo(
+                render_repo_entered(
                     &view,
                     &report.links,
                     repo,
                     *window,
                     Some(self.selection),
                     &options,
+                    self.entered_session.as_deref(),
                     area,
                     buf,
                 );
@@ -1193,6 +1229,51 @@ mod tests {
             app.footer_text(),
             "↑↓ select · +/- zoom · ←→ pan · 0 reset · esc home · o open · f fork · s step · q quit"
         );
+    }
+
+    #[test]
+    fn entering_a_session_without_window_activity_keeps_its_lane_and_open_target() {
+        let mut next = report();
+        let Row::Session(row) = &mut next.overview.repos[0].rows[0] else {
+            panic!("session")
+        };
+        let id = row.id.clone();
+        row.activity.clear();
+        row.state = State::Busy;
+        row.status = multi_link_model::Status::Working;
+        let mut app = App::default();
+        app.update(Event::Refresh(Ok(next)));
+        let view = app.view().unwrap();
+        app.selection = app
+            .targets(&view)
+            .iter()
+            .position(|(_, t)| matches!(t, Target::Session(r) if r.id == id))
+            .unwrap();
+        app.update(Event::Key(KeyCode::Enter));
+        assert_eq!(app.selected().unwrap().1.as_deref(), Some(id.as_str()));
+        let view = app.view().unwrap();
+        let targets = app.targets(&view);
+        let Target::Session(lane) = targets[app.selection].1 else {
+            panic!("lane")
+        };
+        assert!(lane.activity.is_empty());
+        for (key, fork) in [('o', false), ('f', true)] {
+            assert_eq!(
+                app.update(Event::Key(KeyCode::Char(key))),
+                [Effect::FreshOpen {
+                    id: id.clone(),
+                    fork
+                }]
+            );
+            app.update(Event::Opened("done".into()));
+        }
+        let next = app.report.take().unwrap();
+        app.update(Event::Refresh(Ok(next)));
+        assert_eq!(app.selected().unwrap().1.as_deref(), Some(id.as_str()));
+        let mut gone = app.report.take().unwrap();
+        gone.overview.repos[0].rows.clear();
+        app.update(Event::Refresh(Ok(gone)));
+        assert_eq!(app.selected().unwrap().1.as_deref(), Some(id.as_str()));
     }
 
     #[test]
@@ -2678,6 +2759,34 @@ mod live_tests {
         app.update(Event::Refresh(Ok(refresh())));
         assert_eq!(app.live.as_ref().unwrap().selected, 8);
         assert_eq!(app.live_first_row(120, 30), 5);
+    }
+
+    #[test]
+    fn live_enter_without_window_activity_opens_the_same_session() {
+        let mut app = app();
+        let card = app.live_card().unwrap().clone();
+        // The historical test helper pairs unrelated home/live fixtures; make
+        // the overview contain this card, as a real shared refresh does.
+        let overview = &mut app.report.as_mut().unwrap().overview;
+        let mut row = crate::view::sessions(&overview.repos[0])
+            .next()
+            .unwrap()
+            .clone();
+        row.id = card.id.clone();
+        row.activity.clear();
+        row.children.clear();
+        overview.repos[0].repo = card.repo.clone();
+        overview.repos[0].rows = vec![multi_link_model::Row::Session(row)];
+        overview.repos.truncate(1);
+        app.update(Event::Key(KeyCode::Enter));
+        assert_eq!(app.selected().unwrap().1.as_deref(), Some(card.id.as_str()));
+        assert_eq!(
+            app.update(Event::Key(KeyCode::Char('o'))),
+            [Effect::FreshOpen {
+                id: card.id,
+                fork: false
+            }]
+        );
     }
 
     #[test]

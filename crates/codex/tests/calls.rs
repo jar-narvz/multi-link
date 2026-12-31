@@ -97,6 +97,7 @@ fn nested_tools_one_call_per_record_and_results_by_id() {
         turns,
         vec![Turn {
             start: t(0),
+            aborted_at: None,
             completed_at: None,
             last_record_at: t(10),
             prompt: None,
@@ -133,6 +134,7 @@ fn imported_turns_are_excluded_and_resumes_stay_separate() {
         vec![
             Turn {
                 start: t(4),
+                aborted_at: None,
                 completed_at: Some(t(6)),
                 last_record_at: t(6),
                 prompt: Some("Synthetic prompt".into()),
@@ -140,6 +142,7 @@ fn imported_turns_are_excluded_and_resumes_stay_separate() {
             },
             Turn {
                 start: t(7),
+                aborted_at: None,
                 completed_at: None,
                 last_record_at: t(8),
                 prompt: None,
@@ -202,6 +205,7 @@ fn first_command_property_and_completion_without_message() {
         turns,
         vec![Turn {
             start: t(0),
+            aborted_at: None,
             completed_at: Some(t(3)),
             last_record_at: t(3),
             prompt: None,
@@ -339,4 +343,14 @@ fn additional_tools_is_a_known_non_call_record() {
     assert!(report.calls.is_empty());
     assert!(report.skipped.is_empty());
     assert!(turns.is_empty());
+}
+
+#[test]
+fn unrelated_abort_does_not_advance_the_active_turn_clock() {
+    let (_, turns) = parse(vec![
+        event("task_started", "new", 1),
+        event("turn_aborted", "old", 9),
+    ]);
+    assert_eq!(turns[0].last_record_at, t(1));
+    assert_eq!(turns[0].aborted_at, None);
 }

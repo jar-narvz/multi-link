@@ -241,6 +241,12 @@ pub fn last_active(at: Timestamp, now: Timestamp, offset: UtcOffset) -> String {
 }
 
 pub fn status(row: &SessionRow, now: Timestamp, offset: UtcOffset) -> String {
+    if row.state_evidence == multi_link_model::StateEvidence::TurnAborted {
+        return row.status_since.map_or_else(
+            || "ended".into(),
+            |at| format!("ended {}", clock(at, now, offset)),
+        );
+    }
     status_phrase(
         row.status,
         row.needs,
@@ -389,6 +395,9 @@ pub fn outcome(link: &Link, report: &OverviewReport) -> String {
                 .find(|r| Some(&r.id) == link.child.as_ref());
             use multi_link_model::{Needs, Status};
             match child {
+                Some(r) if r.state_evidence == multi_link_model::StateEvidence::TurnAborted => {
+                    "codex ended"
+                }
                 Some(r) => match r.status {
                     Status::Ended | Status::YourTurn | Status::Idle => "codex done",
                     Status::Working => "codex running",

@@ -62,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             setup.onPermissionChange = { [weak self] in await self?.controller.refreshPermission() }
             await controller.start()
             if controller.alreadyRunning {
+                NSApplication.shared.activate(ignoringOtherApps: true)
                 let alert = NSAlert()
                 alert.messageText = "multi-link is already running"
                 alert.runModal()

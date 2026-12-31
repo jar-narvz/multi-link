@@ -165,6 +165,7 @@ fn latest_codex_turn_governs_and_open_turn_uses_last_activity() {
     rollout.turns.push(Turn {
         turn_id: "interrupted".into(),
         started_at: rollout.started_at,
+        aborted_at: None,
         completed_at: None,
     });
     for clock in [stamp("2026-10-29T23:14:59Z"), now()] {
@@ -180,6 +181,7 @@ fn latest_codex_turn_governs_and_open_turn_uses_last_activity() {
     rollout.turns.push(Turn {
         turn_id: "last".into(),
         started_at: rollout.last_activity,
+        aborted_at: None,
         completed_at: Some(now()),
     });
     assert_eq!(
@@ -825,4 +827,46 @@ fn idle_codex_keeps_completion_evidence_for_repo_history() {
     assert_eq!(child.status, Status::Idle);
     assert_eq!(child.state_evidence, StateEvidence::TurnsComplete);
     assert_eq!(child.status_since, Some(stamp("2026-12-12T19:55:00Z")));
+}
+
+#[test]
+fn interrupted_codex_is_ended_until_a_new_turn_starts() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join(".codex/sessions/rollout-aborted.jsonl");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let header = json!({"type":"session_meta","timestamp":"2026-10-29T23:10:00Z",
+        "payload":{"id":"aborted","cwd":"/repo","timestamp":"2026-10-29T23:10:00Z"}});
+    let event = |kind, id, second| {
+        json!({"type":"event_msg",
+        "timestamp":format!("2026-10-29T23:10:{second:02}Z"),
+        "payload":{"type":kind,"turn_id":id,"reason":"interrupted"}})
+    };
+    let mut events = vec![
+        header,
+        event("task_started", "one", 1),
+        event("turn_aborted", "one", 2),
+    ];
+    for (kind, id, expected_state, expected_evidence, expected_status) in [
+        (None, "", "finished", "turn_aborted", "ended"),
+        (Some("task_started"), "two", "busy", "open_turn", "working"),
+        (Some("turn_aborted"), "one", "busy", "open_turn", "working"),
+    ] {
+        if let Some(kind) = kind {
+            events.push(event(kind, id, 3 + events.len()));
+        }
+        fs::write(
+            &path,
+            events.iter().map(|v| format!("{v}\n")).collect::<String>(),
+        )
+        .unwrap();
+        let report = sessions_report(temp.path(), &options(None)).unwrap().report;
+        let session = report.sessions.iter().find(|s| s.id == "aborted").unwrap();
+        let value = serde_json::to_value(session).unwrap();
+        assert_eq!(value["state"], expected_state);
+        assert_eq!(value["state_evidence"], expected_evidence);
+        assert_eq!(value["status"], expected_status);
+        if expected_state == "finished" {
+            assert_eq!(value["status_since"], "2026-10-29T23:10:02.000Z");
+        }
+    }
 }

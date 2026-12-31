@@ -36,7 +36,7 @@ struct Row {
     detail: Option<String>,
     status_since: Option<Timestamp>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    subagents_running: Option<multi_link_model::SubagentsRunning>,
+    subagents_running: Option<RunningSubagents>,
 
     id: String,
     harness: Harness,
@@ -51,6 +51,13 @@ struct Row {
     children: Vec<Child>,
     handoffs: Vec<Handoff>,
 }
+#[derive(Debug, Serialize)]
+struct RunningSubagents {
+    count: usize,
+    since: Timestamp,
+    phrase: String,
+}
+
 #[derive(Debug, Serialize)]
 struct Child {
     label: String,
@@ -109,6 +116,13 @@ fn raw_turns(path: &Path) -> io::Result<Vec<multi_link_model::Turn>> {
             continue;
         }
         let payload = &value["payload"];
+        if payload["type"] == "turn_aborted"
+            && !active
+                .as_ref()
+                .is_some_and(|(id, _)| payload["turn_id"] == id.as_str())
+        {
+            continue;
+        }
         let at = value["timestamp"]
             .as_str()
             .and_then(|s| Timestamp::parse(s).ok());
@@ -120,6 +134,7 @@ fn raw_turns(path: &Path) -> io::Result<Vec<multi_link_model::Turn>> {
                 active = Some((id.to_owned(), turns.len()));
                 turns.push(multi_link_model::Turn {
                     start: at,
+                    aborted_at: None,
                     completed_at: None,
                     last_record_at: at,
                     prompt: None,
@@ -131,7 +146,13 @@ fn raw_turns(path: &Path) -> io::Result<Vec<multi_link_model::Turn>> {
             if let Some(at) = at {
                 turn.last_record_at = turn.last_record_at.max(at);
             }
-            if payload["type"] == "task_complete" && payload["turn_id"] == id.as_str() {
+            if payload["type"] == "turn_aborted"
+                && payload["turn_id"] == id.as_str()
+                && at.is_some()
+            {
+                turn.aborted_at = at;
+                active = None;
+            } else if payload["type"] == "task_complete" && payload["turn_id"] == id.as_str() {
                 turn.completed_at = at;
                 turn.last_agent_message = payload["last_agent_message"].as_str().map(str::to_owned);
                 active = None;
@@ -267,7 +288,9 @@ fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
                 id: child.id.clone(),
                 harness: child.harness,
                 state: child.state,
-                phrase: if multi_link_model::rules::fold_run(child.status) {
+                phrase: if child.state_evidence == multi_link_model::StateEvidence::TurnAborted {
+                    view::status(child, now, offset)
+                } else if multi_link_model::rules::fold_run(child.status) {
                     view::status_phrase(
                         multi_link_model::Status::Ended,
                         child.needs,
@@ -321,7 +344,14 @@ fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
             needs: row.needs,
             detail: row.detail.clone(),
             status_since: row.status_since,
-            subagents_running: row.subagents_running.clone(),
+            subagents_running: row
+                .subagents_running
+                .as_ref()
+                .map(|running| RunningSubagents {
+                    count: running.count,
+                    since: running.since,
+                    phrase: view::subagent_phrase(running.since, now),
+                }),
             id: row.id.clone(),
             harness: row.harness,
             label: view::home_label(group, row),
@@ -417,6 +447,8 @@ pub(crate) struct DoneRun {
     step: Option<String>,
     said: Option<String>,
     done: bool,
+    #[serde(default)]
+    completed_at: Option<Timestamp>,
 }
 
 pub(crate) trait MarkerStore {
@@ -563,6 +595,7 @@ pub(crate) fn done_runs(
                 step: link.step.clone(),
                 said: graph::said(last),
                 done: last.is_some_and(|turn| turn.completed_at.is_some()),
+                completed_at: last.and_then(|turn| turn.completed_at),
             })
         })
         .collect()
@@ -605,29 +638,21 @@ impl WatchRuntime for Runtime {
     }
 }
 
-/// Compare data rather than its clock or human-readable age, including nested children.
-/// Running subagents are the exception: only their own files move while they work, so
-/// the words of their age count as data and refresh the row about once a minute.
-fn without_times(value: &mut serde_json::Value, now: Timestamp) {
+/// Build separate comparison keys for emission (words included) and pacing.
+fn without_times(value: &mut serde_json::Value, phrases: bool) {
     match value {
         serde_json::Value::Object(fields) => {
             fields.remove("now");
-            fields.remove("phrase");
-            if let Some(since) = fields
-                .get("subagents_running")
-                .and_then(|running| running["since"].as_str())
-                .and_then(|since| Timestamp::parse(since).ok())
-            {
-                let words = view::subagent_phrase(since, now);
-                fields.insert("subagents_phrase".into(), words.into());
+            if !phrases {
+                fields.remove("phrase");
             }
             for field in fields.values_mut() {
-                without_times(field, now);
+                without_times(field, phrases);
             }
         }
-        serde_json::Value::Array(items) => {
-            items.iter_mut().for_each(|item| without_times(item, now))
-        }
+        serde_json::Value::Array(items) => items
+            .iter_mut()
+            .for_each(|item| without_times(item, phrases)),
         _ => {}
     }
 }
@@ -660,14 +685,18 @@ fn write_line(out: &mut impl Write, value: &impl Serialize) -> Result<(), WatchE
 #[derive(Default)]
 pub(crate) struct WatchState {
     previous: Option<serde_json::Value>,
+    pace_previous: Option<serde_json::Value>,
     unchanged: usize,
 }
 impl WatchState {
     pub(crate) fn step(&mut self, now: Timestamp, value: serde_json::Value) -> serde_json::Value {
         let mut key = value.clone();
-        without_times(&mut key, now);
+        without_times(&mut key, true);
+        let mut pace_key = value.clone();
+        without_times(&mut pace_key, false);
+        let quiet = self.pace_previous.as_ref() == Some(&pace_key);
         let same = self.previous.as_ref() == Some(&key);
-        if same && value["running"] != true {
+        if quiet && value["running"] != true {
             self.unchanged = self.unchanged.saturating_add(1);
         } else {
             self.unchanged = 0;
@@ -678,6 +707,7 @@ impl WatchState {
             value
         };
         self.previous = Some(key);
+        self.pace_previous = Some(pace_key);
         line
     }
 
@@ -695,6 +725,7 @@ impl WatchState {
 
     pub(crate) fn error(&mut self, error: WatchError) -> serde_json::Value {
         self.previous = None;
+        self.pace_previous = None;
         self.unchanged = 0;
         serde_json::json!({"v":1,"error":error.to_string()})
     }
@@ -710,6 +741,7 @@ pub(crate) fn watch_passes(
 ) -> Result<(), WatchError> {
     let mut state = WatchState::default();
     let mut known = HashMap::new();
+    let mut baseline = None;
     while parent != 1 && runtime.parent() == parent {
         let tick_start = runtime.elapsed();
         let result = runtime
@@ -720,11 +752,18 @@ pub(crate) fn watch_passes(
         }
         match result {
             Ok((now, (value, runs))) => {
+                let first_success = baseline.is_none();
+                let baseline = *baseline.get_or_insert(now);
                 let mut claim_error = None;
                 if notify {
                     for run in runs {
                         let before = known.insert((run.run.clone(), run.id.clone()), run.done);
-                        if before != Some(false) || !run.done {
+                        if !run.done
+                            || first_success
+                            || !(before == Some(false)
+                                || (before.is_none()
+                                    && run.completed_at.is_some_and(|at| at > baseline)))
+                        {
                             continue;
                         }
                         match markers.claim(&run.run) {
@@ -911,7 +950,7 @@ mod tests {
         let row = |id: &str| *rows.iter().find(|r| r["id"] == id).unwrap();
         assert_eq!(
             row("nested")["subagents_running"],
-            serde_json::json!({"count":4,"since":now})
+            serde_json::json!({"count":4,"since":now,"phrase":"working · 1 min"})
         );
         assert_eq!(row("nested")["depth"], 1);
         assert!(row(OWNER).get("subagents_running").is_none());
@@ -927,7 +966,7 @@ mod tests {
         let report = |now: Timestamp, running: bool| {
             let mut row = serde_json::json!({"phrase":"working"});
             if running {
-                row["subagents_running"] = serde_json::json!({"count":1,"since":start});
+                row["subagents_running"] = serde_json::json!({"count":1,"since":start,"phrase":view::subagent_phrase(start, now)});
             }
             serde_json::json!({"now":now,"repos":[{"rows":[row]}]})
         };
@@ -957,6 +996,28 @@ mod tests {
                 .step(at(9999), report(at(9999), false))
                 .get("tick")
                 .is_some()
+        );
+    }
+
+    #[test]
+    fn clock_only_phrase_change_sends_report_without_resetting_quiet_pace() {
+        let mut state = WatchState::default();
+        let start = Timestamp::parse("2026-12-28T20:00:00Z").unwrap();
+        let report = |now, phrase| {
+            serde_json::json!({"now":now,"running":false,
+            "repos":[{"rows":[{"children":[{"children":[{"phrase":phrase}]}]}]}]})
+        };
+        state.step(start, report(start, "approve · 2 min"));
+        for _ in 0..10 {
+            state.step(start, report(start, "approve · 2 min"));
+        }
+        let later = Timestamp::from_epoch_ms(start.epoch_ms() + 60_000).unwrap();
+        let expected = report(later, "approve · 3 min");
+        assert_eq!(state.step(later, expected.clone()), expected);
+        assert_eq!(state.period(), Duration::from_secs(10));
+        assert_eq!(
+            state.step(later, report(later, "approve · 3 min")),
+            serde_json::json!({"v":1,"tick":later})
         );
     }
 
@@ -1220,6 +1281,28 @@ mod tests {
     }
 
     #[test]
+    fn interrupted_nested_codex_keeps_ended_phrase_while_folding() {
+        let mut refresh = fixture();
+        let mut parent = sample(&refresh);
+        let child = &mut parent.children[0];
+        child.state = State::Finished;
+        child.state_evidence = multi_link_model::StateEvidence::TurnAborted;
+        child.status = multi_link_model::Status::Ended;
+        child.status_since = Some(refresh.overview.now);
+        set_rows(&mut refresh, vec![parent]);
+        let rows = projected(&refresh);
+        let child = &rows
+            .sections
+            .iter()
+            .flat_map(|s| &s.rows)
+            .next()
+            .unwrap()
+            .children[0];
+        assert_eq!(child.status, multi_link_model::Status::Ended);
+        assert_eq!(child.phrase, "ended 10:20pm");
+    }
+
+    #[test]
     fn rows_labels_and_phrases_equal_public_repo_view_functions() {
         let refresh = fixture();
         for group in &refresh.overview.repos {
@@ -1289,6 +1372,7 @@ mod tests {
             reads.set(reads.get() + 1);
             Ok(vec![multi_link_model::Turn {
                 start: at,
+                aborted_at: None,
                 completed_at: Some(at),
                 last_record_at: at,
                 prompt: None,
@@ -1348,6 +1432,7 @@ mod tests {
             reads.set(reads.get() + 1);
             Ok(vec![multi_link_model::Turn {
                 start: at,
+                aborted_at: None,
                 completed_at: Some(at),
                 last_record_at: at,
                 prompt: None,
@@ -1534,7 +1619,7 @@ mod watch_tests {
     }
 
     #[test]
-    fn watch_first_change_ticks_and_all_phrases_are_filtered_and_flushed() {
+    fn watch_all_phrase_changes_are_sent_and_flushed() {
         let mut output = Output::default();
         let mut runtime = FakeRuntime {
             tick: 0,
@@ -1567,13 +1652,9 @@ mod watch_tests {
             .lines()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
-        // Immediate cold pass and actual change at 3 s; all other ticks carry a tick line.
         assert_eq!(
-            lines
-                .iter()
-                .filter_map(|v| v["now"].as_str())
-                .collect::<Vec<_>>(),
-            ["2026-11-10T22:20:00.000Z", "2026-11-10T22:20:03.000Z"]
+            lines.iter().filter(|v| v.get("repos").is_some()).count(),
+            13
         );
         assert_eq!(
             lines[0]["repos"][1]["rows"][1]["children"][0]["state"],
@@ -1584,8 +1665,8 @@ mod watch_tests {
             "waiting"
         );
         assert_eq!(lines.len(), 13);
-        assert_eq!(lines[2], json!({"v":1,"tick":"2026-11-10T22:20:06.000Z"}));
-        assert_eq!(lines[12], json!({"v":1,"tick":"2026-11-10T22:20:36.000Z"}));
+        assert_eq!(lines[2]["now"], "2026-11-10T22:20:06.000Z");
+        assert_eq!(lines[12]["now"], "2026-11-10T22:20:36.000Z");
         for line in &lines {
             assert_eq!(line["v"], 1);
         }
@@ -1718,10 +1799,70 @@ mod watch_tests {
                     step: None,
                     said: Some("é".repeat(121)),
                     done: current >= 4,
+                    completed_at: None,
                 }]
             };
             Ok((object(), runs))
         })
+    }
+
+    #[test]
+    fn closed_watch_notifies_short_runs_after_first_success_and_never_on_restart() {
+        struct ClosedClock {
+            tick: u64,
+        }
+        impl WatchRuntime for ClosedClock {
+            fn parent(&self) -> u32 {
+                if self.tick < 5 { 42 } else { 99 }
+            }
+            fn elapsed(&self) -> Duration {
+                Duration::from_secs(self.tick * 10)
+            }
+            fn now(&self) -> Result<Timestamp, WatchError> {
+                Ok(Timestamp::from_epoch_ms(self.tick as i64 * 10_000)?)
+            }
+            fn wait(&mut self, wait: Duration) {
+                assert_eq!(wait, Duration::from_secs(10));
+                self.tick += 1;
+            }
+            fn reader_open(&self) -> Option<bool> {
+                Some(false)
+            }
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let markers = FileMarkers(temp.path().into());
+        let replay = |restart: bool| {
+            let mut clock = ClosedClock { tick: 0 };
+            let mut output = Vec::new();
+            watch_passes(&mut output, &mut clock, 42, true, &markers, |now| {
+                // An unsuccessful first pass is not the notification baseline.
+                if now.epoch_ms() == 0 { return Err(io::Error::other("scan failed").into()); }
+                let runs = if now.epoch_ms() >= 20_000 || restart {
+                    vec![serde_json::from_value(serde_json::json!({"run":"short","id":"child",
+                        "step":null,"said":"done","done":true,"completed_at":"1970-01-01T00:00:15Z"}))?,
+                        serde_json::from_value(serde_json::json!({"run":"old","id":"old-child",
+                        "step":null,"said":null,"done":true,"completed_at":"1970-01-01T00:00:05Z"}))?]
+                } else { vec![] };
+                Ok((serde_json::json!({"now":now,"running":false,"repos":[]}), runs))
+            }).unwrap();
+            String::from_utf8(output)
+                .unwrap()
+                .lines()
+                .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                .filter(|line| line.get("event").is_some())
+                .collect::<Vec<_>>()
+        };
+        let events = replay(false);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["event"]["run"], "short");
+        assert!(
+            replay(false).is_empty(),
+            "permanent marker survives restart"
+        );
+        assert!(
+            replay(true).is_empty(),
+            "done at the baseline never notifies"
+        );
     }
 
     #[test]
@@ -1811,6 +1952,20 @@ mod watch_tests {
     }
 
     #[test]
+    fn unrelated_abort_does_not_advance_raw_turn_clock() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("rollout.jsonl");
+        let at = Timestamp::parse("2026-12-30T10:00:00Z").unwrap();
+        std::fs::write(&path, format!("{}\n{}\n",
+            json!({"type":"event_msg","timestamp":at,"payload":{"type":"task_started","turn_id":"new"}}),
+            json!({"type":"event_msg","timestamp":"2026-12-30T10:09:00Z","payload":{"type":"turn_aborted","turn_id":"old"}})
+        )).unwrap();
+        let turns = raw_turns(&path).unwrap();
+        assert_eq!(turns[0].last_record_at, at);
+        assert_eq!(turns[0].aborted_at, None);
+    }
+
+    #[test]
     fn full_runs_include_hidden_old_imports_and_use_each_handoff_window() {
         let temp = tempfile::tempdir().unwrap();
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sessions-phase14");
@@ -1896,5 +2051,22 @@ mod watch_tests {
         let runs = done_runs(temp.path(), "/repo", &sessions, &links, &mut cache);
         assert!(!runs[1].done);
         assert_eq!(runs[1].said, None);
+        // A matching abort closes the run without a success. A delayed complete
+        // must not turn an already aborted turn into a done notification.
+        let path = temp.path().join("missing.jsonl");
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        for (kind, at) in [
+            ("turn_aborted", "2026-11-09T11:04:00Z"),
+            ("task_complete", "2026-11-09T11:05:00Z"),
+        ] {
+            writeln!(file, "{}", json!({"type":"event_msg","timestamp":at,
+                "payload":{"type":kind,"turn_id":"d","reason":"interrupted","last_agent_message":"late success"}})).unwrap();
+        }
+        let runs = done_runs(temp.path(), "/repo", &sessions, &links, &mut cache);
+        assert!(!runs[1].done, "aborted runs never notify done");
+        assert_eq!(runs[1].completed_at, None);
     }
 }

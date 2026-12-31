@@ -32,6 +32,13 @@ pub fn claude_state(
 }
 
 pub fn codex_state(now: Timestamp, rollout: &Rollout) -> (State, StateEvidence) {
+    if rollout
+        .turns
+        .last()
+        .is_some_and(|turn| turn.aborted_at.is_some())
+    {
+        return (State::Finished, StateEvidence::TurnAborted);
+    }
     match rollout.last_turn_complete() {
         None => (State::Unknown, StateEvidence::NoSignal),
         Some(true) => (State::Unknown, StateEvidence::TurnsComplete),

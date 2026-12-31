@@ -28,7 +28,7 @@
  │ not linked to any claude session                     │
  ╰─ main · 14240000 ────────────────────────────────────╯
 
- ✓ 0 done · 6 idle sessions (repo-m · repo-n · repo-r) · home shows them
+ ✓ 0 done · 4 idle sessions (repo-m · repo-n · repo-r) · home shows them
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   selected  codex · 14290000 · repo-m · started 1:05pm · active about 56 min in 2 stretches
             asked  “Step 2.5 fix round 1”

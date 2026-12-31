@@ -272,22 +272,22 @@ fn refresh_that_reparents_keeps_the_selection_by_id() {
 }
 
 #[test]
-fn hidden_grandchild_falls_back_to_its_nearest_ancestor() {
+fn entered_grandchild_keeps_its_lane_when_activity_disappears() {
     let mut app = App::default();
     app.update(Event::Refresh(refresh(report())));
     app.update(Event::Key(KeyCode::Down));
     app.update(Event::Key(KeyCode::Down));
     app.update(Event::Key(KeyCode::Enter));
     assert_eq!(app.selection, 16);
-    // A2 loses its activity, so it has no lane; the selection moves to A, not K.
+    // A2 keeps an empty lane while entered; open still targets A2.
     let mut quiet = report();
     a2(&mut quiet).activity.clear();
     app.update(Event::Refresh(refresh(quiet)));
-    assert_eq!(app.selection, 15);
+    assert_eq!(app.selection, 16);
     assert_eq!(
         open(&mut app),
         [Effect::FreshOpen {
-            id: id("02"),
+            id: id("04"),
             fork: false
         }]
     );

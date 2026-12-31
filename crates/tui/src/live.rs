@@ -543,7 +543,7 @@ fn bottom(c: &mut Canvas<'_>, r: &LiveReport, o: &LiveOptions, selected: Option<
             repos.join(" · ")
         )
     };
-    if r.idle.count > 0 {
+    if r.idle.count > 0 || r.idle.your_turn > 0 {
         let mut repos: Vec<_> = r.idle.repos.iter().map(|s| name(s).to_string()).collect();
         let mut text = idle(&repos);
         while Span::raw(&text).width() > w.saturating_sub(2) && !repos.is_empty() {
@@ -727,7 +727,7 @@ pub fn render_live(report: &LiveReport, options: &LiveOptions, area: Rect, buf: 
             }
         }
     }
-    if rows.is_empty() && report.idle.count == 0 {
+    if rows.is_empty() && report.idle.count == 0 && report.idle.your_turn == 0 {
         let last = report.last_handoff.map_or(String::new(), |at| {
             format!(" · last hand-off {}", clock(at, options))
         });

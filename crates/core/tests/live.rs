@@ -142,7 +142,7 @@ fn states_imports_and_sort_fallbacks() {
             .collect::<Vec<_>>(),
         ["5", "4", "3"]
     );
-    assert_eq!(r.idle.count, 3);
+    assert_eq!(r.idle.count, 0);
     assert_eq!(
         r.counts,
         LiveCounts {
@@ -376,6 +376,7 @@ fn resumed_outcomes_running_precedes_done_and_older_link_uses_first_completion()
         .clone();
     let turn = |start, end| Turn {
         start: t(start),
+        aborted_at: None,
         completed_at: Some(t(end)),
         last_record_at: t(end),
         prompt: None,
@@ -438,7 +439,7 @@ fn window_hides_old_stale_and_imports_from_cards_and_idle() {
             "1429", "1424"
         ]
     );
-    assert_eq!(r.idle.count, 6);
+    assert_eq!(r.idle.count, 4);
     assert_eq!(
         r.idle.repos,
         ["/home/dev/repo-m", "/home/dev/repo-n", "/home/dev/repo-r",]
@@ -736,4 +737,30 @@ fn live_visible_child_keeps_old_parent_and_present_ancestors() {
     ids.sort();
     assert_eq!(ids.len(), 3);
     assert!(ids.contains(&"outer-ancestor"));
+}
+
+#[test]
+fn quiet_footer_counts_each_session_once_by_status() {
+    let (sessions, _) = input();
+    let base = sessions[0].clone();
+    let sessions: Vec<_> = [Status::YourTurn, Status::YourTurn, Status::Idle]
+        .into_iter()
+        .enumerate()
+        .map(|(i, status)| {
+            let mut s = base.clone();
+            s.id = format!("quiet-{i}");
+            s.state = State::Idle;
+            s.status = status;
+            s.started_by = None;
+            s.subagents_running = None;
+            s.imported = false;
+            s.last_activity = t("2026-11-10T22:20:00Z");
+            s.status_since = Some(s.last_activity);
+            s
+        })
+        .collect();
+    let r = report(&sessions, &[]);
+    assert!(r.groups.is_empty());
+    assert_eq!(r.idle.your_turn, 2);
+    assert_eq!(r.idle.count, 1);
 }

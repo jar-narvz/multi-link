@@ -102,6 +102,7 @@ pub fn call(id: &str, at: &str, kind: CallKind, label: Option<&str>, ok: Option<
 pub fn turn(start: &str, completed: Option<&str>, last: &str, prompt: Option<&str>) -> Turn {
     Turn {
         start: t(start),
+        aborted_at: None,
         completed_at: completed.map(t),
         last_record_at: t(last),
         prompt: prompt.map(str::to_string),
@@ -2490,4 +2491,21 @@ fn live_parts_require_latest_evidence_per_session_and_chain() {
     child.status = Some(PartStatus::Working);
     report.parts.push(child);
     assert_eq!(live_parts(&report, &[parent, other]), vec![1, 3]);
+}
+
+#[test]
+fn aborted_run_has_an_end_without_a_done_answer_or_live_extension() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("rollout-aborted.jsonl");
+    std::fs::write(&path, concat!(
+        "{\"type\":\"event_msg\",\"timestamp\":\"2026-11-06T17:52:01Z\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"one\"}}\n",
+        "{\"type\":\"event_msg\",\"timestamp\":\"2026-11-06T17:58:30Z\",\"payload\":{\"type\":\"turn_aborted\",\"turn_id\":\"one\",\"reason\":\"interrupted\"}}\n"
+    )).unwrap();
+    let mut w = open_world();
+    w.rollout("c1", multi_link_codex::codex_turns(&path).unwrap());
+    let report = w.build_at("/repo", "1.5", "2026-11-06T18:03:31Z");
+    let part = codex_parts(&report)[0];
+    assert_eq!(serde_json::to_value(part).unwrap()["status"], "ended");
+    assert_eq!(part.to, Some(t("2026-11-06T17:58:30Z")));
+    assert_eq!(part.said, None);
 }

@@ -638,6 +638,10 @@ fn subline(part: &Part, offset: UtcOffset) -> Option<(String, Role, String)> {
         (clock(from, offset, false), Role::Secondary)
     } else {
         match part.status {
+            Some(PartStatus::Ended) => (
+                format!("ended {}", clock(to, offset, false)),
+                Role::Secondary,
+            ),
             Some(PartStatus::Done) => (format!("✓ done {}", clock(to, offset, false)), Role::Done),
             Some(PartStatus::Stale) => (
                 format!("stale since {}", clock(to, offset, false)),

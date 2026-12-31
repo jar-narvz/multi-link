@@ -18,7 +18,7 @@
 
 
 
- ✓ 0 done · 6 idle sessions (repo-m · repo-n · repo-r) · home shows them
+ ✓ 0 done · 4 idle sessions (repo-m · repo-n · repo-r) · home shows them
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   selected  claude · 14130000 · repo-n · started 1:30pm · active about 10 min in 3 stretches
             asked  “looks fine, commit step 4.1”

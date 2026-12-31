@@ -234,7 +234,9 @@ pub(crate) fn assemble(
             status,
             needs: None,
             detail: None,
-            status_since: if state_evidence == StateEvidence::TurnsComplete {
+            status_since: if state_evidence == StateEvidence::TurnAborted {
+                rollout.turns.last().and_then(|turn| turn.aborted_at)
+            } else if state_evidence == StateEvidence::TurnsComplete {
                 rollout.last_real_complete
             } else {
                 None
@@ -245,9 +247,9 @@ pub(crate) fn assemble(
             title: None,
             started_by: None,
             imported: rollout.imported,
-            state_since: if state == State::Unknown
-                && state_evidence == StateEvidence::TurnsComplete
-            {
+            state_since: if state_evidence == StateEvidence::TurnAborted {
+                rollout.turns.last().and_then(|turn| turn.aborted_at)
+            } else if state == State::Unknown && state_evidence == StateEvidence::TurnsComplete {
                 rollout.last_real_complete
             } else {
                 None

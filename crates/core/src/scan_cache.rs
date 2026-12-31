@@ -13,8 +13,8 @@ use std::{
 };
 
 // Bump VERSION for parser changes within one release; package versions isolate releases.
-// 2: finished subagents (Step 29.11f).
-const VERSION: u32 = 2;
+// 3: interrupted Codex turns (Step 29.11g).
+const VERSION: u32 = 3;
 const PACKAGE_VERSION: &str = env!("CARGO_PKG_VERSION");
 const SAVE_PERIOD: Duration = Duration::from_secs(60);
 const TEMP_MAX_AGE: Duration = Duration::from_secs(3600);
@@ -253,6 +253,26 @@ impl DiskCache {
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn shards_without_codex_abort_evidence_are_a_cache_miss() {
+        let root = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let path = root.path().join("rollout.jsonl");
+        fs::write(&path, "{}\n").unwrap();
+        let stamp = Stamp::read(&path).unwrap();
+        let mut disk = DiskCache::new(root.path(), state.path());
+        let directory = disk.directory.as_ref().unwrap().clone();
+        fs::create_dir(&directory).unwrap();
+        disk.write(&path, &stamp, &42_u32, "codex").unwrap();
+        let target = directory.join(disk.name(&path, &stamp, "codex"));
+        let mut entry: serde_json::Value =
+            serde_json::from_slice(&fs::read(&target).unwrap()).unwrap();
+        entry["version"] = 2.into();
+        fs::write(&target, serde_json::to_vec(&entry).unwrap()).unwrap();
+        let mut fresh = DiskCache::new(root.path(), state.path());
+        assert_eq!(fresh.load::<u32>(&path, &stamp, "codex"), None);
+    }
 
     #[test]
     fn another_package_version_is_a_cache_miss() {

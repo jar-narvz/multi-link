@@ -16,6 +16,9 @@ pub struct Turn {
     pub started_at: Timestamp,
     /// The matching task_complete record's top-level timestamp.
     pub completed_at: Option<Timestamp>,
+    /// A matching interruption closes a turn without successful completion.
+    #[serde(default)]
+    pub aborted_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -268,6 +271,17 @@ impl Parser {
                     continue;
                 }
             };
+            let payload = &value["payload"];
+            if value["type"] == "event_msg"
+                && payload["type"] == "turn_aborted"
+                && !self.turns.last().is_some_and(|turn| {
+                    payload["turn_id"] == turn.turn_id
+                        && turn.completed_at.is_none()
+                        && turn.aborted_at.is_none()
+                })
+            {
+                continue;
+            }
             let at = timestamp(&value["timestamp"]);
             if let Some(at) = at {
                 self.first_timestamp.get_or_insert(at);
@@ -313,7 +327,10 @@ impl Parser {
                 }
             }
             if event
-                && payload["type"] == "task_complete"
+                && matches!(
+                    payload["type"].as_str(),
+                    Some("task_complete" | "turn_aborted")
+                )
                 && self
                     .imported_turn
                     .as_deref()
@@ -409,15 +426,23 @@ fn parse_turn(payload: &Value, at: Option<Timestamp>, turns: &mut Vec<Turn>) {
         Some("task_started") => turns.push(Turn {
             turn_id: turn_id.to_owned(),
             started_at: at,
+            aborted_at: None,
             completed_at: None,
         }),
         Some("task_complete") => {
-            if let Some(turn) = turns
-                .iter_mut()
-                .rev()
-                .find(|turn| turn.turn_id == turn_id && turn.completed_at.is_none())
-            {
+            if let Some(turn) = turns.iter_mut().rev().find(|turn| {
+                turn.turn_id == turn_id && turn.completed_at.is_none() && turn.aborted_at.is_none()
+            }) {
                 turn.completed_at = Some(at);
+            }
+        }
+        Some("turn_aborted") => {
+            if let Some(turn) = turns.last_mut()
+                && turn.turn_id == turn_id
+                && turn.completed_at.is_none()
+                && turn.aborted_at.is_none()
+            {
+                turn.aborted_at = Some(at);
             }
         }
         _ => {}
@@ -498,6 +523,18 @@ pub fn read_details(
         let at = timestamp(&value["timestamp"]);
         let event = value["type"] == "event_msg";
         let subtype = payload["type"].as_str().unwrap_or_default();
+        if event
+            && subtype == "turn_aborted"
+            && (at.is_none()
+                || !(active
+                    .as_ref()
+                    .is_some_and(|(id, _)| payload["turn_id"] == id.as_str())
+                    || imported
+                        .as_deref()
+                        .is_some_and(|id| payload["turn_id"] == id)))
+        {
+            continue;
+        }
         let mut unknown = false;
         if event && subtype == "task_started" {
             active = None;
@@ -509,6 +546,7 @@ pub fn read_details(
                     active = Some((id.to_owned(), turns.len()));
                     turns.push(GraphTurn {
                         start: at,
+                        aborted_at: None,
                         completed_at: None,
                         last_record_at: at,
                         prompt: None,
@@ -520,7 +558,10 @@ pub fn read_details(
             }
         }
         if let Some(id) = imported.as_deref() {
-            if event && subtype == "task_complete" && payload["turn_id"] == id {
+            if event
+                && matches!(subtype, "task_complete" | "turn_aborted")
+                && payload["turn_id"] == id
+            {
                 imported = None;
             }
             continue;
@@ -539,7 +580,14 @@ pub fn read_details(
             } else if value["type"] == "response_item" && turn.prompt.is_none() {
                 turn.prompt = response_user_prompt(payload);
             }
-            if event && subtype == "task_complete" && payload["turn_id"] == id.as_str() {
+            if event
+                && subtype == "turn_aborted"
+                && payload["turn_id"] == id.as_str()
+                && at.is_some()
+            {
+                turn.aborted_at = at;
+                active = None;
+            } else if event && subtype == "task_complete" && payload["turn_id"] == id.as_str() {
                 turn.completed_at = at;
                 turn.last_agent_message = payload["last_agent_message"]
                     .as_str()
