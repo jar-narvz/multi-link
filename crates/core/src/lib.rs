@@ -1,3 +1,4 @@
+pub mod completion;
 pub mod graph;
 mod hook;
 mod link;

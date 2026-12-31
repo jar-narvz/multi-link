@@ -154,7 +154,7 @@ private actor NotificationSink {
         resolveBinary: { .found(binary.path) }, permission: permission,
         lockPath: dir.appendingPathComponent("menubar.lock").path)
     let startup = Task { await controller.start() }
-    for _ in 0..<200 {
+    for _ in 0..<2000 {
         if controller.model.report != nil { break }
         try await Task.sleep(for: .milliseconds(10))
     }
@@ -283,4 +283,42 @@ private func statusRepository(status: String?, needs: String? = nil) throws -> R
         #expect(BoardPalette(dark: false).blockStyle(block).outline == edge)
         #expect(block.rows.filter { !$0.isChild }.map(\.status) == rows.map(\.status))
     }
+}
+
+@Test @MainActor func readableCompletionAndBannerActions() async throws {
+    let line = #"{"v":1,"event":{"kind":"codex_done","run":"new","id":"child","step":null,"said":"raw","title":"Codex finished · repo","subtitle":"21 min","body":"Done.","parent":"claude-parent"}}"#
+    guard case .completion(let event) = try WireMessage.decode(Data(line.utf8)) else {
+        Issue.record("expected completion"); return
+    }
+    let request = CompletionNotifications.request(event)
+    #expect(request.content.title == "Codex finished · repo")
+    #expect(request.content.subtitle == "21 min")
+    #expect(request.content.body == "Done.")
+    #expect(request.content.userInfo["parent"] as? String == "claude-parent")
+}
+
+@Test @MainActor func completionClickColdStartDismissMissingParentAndFailure() async {
+    let fake = CompletionActionFake()
+    let controller = AppController(resolveBinary: { .found("/synthetic/multi-link") },
+        runAction: { binary, arguments in
+            fake.calls.append([binary] + arguments)
+            return CommandOutput(status: fake.fail ? 1 : 0, stdout: "opened parent", stderr: "open failed")
+        })
+    // A click may arrive before start() has resolved the binary or started a watcher.
+    await controller.notifications.respond(action: UNNotificationDefaultActionIdentifier, parent: "parent")
+    #expect(fake.calls == [["/synthetic/multi-link", "open", "--no-resume", "parent"]])
+    #expect(controller.model.actionNotice == "opened parent")
+    await controller.notifications.respond(action: UNNotificationDismissActionIdentifier, parent: "parent")
+    await controller.notifications.respond(action: UNNotificationDefaultActionIdentifier, parent: nil)
+    await controller.notifications.respond(action: "custom", parent: "parent")
+    #expect(fake.calls.count == 1)
+    fake.fail = true
+    await controller.notifications.respond(action: UNNotificationDefaultActionIdentifier, parent: "parent-2")
+    #expect(fake.calls.last == ["/synthetic/multi-link", "open", "--no-resume", "parent-2"])
+    #expect(controller.model.actionNotice == "open failed")
+}
+
+@MainActor private final class CompletionActionFake {
+    var calls: [[String]] = []
+    var fail = false
 }

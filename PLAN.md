@@ -4695,6 +4695,33 @@ Decisions (they replace V2-V5 where they differ):
 - Verify: failing test first: blocked, not blocked, recap, later prompt, later notification, two calls in one turn, malformed input, dead process, subagent
   file, hidden prompts on web. Workspace, web, Swift, clippy, fmt, keys unchanged. Claude: scenario a18 on all three surfaces and real sessions.
 
+### Step 29.11j — Alerts you can read and click (Codex, after 29.11i)
+- Owner, 2026-12-30: check the notifications and make them easier to read; picked format A. Checked first: a real hand-off showed a banner 7 s after
+  Codex finished. Wrong today: no repo, text cut inside a word, raw markdown, a click does nothing, and runs whose log path holds a
+  variable (`S=/tmp/x; codex exec ... > $S/a.log`, two of three on this Mac today) stay `unlinked`, so they never alert or nest.
+- **J1** Rust owns the words, as for every phrase. The `codex_done` event gains `title`, `subtitle`, `body` and `parent` (the Claude session id);
+  `kind`, `run`, `id`, `step`, `said` stay as they are. The app shows the three lines; an event without them shows today's text.
+  - `title`: `Codex finished · <repo folder name>`, the name cut at 30 characters with `…`.
+  - `subtitle`: `Step 29.11h · 21 min`; without a step the child's prompt in curly quotes, cut at 40 characters at a word (same filter as row
+    labels), without either only the time. Time = hand-off to `task_complete`: `under 1 min`, `21 min`, `1 h 5 min`, `2 h`. A heuristic link
+    ends in ` · likely`, as in the menu: a guess is never shown as certain.
+  - `body`: the first sentence of Codex's last message as plain text. Skip code fences, and headings when other text exists; drop list, quote and
+    emphasis marks and backticks, `[text](url)` -> `text`, control characters. A sentence ends at `.`, `!` or `?` followed by space or line
+    end, so `PLAN.md` and `29.11h` do not end one. At most 140 characters, cut at a word with `…`. No message: empty.
+- **J2** Clicking the banner opens the Claude session that handed off, by the same action as a menu row (`open --no-resume <parent>`), also when the
+  click starts the app. An event without `parent` does nothing. A failure goes to the menu's notice line. Only the default action; dismiss does nothing.
+- **J3** A redirect target may hold `$NAME` or `${NAME}` when an earlier segment of the same command, at the same level, is only
+  `NAME=<literal>` or `export NAME=<literal>`, assigned exactly once before the launch, and the target is unquoted or in double quotes. Still
+  nothing from the environment, no nesting, no other expansion; single quotes and `\$` stay literal text; anything unsure is not read. The
+  resolved path passes the same safe-read rules. The hook shares the function. Parsed-cache version up only if a cached value depends on it.
+- When an alert is sent does not change: markers, baseline, one per hand-off. Non-goals: alerts for needs you (the Claude app may send its own), stuck or
+  interrupted runs, buttons in the banner.
+- Files: `crates/claude/{src/invocation.rs,tests/**}`, `crates/core/{src,tests}/**`, `crates/hook/tests/**`, `crates/cli/{src,tests}/**`,
+  `apps/menubar/{Sources,Tests}/**`, `fixtures/expected/menubar/watch-codex-done.jsonl`, `docs/{output-schema,reference}.md`, `PROGRESS.md`.
+- Verify: failing test first for each line of J1 (table), J2 (click, cold start, no parent, dismiss, failure) and J3 (both forms, export, two assignments,
+  single quotes, unset, value with `$`, subshell, outside the allowed folders). Workspace, web, Swift, clippy, fmt, 13 key runs.
+  Claude: a real hand-off with a `$S` log path shows format A, and the owner clicks it.
+
 ### Step 29.12 — Real check, docs, Release 1.23 (Claude)
 - Files: `README.md`, `docs/{design,reference}.md`, `docs/history/phase29-check.md`, `apps/menubar/Info.plist`,
   `Cargo.toml`, `Cargo.lock`, `PROGRESS.md`

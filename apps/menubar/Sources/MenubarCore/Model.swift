@@ -86,6 +86,17 @@ public struct Completion: Decodable, Equatable, Sendable {
     public let id: String
     public let step: String?
     public let said: String?
+    public let title: String?
+    public let subtitle: String?
+    public let body: String?
+    public let parent: String?
+
+    public init(kind: String, run: String, id: String, step: String?, said: String?,
+                title: String? = nil, subtitle: String? = nil, body: String? = nil, parent: String? = nil) {
+        self.kind = kind; self.run = run; self.id = id; self.step = step; self.said = said
+        self.title = title; self.subtitle = subtitle; self.body = body; self.parent = parent
+    }
+
 }
 
 public enum WireMessage: Equatable, Sendable {

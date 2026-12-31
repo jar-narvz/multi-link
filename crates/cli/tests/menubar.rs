@@ -363,7 +363,9 @@ fn notify_flag_uses_full_refresh_and_writes_permanent_invocation_marker() {
         receive(),
         json!({"v":1,"event":{
             "kind":"codex_done","run":"toolu_p14_1411_18",
-            "id":"14210000-0000-4000-8000-000000001421","step":"2.3","said":"finished synthetic"
+            "id":"14210000-0000-4000-8000-000000001421","step":"2.3","said":"finished synthetic",
+            "parent":"14110000-0000-4000-8000-000000001411","title":"Codex finished · repo-m",
+            "subtitle":"Step 2.3 · 9 min","body":"finished synthetic"
         }})
     );
     assert_eq!(receive()["v"], 1); // Changed data follows the event in the same tick.

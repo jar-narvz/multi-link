@@ -531,7 +531,7 @@ fn redirect_targets_are_literal_and_on_the_launch_segment() {
         ("codex exec x > /tmp/a 1>&2", None),
         ("codex exec x 2> /tmp/error", None),
         ("codex exec x > \"$S/run\"", None),
-        ("codex exec x > '$S/run'", None),
+        ("codex exec x > '$S/run'", Some("$S/run")),
         ("codex exec x > `pwd`/run", None),
         ("codex exec x > /tmp/*.log", None),
         ("codex exec x > \"$(pwd)/run\"", None),
@@ -947,4 +947,173 @@ fn interactive_resume_requires_an_explicit_uuid_without_last() {
     let launch = recognise("codex exec resume --last").unwrap();
     assert_eq!(launch.form, Resume);
     assert_eq!(launch.resume_id, None);
+}
+
+#[test]
+fn redirect_command_local_variables() {
+    for (command, expected) in [
+        ("S=/tmp/x; codex exec x > $S/a.log", Some("/tmp/x/a.log")),
+        (
+            "S=/tmp/x; codex exec x > \"${S}/a.log\"",
+            Some("/tmp/x/a.log"),
+        ),
+        (
+            "export S='/tmp/a b'; codex exec x > \"$S/a.log\"",
+            Some("/tmp/a b/a.log"),
+        ),
+        (
+            "S=/tmp/x && codex exec x > ${S}/a.log",
+            Some("/tmp/x/a.log"),
+        ),
+        ("S=/tmp/x; S=/tmp/y; codex exec x > $S/a.log", None),
+        (
+            "S=/tmp/x && mkdir -p $S && export PATH=\"/a:$PATH\" && codex exec x > $S/a.log",
+            Some("/tmp/x/a.log"),
+        ),
+        ("S=/tmp/x; eval \"$X\"; codex exec x > $S/a.log", None),
+        ("S=/tmp/x; source ./env; codex exec x > $S/a.log", None),
+        ("S=/tmp/x; read S; codex exec x > $S/a.log", None),
+        ("S=/tmp/x; printf -v S y; codex exec x > $S/a.log", None),
+        ("S=/tmp/x; unset S; codex exec x > $S/a.log", None),
+        ("if true; then\nS=/tmp/x\nfi; codex exec x > $S/a.log", None),
+        ("test -d /x && S=/tmp/x; codex exec x > $S/a.log", None),
+        (
+            "test -d /x && S=/tmp/x && codex exec x > $S/a.log",
+            Some("/tmp/x/a.log"),
+        ),
+        ("S=/tmp/x; codex exec x > ${S'x'}/a.log", None),
+        // Every case below was compared with bash and zsh.
+        ("S=/tmp/run; S+=.2; codex exec x > $S.log", None),
+        ("S=/a; S[0]=/b; codex exec x > $S/r", None),
+        ("N=5; ((N++)); codex exec x > /tmp/$N", None),
+        ("N=5; echo $((N+=1)); codex exec x > /tmp/$N", None),
+        ("N=5; codex exec \"$((N+=1))\" > /tmp/$N", None),
+        ("S=; : ${S:=/b}; codex exec x > $S/r", None),
+        ("S=/a; IFS= read -r S < f; codex exec x > $S/r", None),
+        ("S=/a; ! read S; codex exec x > $S/r", None),
+        ("S=/a; time read S; codex exec x > $S/r", None),
+        ("S=/a; FOO=1 . ./env; codex exec x > $S/r", None),
+        ("S=/a; repeat 1 read S; codex exec x > $S/r", None),
+        ("S=/a; print -v S /b; codex exec x > $S/r", None),
+        ("true || { :; S=/a; }; codex exec x > $S/r", None),
+        ("true ||\nS=/a\ncodex exec x > $S/r", None),
+        ("false &&\nS=/a\ncodex exec x > $S/r", None),
+        ("{ S=/a; } | cat; codex exec x > $S/r", None),
+        ("{ S=/a; } &\ncodex exec x > $S/r", None),
+        (
+            "case b in\na)\nS=/a\n;;\nb)\ncodex exec x > $S/r\n;;\nesac",
+            None,
+        ),
+        ("# old; S=/a\ncodex exec x > $S/r", None),
+        ("# don't\nS=/a\ncodex exec x > $S/r", None),
+        ("x=`:; S=/a; :`; codex exec x > $S/r", None),
+        ("f() {\nS=/a\n}\ncodex exec x > $S/r", None),
+        ("S=/a\nrun() {\ncodex exec x > $S/r\n}\nS=/b; run", None),
+        ("f() { read S < file; }; S=/a; f; codex exec x > $S/r", None),
+        (
+            "[ -d /d ] && S=/a && mkdir -p $S || codex exec x > $S/r",
+            None,
+        ),
+        (
+            "S=/a; export $(cat .env | xargs); codex exec x > $S/r",
+            None,
+        ),
+        ("S=/a; export $K=/b; codex exec x > $S/r", None),
+        ("C=read; S=/a; $C S < f; codex exec x > $S/r", None),
+        ("S=/a && sleep 0 &\ncodex exec x > $S/r", None),
+        ("S=/a; 2>/dev/null read S < f; codex exec x > $S/r", None),
+        ("S=/a; < f read S; codex exec x > $S/r", None),
+        ("true || # note\nS=/a\ncodex exec x > $S/r", None),
+        (
+            "if true; then case b in\na)\nS=/a\n;;\nb)\ncodex exec x > $S/r\n;;\nesac; fi",
+            None,
+        ),
+        ("N=5; [[ N++ -eq 5 ]]; codex exec x > /tmp/$N", None),
+        ("N=5; a[N++]=1; codex exec x > /tmp/$N", None),
+        ("N=5; : ${x[N++]}; codex exec x > /tmp/$N", None),
+        ("N=a; echo x {N}>f; codex exec x > /tmp/$N", None),
+        ("IFS=a; S=/a; codex exec x > $S/r", None),
+        ("S=/a\n# $(foo\nS=/b\n# )\ncodex exec x > $S/r", None),
+        ("trap 'S=/b' DEBUG; S=/a; codex exec x > $S/r", None),
+        ("OPTIND=5; codex exec x > /tmp/$OPTIND", None),
+        ("S=/a; unknown; codex exec x > $S/r", None),
+        (
+            "S=/a; ./tools/check.sh && codex exec x > $S/r",
+            Some("/a/r"),
+        ),
+        (
+            "S=/a; python3 -I tools/quota.py; codex exec x > $S/r",
+            Some("/a/r"),
+        ),
+        ("S=/a/b; codex exec x > $S:h", None),
+        ("typeset -u S; S=/a; codex exec x > $S/r", None),
+        ("PWD=/a; cd /b; codex exec x > $PWD/r", None),
+        ("# a note\nS=/a # why\ncodex exec x > $S/r", Some("/a/r")),
+        (
+            "set -euo pipefail; S=/a; command -v codex; codex exec x > $S/r",
+            Some("/a/r"),
+        ),
+        (
+            "S=/a; [ -d $S ] || mkdir $S; codex exec x > $S/r",
+            Some("/a/r"),
+        ),
+        (
+            "S=/a\ncat > $S/p <<'E'\n{ S=/b; } `x` # don't\nE\ncodex exec - < $S/p > $S/r",
+            Some("/a/r"),
+        ),
+        ("S=/a; codex exec 'fix `x` {y} # z' > $S/r", Some("/a/r")),
+        ("S=/tmp/x; codex exec x > $\\S/a.log", None),
+        (
+            "Sfoo=/tmp/wrong; S=/tmp/x; codex exec x > $S'foo'/a.log",
+            Some("/tmp/xfoo/a.log"),
+        ),
+        ("S=/tmp/{x,y}; codex exec x > $S/a.log", None),
+        ("S=/tmp/x; echo hi S=/tmp/y; codex exec x > $S/a.log", None),
+        ("S=/tmp/x; codex exec x > '$S/a.log'", Some("$S/a.log")),
+        ("S=/tmp/x; codex exec x > \\$S/a.log", Some("$S/a.log")),
+        ("codex exec x > $UNSET/a.log", None),
+        ("S='$OTHER'; codex exec x > $S/a.log", None),
+        ("S=$(pwd); codex exec x > $S/a.log", None),
+        ("(S=/tmp/x); codex exec x > $S/a.log", None),
+        ("S=/tmp/x; (codex exec x > $S/a.log)", None),
+        ("S=/tmp/x || codex exec x > $S/a.log", None),
+        ("S=/tmp/x & codex exec x > $S/a.log", None),
+        ("S=/tmp/x; codex exec x > ${S:-/tmp}/a.log", None),
+        ("S='/tmp/a b'; codex exec x > $S'/run'", None),
+        ("'S'=/tmp/x; codex exec x > $S/a.log", None),
+        ("S\\=/tmp/x; codex exec x > $S/a.log", None),
+        ("S=/tmp/x; codex exec x > \"$S/$UNSET\"", None),
+        (
+            "S=/tmp/x; codex exec x > \"$S/\\$LITERAL\"",
+            Some("/tmp/x/$LITERAL"),
+        ),
+    ] {
+        assert_eq!(
+            recognise(command)
+                .and_then(|launch| launch.stdout_redirect)
+                .as_deref(),
+            expected,
+            "{command}"
+        );
+    }
+}
+
+#[test]
+fn resolved_variable_redirect_still_checks_allowed_roots() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir_all(root.path().join("outside")).unwrap();
+    fs::write(
+        root.path().join("outside/run"),
+        format!("session id: {UUID}\n"),
+    )
+    .unwrap();
+    let launch = recognise("S=/outside; codex exec x > $S/run").unwrap();
+    assert_eq!(launch.stdout_redirect.as_deref(), Some("/outside/run"));
+    assert_eq!(
+        launch
+            .redirect_child(Path::new("/repo"), Some(root.path()))
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
 }

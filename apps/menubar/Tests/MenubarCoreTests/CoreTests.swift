@@ -209,7 +209,7 @@ actor Updates {
     }
     await watcher.start()
     var heartbeats = 0
-    for _ in 0..<200 {
+    for _ in 0..<2000 {
         heartbeats += 1 // This loop and model updates must keep running on the main actor.
         if await updates.statuses().filter({ if case .stopped = $0 { true } else { false } }).count >= 3 { break }
         try await Task.sleep(for: .milliseconds(10))

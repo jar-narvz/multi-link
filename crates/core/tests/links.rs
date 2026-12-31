@@ -1018,3 +1018,24 @@ fn resume_last_observed_id_wins_and_directory_move_suppresses_timing() {
         }
     }
 }
+
+#[test]
+fn command_local_variable_redirect_links_exactly_and_rechecks_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::create_dir_all(tmp.path().join("tmp")).unwrap();
+    let path = tmp.path().join("tmp/run.log");
+    call(
+        tmp.path(),
+        C,
+        RECENT,
+        "export S=/tmp; codex exec x > \"${S}/run.log\"",
+        "",
+    );
+    fs::write(&path, format!("session id: {A}\n")).unwrap();
+    let link = &report(tmp.path()).links[0];
+    assert_eq!(link.child.as_deref(), Some(A));
+    assert_eq!(link.r#match, Match::Exact);
+    assert_eq!(link.evidence, Some(LinkEvidence::RedirectFile));
+    fs::write(&path, format!("session id: {B}\n")).unwrap();
+    assert_eq!(report(tmp.path()).links[0].child.as_deref(), Some(B));
+}

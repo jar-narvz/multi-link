@@ -7,13 +7,16 @@ import UserNotifications
 public final class AppController {
     public let model = MenubarModel()
     // UNUserNotificationCenter keeps a weak delegate: retain it for the app's lifetime.
-    public let notifications = CompletionNotifications()
+    public lazy var notifications = CompletionNotifications(activate: { [weak self] parent in
+        await self?.activateCompletion(parent: parent)
+    })
     private var watcher: Watcher?
     private var binary: String?
     private var started = false
     private var quitting = false
 
     private let resolveBinary: @MainActor () -> BinaryResolution
+    private let runAction: @MainActor (String, [String]) async throws -> CommandOutput
     private let permission: any NotificationPermission
     private let instanceLock: InstanceLock
     public private(set) var alreadyRunning = false
@@ -23,9 +26,11 @@ public final class AppController {
             BinaryLookup().resolve(savedPath: UserDefaults.standard.string(forKey: "multiLinkBinary"))
         },
         permission: any NotificationPermission = SystemNotificationPermission(),
+        runAction: @escaping @MainActor (String, [String]) async throws -> CommandOutput = MenubarActions.run,
         lockPath: String = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".multi-link/menubar.lock").path
     ) {
+        self.runAction = runAction
         self.resolveBinary = resolveBinary
         self.permission = permission
         self.instanceLock = InstanceLock(path: lockPath)
@@ -87,6 +92,19 @@ public final class AppController {
                                                           stderr: result.stderr, opens: row.opens)
             } catch { model.actionNotice = error.localizedDescription }
         }
+    }
+
+    public func activateCompletion(parent: String) async {
+        // Notification callbacks can precede start() on a cold launch.
+        let path: String
+        if let binary { path = binary }
+        else if case .found(let resolved) = resolveBinary() { path = resolved }
+        else { model.actionNotice = "multi-link not found"; return }
+        do {
+            let result = try await runAction(path, MenubarActions.openArguments(id: parent))
+            model.actionNotice = MenubarActions.result(status: result.status, stdout: result.stdout,
+                                                      stderr: result.stderr, opens: nil)
+        } catch { model.actionNotice = error.localizedDescription }
     }
 
     public func openTUI() async {

@@ -52,7 +52,9 @@ fn recognise_in(command: &str, checkout: &str) -> Option<Launch> {
     let mut folder = Some(checkout.to_owned());
     let mut cd_depth = None;
     let mut redirect_dir_moved = false;
+    let mut assignments = Assignments::default();
     for segment in segments(command) {
+        assignments.follow(&segment);
         let offset = wrapper_offset(&segment.tokens);
         let tokens = &segment.tokens[offset..];
         let segment_moves = matches!(
@@ -124,7 +126,12 @@ fn recognise_in(command: &str, checkout: &str) -> Option<Launch> {
             resume_id,
             dir_moved: folder.is_none() || changes_directory,
             launch_dir: folder.filter(|folder| !changes_directory && folder != checkout),
-            stdout_redirect: redirect_target(tokens, redirect_dir_moved),
+            stdout_redirect: redirect_target(
+                tokens,
+                redirect_dir_moved,
+                &assignments,
+                segment.depth,
+            ),
             stdout_append: tokens
                 .iter()
                 .any(|word| word.redirect && matches!(word.text.as_str(), ">>" | "&>>")),
@@ -179,7 +186,12 @@ fn normalise_folder(path: &str) -> String {
 
 /// Only literal, unambiguous stdout targets can supply evidence. Descriptor
 /// duplication (2>&1) does not redirect stdout; all other stdout operators count.
-fn redirect_target(tokens: &[Word], dir_moved: bool) -> Option<String> {
+fn redirect_target(
+    tokens: &[Word],
+    dir_moved: bool,
+    assignments: &Assignments,
+    depth: usize,
+) -> Option<String> {
     let redirects: Vec<_> = tokens
         .iter()
         .enumerate()
@@ -195,16 +207,217 @@ fn redirect_target(tokens: &[Word], dir_moved: bool) -> Option<String> {
         return None;
     }
     let target = tokens.get(index + 1)?;
+    let text = expand_target(target, assignments, depth)?;
     if target.redirect
-        || target.text.is_empty()
-        || target
-            .text
-            .contains(['$', '`', '*', '?', '[', ']', '~', '<', '>'])
-        || (dir_moved && !Path::new(&target.text).is_absolute())
+        || text.is_empty()
+        || text.contains(['`', '*', '?', '[', ']', '~', '<', '>'])
+        || (dir_moved && !Path::new(&text).is_absolute())
     {
         return None;
     }
-    Some(target.text.clone())
+    Some(text)
+}
+
+/// Variables a command gives itself. A value is kept only while it is certain:
+/// a wrong one would make a wrong link look exact.
+#[derive(Default)]
+struct Assignments {
+    /// The value, and whether its assignment only ran after `&&`.
+    values: HashMap<String, Option<(String, bool)>>,
+    /// The command has a shape this rule does not follow; nothing expands.
+    refused: bool,
+    in_comment: bool,
+}
+
+impl Assignments {
+    fn get(&self, name: &str) -> Option<&str> {
+        let (value, _) = self.values.get(name)?.as_ref()?;
+        (!self.refused).then_some(value)
+    }
+
+    // A tiny command-local dataflow rule, never a shell or an environment lookup.
+    fn follow(&mut self, segment: &Segment) {
+        let ends_line = matches!(segment.after, "\n" | "");
+        if self.in_comment {
+            self.refused |= segment.tokens.iter().any(Word::hides_text);
+            self.in_comment = !ends_line;
+            return;
+        }
+        let tokens = &segment.tokens;
+        let words = match tokens.iter().position(Word::starts_comment) {
+            Some(at) => {
+                self.refused |= tokens[at..].iter().any(Word::hides_text);
+                self.in_comment = !ends_line;
+                &tokens[..at]
+            }
+            None => tokens,
+        };
+        // Groups, functions, `((`, background lists and a line ending in an operator.
+        self.refused |= segment.braces
+            || segment.after == "&"
+            || (words.is_empty() && matches!(segment.before, "(" | "&&" | "||" | "|"))
+            || words.iter().any(Word::assigns_inside);
+        // `check && S=/x; codex ...`: past the `;` the assignment may never have run.
+        if matches!(segment.before, ";" | "\n" | "||") {
+            for value in self.values.values_mut() {
+                if value.as_ref().is_some_and(|(_, conditional)| *conditional) {
+                    *value = None;
+                }
+            }
+        }
+        let command = &words[wrapper_offset(words)..];
+        if matches!(
+            command.first().map(|word| word.text.as_str()),
+            Some("codex" | "node")
+        ) {
+            return;
+        }
+        let assignment = match words {
+            [word] if word.assignment => Some(word),
+            [export, word] if export.text == "export" && word.assignment => Some(word),
+            _ => None,
+        };
+        for word in words {
+            // `{N}>file` puts a number in N.
+            self.refused |= word.text.contains('`')
+                || word
+                    .text
+                    .strip_prefix('{')
+                    .and_then(|text| text.strip_suffix('}'))
+                    .is_some_and(variable_name);
+            let Some((name, value)) = word.text.split_once('=') else {
+                continue;
+            };
+            let target = name.strip_suffix('+').unwrap_or(name);
+            let target = target.split('[').next().unwrap_or(target);
+            if !variable_name(target) {
+                continue;
+            }
+            self.refused |= shell_owned(target);
+            let literal = target == name
+                && assignment.is_some_and(|candidate| std::ptr::eq(candidate, word))
+                && segment.depth == 0
+                && matches!(segment.before, "" | ";" | "\n" | "&&")
+                && matches!(segment.after, ";" | "\n" | "&&")
+                && !value.contains(['$', '`', '~', '*', '?', '[', ']', '{', '}', '<', '>']);
+            let first = !self.values.contains_key(target);
+            self.values.insert(
+                target.into(),
+                (first && literal).then(|| (value.to_owned(), segment.before == "&&")),
+            );
+        }
+        let command: Vec<_> = words
+            .iter()
+            .skip_while(|word| word.assignment || matches!(word.text.as_str(), "!" | "time"))
+            .collect();
+        self.refused |= !keeps_variables(&command);
+    }
+}
+
+/// Names the shell itself sets or that change how it reads a path. Giving one a
+/// value is rare enough to refuse the whole command.
+fn shell_owned(name: &str) -> bool {
+    const OWNED: &str = " _ PWD OLDPWD RANDOM SRANDOM SECONDS EPOCHSECONDS EPOCHREALTIME LINENO REPLY IFS \
+        UID EUID GID EGID PPID USERNAME BASHPID BASH_COMMAND BASH_SUBSHELL FUNCNAME GROUPS DIRSTACK SHLVL \
+        HISTCMD HISTSIZE HISTCHARS SAVEHIST OPTIND OPTARG OPTERR LINES COLUMNS KEYTIMEOUT TTYIDLE MATCH MBEGIN \
+        MEND PS1 PROMPT ARGC ERRNO \
+        argv status pipestatus path cdpath fpath manpath mailpath module_path fignore psvar prompt histchars \
+        match mbegin mend options commands functions aliases parameters modules words widgets keymaps history \
+        jobstates jobtexts jobdirs nameddirs userdirs usergroups dirstack funcstack signals ";
+    OWNED.contains(&format!(" {name} "))
+}
+
+/// An allow list: these commands leave this shell's variables alone. Everything
+/// else (`read`, `source`, `if`, `trap`, `$cmd`, a function) could change one.
+fn keeps_variables(command: &[&Word]) -> bool {
+    let [first, rest @ ..] = command else {
+        return true;
+    };
+    if first.redirect || !first.dollars.is_empty() {
+        return false;
+    }
+    match first.text.as_str() {
+        "export" => rest.iter().all(|word| word.assignment),
+        "command" => rest
+            .first()
+            .is_some_and(|word| matches!(word.text.as_str(), "-v" | "-V")),
+        "set" => rest
+            .iter()
+            .all(|word| word.dollars.is_empty() && !word.text.contains('A')),
+        "printf" => rest
+            .first()
+            .is_some_and(|word| word.dollars.is_empty() && !word.text.starts_with('-')),
+        "cd" | "echo" | "pwd" | "test" | "[" | "true" | "false" | ":" | "sleep" | "mkdir"
+        | "rm" | "cp" | "mv" | "ln" | "touch" | "chmod" | "cat" | "tee" | "head" | "tail"
+        | "wc" | "ls" | "find" | "grep" | "rg" | "sed" | "awk" | "sort" | "uniq" | "cut" | "tr"
+        | "diff" | "date" | "which" | "basename" | "dirname" | "mktemp" | "jq" | "git" | "gh"
+        | "python" | "python3" | "node" | "npm" | "npx" | "pnpm" | "yarn" | "bun" | "uv"
+        | "cargo" | "rustup" | "go" | "make" | "swift" | "bash" | "sh" | "zsh" | "env"
+        | "nohup" | "timeout" | "kill" | "pkill" | "ps" | "pgrep" | "lsof" | "curl" | "codex"
+        | "claude" => true,
+        path => path.contains('/'),
+    }
+}
+
+fn variable_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn expand_target(word: &Word, values: &Assignments, depth: usize) -> Option<String> {
+    let mut out = String::new();
+    let mut offset = 0;
+    while offset < word.text.len() {
+        let rest = &word.text[offset..];
+        let ch = rest.chars().next()?;
+        if ch != '$' || !word.dollars.iter().any(|(position, _)| *position == offset) {
+            out.push(ch);
+            offset += ch.len_utf8();
+            continue;
+        }
+        if depth != 0 {
+            return None;
+        }
+        let (name, used) = if let Some(braced) = rest.strip_prefix("${") {
+            let end = braced.find('}')?;
+            (&braced[..end], end + 3)
+        } else {
+            let end = rest[1..]
+                .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .map_or(rest.len(), |i| i + 1);
+            (&rest[1..end], end)
+        };
+        // `$S'x'` names S, and `$\S` or `${S'x'}` is no plain variable.
+        let split = word
+            .breaks
+            .iter()
+            .find(|at| **at > offset && **at < offset + used);
+        let (name, used) = match split {
+            Some(_) if rest.starts_with("${") => return None,
+            Some(at) => (&rest[1..at - offset], at - offset),
+            None => (name, used),
+        };
+        // zsh reads `$S:h` as a modifier.
+        if !variable_name(name) || word.text[offset + used..].starts_with(':') {
+            return None;
+        }
+        let value = values.get(name)?;
+        // Unquoted expansion would split whitespace; do not guess the filename.
+        if !word
+            .dollars
+            .iter()
+            .any(|(position, quoted)| *position == offset && *quoted)
+            && value.chars().any(char::is_whitespace)
+        {
+            return None;
+        }
+        out.push_str(value);
+        offset += used;
+    }
+    Some(out)
 }
 
 impl Launch {
@@ -565,6 +778,8 @@ struct Segment {
     before: &'static str,
     after: &'static str,
     depth: usize,
+    /// Had a `{` or `}` word, which tokens leave out.
+    braces: bool,
 }
 
 #[derive(Default)]
@@ -572,14 +787,49 @@ struct Word {
     text: String,
     // Quoting/escaping is removed from text, but literal $PWD must stay distinct.
     expandable_dollar: bool,
+    // Unescaped `$` in text, and whether it was double quoted.
+    dollars: Vec<(usize, bool)>,
+    // Where a quote or an escape split the text.
+    breaks: Vec<usize>,
+    assignment: bool,
     quoted_or_escaped: bool,
     redirect: bool,
+}
+
+impl Word {
+    /// In a comment, a quote or `$(` made the reader skip real commands after it.
+    fn hides_text(&self) -> bool {
+        self.quoted_or_escaped
+            || self.text.contains('<')
+            || self
+                .dollars
+                .iter()
+                .any(|(at, _)| self.text[*at..].starts_with("$("))
+    }
+
+    fn starts_comment(&self) -> bool {
+        self.text.starts_with('#') && self.breaks.first() != Some(&0)
+    }
+
+    /// `$((N+=1))` and `${S:=/b}` change a variable from inside a word.
+    fn assigns_inside(&self) -> bool {
+        self.dollars.iter().any(|(at, _)| {
+            let rest = &self.text[*at..];
+            rest.starts_with("$((")
+                || rest.starts_with("$[")
+                || (rest.starts_with("${")
+                    && rest.split('}').next().is_some_and(|part| {
+                        part.contains('=') || part.contains("++") || part.contains("--")
+                    }))
+        })
+    }
 }
 
 fn segments(command: &str) -> Vec<Segment> {
     let mut segments = Vec::new();
     let mut words = Vec::new();
     let mut word = Word::default();
+    let mut braces = false;
     let mut started = false;
     let mut quote = None;
     let mut chars = command.char_indices().peekable();
@@ -593,6 +843,7 @@ fn segments(command: &str) -> Vec<Segment> {
         // separators belong to the nested shell, not this command's segments.
         if ch == '$' && quote != Some('\'') && chars.peek().is_some_and(|(_, c)| *c == '(') {
             let end = substitution_end(&mut chars);
+            word.dollars.push((word.text.len(), quote == Some('"')));
             word.text.push_str(&command[index..end]);
             word.expandable_dollar = true;
             started = true;
@@ -690,6 +941,7 @@ fn segments(command: &str) -> Vec<Segment> {
             chars.next();
             word.quoted_or_escaped = true;
             if next != '\n' {
+                word.breaks.push(word.text.len());
                 word.text.push(next);
                 started = true;
             }
@@ -697,13 +949,18 @@ fn segments(command: &str) -> Vec<Segment> {
         }
         if let Some(delimiter) = quote {
             if ch == delimiter {
+                word.breaks.push(word.text.len());
                 quote = None;
             } else {
+                if ch == '$' && delimiter == '"' {
+                    word.dollars.push((word.text.len(), true));
+                }
                 word.text.push(ch);
                 word.expandable_dollar |= ch == '$' && delimiter == '"';
             }
         } else if matches!(ch, '\'' | '"') {
             quote = Some(ch);
+            word.breaks.push(word.text.len());
             word.quoted_or_escaped = true;
             started = true;
         } else if ch.is_whitespace() || matches!(ch, ';' | '|' | '&' | '(' | ')') {
@@ -711,6 +968,7 @@ fn segments(command: &str) -> Vec<Segment> {
                 if word.quoted_or_escaped || !matches!(word.text.as_str(), "{" | "}") {
                     words.push(std::mem::take(&mut word));
                 } else {
+                    braces = true;
                     word = Word::default();
                 }
                 started = false;
@@ -739,6 +997,7 @@ fn segments(command: &str) -> Vec<Segment> {
                     before,
                     after,
                     depth,
+                    braces: std::mem::take(&mut braces),
                 });
                 before = after;
                 if ch == '(' {
@@ -774,6 +1033,12 @@ fn segments(command: &str) -> Vec<Segment> {
                 }
             }
         } else {
+            if ch == '=' && !word.quoted_or_escaped && variable_name(&word.text) {
+                word.assignment = true;
+            }
+            if ch == '$' {
+                word.dollars.push((word.text.len(), false));
+            }
             word.text.push(ch);
             word.expandable_dollar |= ch == '$';
             started = true;
@@ -788,6 +1053,7 @@ fn segments(command: &str) -> Vec<Segment> {
             span: segment_start..command.len(),
             after_subshell,
             before,
+            braces,
             after: "",
             depth,
         });

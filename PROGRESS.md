@@ -1,6 +1,7 @@
 # PROGRESS.md — multi-link
 
 ## Current state
+**29.11j done (2026-12-30):** alerts name the repo, step or task, minutes and one plain sentence; a click opens the Claude session; log paths in a command's own variable link. Open: a real alert and the owner's click.
 **29.11g, 29.11h and 29.11i done and combined (2026-12-30):** facts, words and order, yellow for sessions that stopped to ask. Rust 959 / 0 failed / 2 ignored; web 54; Swift 77; 13 of 13 key runs; closed CPU 1.14 % + 0.10 % children. Test app built from this code. Waiting for the owner's look.
 **29.11f done (2026-12-30):** one row for running subagents; core owns `subagents_running`.
 **29.11e done (2026-12-30):** at most three idle rows per repo. Open: one Swift test failed once during 29.11c, name not kept.
@@ -1266,6 +1267,21 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-30 — Step 29.11j: Alerts you can read and click — Codex, then Claude (Superpowers)
+- **Mode:** started in the Codex loop (`CODEX: OK`, 86 % of 5 h). Codex stopped mid-step on its usage limit (`CODEX: LOW`, 100 %, resets 22:18),
+  so Claude finished it in Claude-only mode, in this worktree instead of a new branch because Codex's edits were already here, uncommitted.
+- **Did:** J1 `completion.rs` writes title, subtitle and body; the event also carries `parent`. J2 a default click runs `open --no-resume <parent>`,
+  also before `start()`. J3 `$NAME` in a redirect target resolves from the same command only.
+- **Changed:** `crates/claude/{src,tests}/invocation.rs`, `crates/core/src/{completion,lib}.rs`, `crates/core/tests/links.rs`, `crates/hook/tests/hook.rs`,
+  `crates/cli/{src/rows.rs,tests/menubar.rs}`, menu app sources and tests, `watch-codex-done.jsonl`, `docs/{output-schema,reference}.md`.
+- **Verify:** Rust 968 passed, 0 failed, 2 ignored; web 54 / 54; Swift 79 / 79 (five runs); clippy, fmt, diff clean; keys 13 / 13. Seeds 41-80: 551 repos,
+  4,342 sessions, the same 3 known checker differences. Live watcher 73 / 73 rounds. Four short Codex runs, four events with the menu closed.
+- **Review:** a fresh adversarial Claude agent, two rounds (10 + 6 findings; all accepted except `**`-style marks it called arguable). Round 1 and 2 found commands
+  where the resolved path was not the shell's, which would show a guess as exact. The deny list became an allow list: any command before the launch that is not
+  known to leave variables alone refuses the read. Compared with bash and zsh on over 400 commands: no wrong path left. The fixes after round 2 were not reviewed again.
+- **Gotchas:** two Swift tests waited only 2 s for a process to start and failed on a busy Mac (the older code too); they now wait up to 20 s. An unknown command
+  between `S=...` and the launch means no link from the log, on purpose. Not tested automatically: the system's own click delivery (`didReceive`).
 
 ### 2026-12-30 — Steps 29.11g, 29.11h, 29.11i combined — Claude (Codex loop; quota OK, 83 % of 5-hour)
 - Did: The three steps ran at the same time (g in this worktree, h and i in their own); h and i were cherry-picked here one commit at a time.

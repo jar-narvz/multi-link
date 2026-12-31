@@ -437,8 +437,16 @@ One launch per `tool_use`. Env-var prefixes (`FOO=1 codex exec`) are not recogni
    `session id: <uuid>` line → `"redirect_file"`. Checked after source 4.
    - **Redirect forms** on the launch segment only (the segment Recognised invocations chose): `>`, `>>`, `1>`,
      `>|`, `&>`, `&>>`, each with or without `2>&1`; the target is the next word or the text glued to the
-     operator. Exactly one stdout redirect on the segment, else nothing is read. A target that is not a
-     literal path (contains `$`, a backtick, a glob or a quoted expansion) → nothing is read.
+     operator. Exactly one stdout redirect on the segment, else nothing is read. A target may contain
+     `$NAME` or `${NAME}` when an earlier segment at the same level is only `NAME=<literal>` or
+     `export NAME=<literal>`, assigned exactly once before launch. Expansion is allowed only unquoted
+     or double quoted, and never reads the environment. No nesting or other expansion. Nothing is read when
+     the value is not certain: a second assignment, `+=`, `((`, `${NAME:=x}`, an assignment that may not have
+     run (`check && S=/x;`, after `||`), a subshell, a `{ }` group, a function, a background list, or any
+     command before the launch that is not on a short list of harmless ones (`mkdir`, `cd`, `git`, `python3`, a
+     program named by path, …). `read`, `source`, `if` and unknown words are not on it. Single quotes and `\$`
+     remain literal filename text. Unquoted expanded values with whitespace are refused. The resolved
+     path still passes the same safe-read rules. Backticks and globs refuse the read.
    - **Path.** An absolute target is used as is. A relative one resolves against the record's `cwd` (the hook:
      the payload `cwd`) only when no earlier segment of the same command is `cd`, `pushd` or a subshell
      (`dir_moved`, as for the heuristic); otherwise nothing is read.
@@ -1558,9 +1566,26 @@ done at the baseline never notify. Disappearing runs and failed scans preserve p
 observations; a restart establishes a fresh baseline. An aborted turn is ended, never done.
 Separate hand-offs to one Codex session can each emit.
 Event lines precede the report or tick for that scan:
-`{"v":1,"event":{"kind":"codex_done","run":invocation,"id":session,"step":string-or-null,"said":string-or-null}}`.
+`{"v":1,"event":{"kind":"codex_done","run":invocation,"id":session,"step":string-or-null,"said":string-or-null,"parent":claude-session-id,"title":string,"subtitle":string,"body":string}}`.
 Event `said` uses graph completion text capped at 120 Unicode characters without
-an added ellipsis. No `--notify` means no events and no marker claims.
+an added ellipsis. The additive `title`, `subtitle`, and `body` are Rust-owned display text:
+
+- `title`: `Codex finished · <repo folder>`, folder capped at 30 Unicode characters plus `…`.
+- `subtitle`: `Step <step> · <duration>`, or the child's prompt in curly quotes (40 characters,
+  cut at a word with `…`, skipping skill/context preambles), or duration alone. Duration is from
+  the hand-off to `task_complete`: `under 1 min`, `21 min`, `1 h 5 min`, `2 h`.
+  A heuristic link appends ` · likely`.
+- `body`: the first sentence of the last completed message, plain text, at most 140 Unicode
+  characters including `…`, cut at a word. Fenced code is skipped, headings skipped when prose
+  exists, list/quote/emphasis/backtick marks and control characters removed, Markdown links
+  reduced to their text. `.`, `!`, or `?` ends a sentence only before whitespace or line end.
+  No message produces an empty body.
+- `parent`: the Claude session that handed off. The app's default banner action runs
+  `open --no-resume <parent>`, including on cold launch; dismiss and events without a parent
+  do nothing. Open errors appear in the menu notice line. Old events without display fields
+  retain the app's previous title/body fallback.
+
+No `--notify` means no events and no marker claims.
 
 Before emitting an event, atomically create the permanent `notified/<run>` marker
 under `MULTI_LINK_HOME`, or `<home>/.multi-link` by default (`<root>` is home in

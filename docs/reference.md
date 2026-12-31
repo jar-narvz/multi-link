@@ -369,8 +369,13 @@ in [docs/history/phase9-check.md](history/phase9-check.md).
   file wins. On 2026-11-08 this added 202 Codex sessions (223 → 425).
 - **Redirect rule.** When a `codex exec` hand-off sends stdout to a file (`> log 2>&1`, `>>`, `1>`, `&>`, `&>>`,
   `>|`), the hook and the scanner read that file for Codex's `session id:` line. The link is `exact` (`redirect_file`)
-  only when the file holds exactly one such line. Path limits: the target must be a literal path (no `$VAR` or quoted
-  expansion), the segment must have exactly one stdout redirect, and a relative path counts only when no `cd` or
+  only when the file holds exactly one such line. The target may use `$NAME` or `${NAME}` unquoted or
+  double quoted when an earlier segment of that command is only `NAME=<literal>` or `export NAME=<literal>`,
+  assigned exactly once at the same level. No environment lookup, nested expansion, or subshell assignments;
+  anything that leaves the value uncertain (`read`, `source`, a group, a function, a conditional assignment)
+  is refused. Single quotes and escaped dollars remain literal filename text. Unquoted values containing
+  whitespace are refused. The resolved path has the same safe-read limits as a literal path.
+  The segment must have exactly one stdout redirect, and a relative path counts only when no `cd` or
   subshell comes before the launch. The opened file must be a regular file (not a FIFO or device), have a single link
   and resolve under the hand-off's folder or the system temp folder (`$TMPDIR`, `/tmp`, `/private/tmp`). At most 64
   KiB is read, and an append log (`>>`, `&>>`) over 64 KiB is refused. Pipes to `tail` or `head` are not recoverable.
@@ -433,6 +438,12 @@ For fixture data, add `--root fixtures/sessions --now 2026-10-29T23:15:00Z --sin
 to `tui` or the report commands. `--root` enables fixture mode and disables real process probing.
 Hooks are set up with `hook check` ([install.md](install.md#hook-setup)). See the [design](design.md) for hook behavior and
 state rules.
+
+Codex completion banners show `Codex finished · <repo>`, then the step (or prompt) and elapsed
+hand-off time, then a plain first sentence from Codex's final message. Heuristic matches say `likely`.
+Clicking a banner opens the Claude session that handed off, using `open --no-resume`; an open failure
+appears in the menu's notice line. Dismissing a banner has no action. Older events without the new
+text or parent fields retain their previous display and have no click action.
 
 ## Limitations and validation
 

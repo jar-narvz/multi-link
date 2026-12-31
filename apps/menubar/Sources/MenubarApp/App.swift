@@ -53,12 +53,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                            login: SystemLoginItem(), defaults: SystemSetupDefaults(), bundlePath: Bundle.main.bundlePath)
     lazy var setupWindow = SetupWindowController(model: setup)
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Before any await: a click that starts the app is delivered right after launch.
+        if !setup.isTemporary { UNUserNotificationCenter.current().delegate = controller.notifications }
         Task {
             if setup.isTemporary {
                 if setup.launchAction() == .gate { setupWindow.show() }
                 return
             }
-            UNUserNotificationCenter.current().delegate = controller.notifications
             setup.onPermissionChange = { [weak self] in await self?.controller.refreshPermission() }
             await controller.start()
             if controller.alreadyRunning {

@@ -146,6 +146,15 @@ fn raw_turns(path: &Path) -> io::Result<Vec<multi_link_model::Turn>> {
             if let Some(at) = at {
                 turn.last_record_at = turn.last_record_at.max(at);
             }
+            // The first one, as in every other label; later ones only steer the turn.
+            if turn.prompt.is_none()
+                && payload["type"] == "user_message"
+                && let Some(prompt) = payload["message"]
+                    .as_str()
+                    .filter(|text| multi_link_core::completion::prompt_allowed(text))
+            {
+                turn.prompt = Some(multi_link_model::normalize_prompt(prompt));
+            }
             if payload["type"] == "turn_aborted"
                 && payload["turn_id"] == id.as_str()
                 && at.is_some()
@@ -449,6 +458,16 @@ pub(crate) struct DoneRun {
     said: Option<String>,
     done: bool,
     #[serde(default)]
+    parent: Option<String>,
+    #[serde(default)]
+    repo: String,
+    #[serde(default)]
+    prompt: Option<String>,
+    #[serde(default)]
+    at: Option<Timestamp>,
+    #[serde(default)]
+    likely: bool,
+    #[serde(default)]
     completed_at: Option<Timestamp>,
 }
 
@@ -584,16 +603,26 @@ pub(crate) fn done_runs(
                 .min();
             // The graph's G4 window is half-open, selected by turn start, and only
             // task_complete (not session state or silence) supplies completion.
-            let last = path
-                .and_then(|path| cache.get(&root.join(path)))
+            let turns = path.and_then(|path| cache.get(&root.join(path)));
+            let last = turns
                 .into_iter()
                 .flatten()
                 .filter(|turn| turn.start >= link.at && next.is_none_or(|end| turn.start < end))
                 .max_by_key(|turn| turn.start);
+            let prompt = turns
+                .into_iter()
+                .flatten()
+                .filter(|turn| turn.start >= link.at && next.is_none_or(|end| turn.start < end))
+                .find_map(|turn| turn.prompt.clone());
             Some(DoneRun {
                 run: link.invocation.clone(),
                 id: child.into(),
                 step: link.step.clone(),
+                parent: Some(link.parent.clone()),
+                repo: repo.into(),
+                prompt,
+                at: Some(link.at),
+                likely: link.r#match == Match::Heuristic,
                 said: graph::said(last),
                 done: last.is_some_and(|turn| turn.completed_at.is_some()),
                 completed_at: last.and_then(|turn| turn.completed_at),
@@ -776,6 +805,9 @@ pub(crate) fn watch_passes(
                                     id: &'a str,
                                     step: &'a Option<String>,
                                     said: Option<String>,
+                                    parent: &'a Option<String>,
+                                    #[serde(flatten)]
+                                    words: multi_link_core::completion::CompletionWords,
                                 }
                                 #[derive(Serialize)]
                                 struct Line<'a> {
@@ -791,6 +823,16 @@ pub(crate) fn watch_passes(
                                             run: &run.run,
                                             id: &run.id,
                                             step: &run.step,
+                                            parent: &run.parent,
+                                            words: multi_link_core::completion::words(
+                                                &run.repo,
+                                                run.step.as_deref(),
+                                                run.prompt.as_deref(),
+                                                run.at,
+                                                run.completed_at,
+                                                run.likely,
+                                                run.said.as_deref(),
+                                            ),
                                             said: run
                                                 .said
                                                 .map(|text| text.chars().take(120).collect()),
@@ -1803,6 +1845,11 @@ mod watch_tests {
                     id: "child".into(),
                     step: None,
                     said: Some("é".repeat(121)),
+                    parent: None,
+                    repo: String::new(),
+                    prompt: None,
+                    at: None,
+                    likely: false,
                     done: current >= 4,
                     completed_at: None,
                 }]
@@ -1871,6 +1918,174 @@ mod watch_tests {
     }
 
     #[test]
+    fn readable_completion_words_table() {
+        let start = Timestamp::parse("2026-12-30T10:00:00Z").unwrap();
+        let long_body = "word ".repeat(40);
+        let long_word = "x".repeat(200);
+        let cases = [
+            (
+                "/work/repo",
+                Some("29.11h"),
+                None,
+                21,
+                false,
+                Some("Done. More text."),
+                "Codex finished · repo".to_owned(),
+                "Step 29.11h · 21 min".to_owned(),
+                "Done.".to_owned(),
+            ),
+            (
+                "/work/repo",
+                None,
+                Some("Fix the bug"),
+                0,
+                false,
+                None,
+                "Codex finished · repo".into(),
+                "“Fix the bug” · under 1 min".into(),
+                "".into(),
+            ),
+            (
+                "/work/repo",
+                None,
+                None,
+                65,
+                true,
+                Some(
+                    "# Summary\n```rust\nwrong();\n```\n- **Updated** `PLAN.md` for 29.11h. Next.",
+                ),
+                "Codex finished · repo".into(),
+                "1 h 5 min · likely".into(),
+                "Updated PLAN.md for 29.11h.".into(),
+            ),
+            (
+                "/work/repo",
+                None,
+                Some("Base directory for this skill: /tmp/x"),
+                120,
+                false,
+                Some("> [All done](https://example.test)! Another sentence."),
+                "Codex finished · repo".into(),
+                "2 h".into(),
+                "All done!".into(),
+            ),
+            (
+                "/work/repo",
+                None,
+                Some("Background (from the session that started this one): x"),
+                1,
+                false,
+                Some("# Only heading"),
+                "Codex finished · repo".into(),
+                "1 min".into(),
+                "Only heading".into(),
+            ),
+            (
+                "/work/abcdefghijklmnopqrstuvwxyz123456789",
+                None,
+                Some("one two three four five six seven eight nine ten eleven"),
+                60,
+                false,
+                Some(&long_body),
+                "Codex finished · abcdefghijklmnopqrstuvwxyz1234…".into(),
+                "“one two three four five six seven eight…” · 1 h".into(),
+                format!("{}…", "word ".repeat(28).trim_end()),
+            ),
+            (
+                "/work/repo",
+                None,
+                Some("  "),
+                2,
+                false,
+                Some("Hi\u{0007} there?\nMore."),
+                "Codex finished · repo".into(),
+                "2 min".into(),
+                "Hi there?".into(),
+            ),
+            (
+                "/work/repo",
+                None,
+                None,
+                2,
+                false,
+                Some("```\nonly code\n```"),
+                "Codex finished · repo".into(),
+                "2 min".into(),
+                "".into(),
+            ),
+            (
+                "/work/repo",
+                None,
+                None,
+                2,
+                false,
+                Some("**Fixed** `foo_bar.rs` and snake_case. Next."),
+                "Codex finished · repo".into(),
+                "2 min".into(),
+                "Fixed foo_bar.rs and snake_case.".into(),
+            ),
+            (
+                "/work/repo",
+                None,
+                None,
+                2,
+                false,
+                Some("Fixed three\nthings:\n- the login\n- the logout"),
+                "Codex finished · repo".into(),
+                "2 min".into(),
+                "Fixed three things:".into(),
+            ),
+            (
+                "/work/repo",
+                None,
+                None,
+                2,
+                false,
+                Some(&long_word),
+                "Codex finished · repo".into(),
+                "2 min".into(),
+                format!("{}…", "x".repeat(139)),
+            ),
+        ];
+        let mut failures = Vec::new();
+        for (repo, step, prompt, minutes, likely, said, title, subtitle, body) in cases {
+            let temp = tempfile::tempdir().unwrap();
+            let mut runtime = FakeRuntime {
+                tick: 0,
+                end: 2,
+                initial_parent: 42,
+            };
+            let mut output = Vec::new();
+            let mut pass = 0;
+            watch_passes(&mut output, &mut runtime, 42, true, &FileMarkers(temp.path().into()), |_| {
+                pass += 1;
+                let run = serde_json::from_value(json!({"run":"j1", "id":"child", "parent":"parent", "repo":repo,
+                    "step":step, "prompt":prompt, "likely":likely, "at":start,
+                    "said":said, "done":pass == 2,
+                    "completed_at":Timestamp::from_epoch_ms(start.epoch_ms() + minutes * 60_000).unwrap()}))?;
+                Ok((object(), vec![run]))
+            }).unwrap();
+            let event = String::from_utf8(output)
+                .unwrap()
+                .lines()
+                .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                .find_map(|line| line.get("event").cloned())
+                .unwrap();
+            for (key, expected) in [
+                ("title", title),
+                ("subtitle", subtitle),
+                ("body", body),
+                ("parent", "parent".into()),
+            ] {
+                if event[key] != expected {
+                    failures.push(format!("{key}: {:?} != {expected:?}", event[key]));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
     fn disappeared_run_and_failed_scan_keep_state_and_body_is_capped() {
         let temp = tempfile::tempdir().unwrap();
         let mut output = Output::default();
@@ -1884,7 +2099,7 @@ mod watch_tests {
         assert_eq!(events.len(), 1);
         assert_eq!(
             events[0]["event"],
-            json!({"kind":"codex_done","run":"invocation","id":"child","step":null,"said":"é".repeat(120)})
+            json!({"kind":"codex_done","run":"invocation","id":"child","step":null,"said":"é".repeat(120),"parent":null,"title":"Codex finished · ","subtitle":"under 1 min","body":"é".repeat(121)})
         );
     }
 
@@ -1953,6 +2168,28 @@ mod watch_tests {
             !String::from_utf8(retry.bytes)
                 .unwrap()
                 .contains("codex_done")
+        );
+    }
+
+    #[test]
+    fn completion_prompt_skips_skill_messages_in_raw_turns() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("rollout.jsonl");
+        let records = [
+            json!({"type":"event_msg","timestamp":"2026-12-30T10:00:00Z","payload":{"type":"task_started","turn_id":"a"}}),
+            json!({"type":"event_msg","timestamp":"2026-12-30T10:00:01Z","payload":{"type":"user_message","message":"Fix the bug"}}),
+            json!({"type":"event_msg","timestamp":"2026-12-30T10:00:02Z","payload":{"type":"user_message","message":"also be quick"}}),
+            json!({"type":"event_msg","timestamp":"2026-12-30T10:00:02Z","payload":{"type":"user_message","message":"Base directory for this skill: /tmp/skill"}}),
+            json!({"type":"event_msg","timestamp":"2026-12-30T10:00:03Z","payload":{"type":"user_message","message":"Background (from the session that started this one): context"}}),
+        ];
+        std::fs::write(
+            &path,
+            records.iter().map(|r| format!("{r}\n")).collect::<String>(),
+        )
+        .unwrap();
+        assert_eq!(
+            raw_turns(&path).unwrap()[0].prompt.as_deref(),
+            Some("Fix the bug")
         );
     }
 

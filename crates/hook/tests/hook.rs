@@ -682,3 +682,27 @@ fn session_end_requires_string_reason() {
     }
     assert!(!tmp.path().join(".multi-link").exists());
 }
+
+#[test]
+fn command_local_redirect_variables_share_recognizer_with_scanner() {
+    for target in ["$S/run.log", "\"${S}/run.log\""] {
+        for export in ["", "export "] {
+            let tmp = TempDir::new().unwrap();
+            fs::write(tmp.path().join("run.log"), format!("session id: {CHILD}\n")).unwrap();
+            let mut p = payload();
+            p["cwd"] = json!(tmp.path());
+            p["tool_response"]["stdout"] = json!("");
+            p["tool_input"]["command"] = json!(format!(
+                "{export}S='{}'; codex exec 'test' > {target}",
+                tmp.path().display()
+            ));
+            assert_eq!(
+                record_and_write(&bytes(&p), &env(tmp.path()), &mut Fake::new(tmp.path())).unwrap(),
+                2
+            );
+            let records = lines(tmp.path());
+            assert_eq!(records[1]["child"], CHILD);
+            assert_eq!(records[1]["child_evidence"], "redirect_file");
+        }
+    }
+}
