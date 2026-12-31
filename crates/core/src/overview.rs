@@ -58,7 +58,7 @@ pub(crate) fn placing_links<'a>(
         let placing = links
             .links
             .iter()
-            .filter(|link| link.child.as_deref() == Some(session.id.as_str()))
+            .filter(|link| !link.inherited && link.child.as_deref() == Some(session.id.as_str()))
             .filter(|link| {
                 // The Claude check is stricter than the contract and harmless:
                 // link parents are always Claude sessions (invocations come
@@ -128,6 +128,7 @@ pub fn build(
             imported: session.imported,
             state_since: session.state_since,
             subagents_running: session.subagents_running.clone(),
+            background_since: session.background_since,
             children,
         }
     };
@@ -464,6 +465,7 @@ mod tests {
             segments: Vec::new(),
             subagents: Vec::new(),
             subagents_running: None,
+            background_since: None,
             subagents_last: None,
             activity: Vec::new(),
             asked: None,
@@ -489,6 +491,7 @@ mod tests {
             parent: parent.into(),
             invocation: format!("toolu_{parent}_{child}"),
             subagent: None,
+            inherited: false,
             form: InvocationForm::Exec,
             background: false,
             at: at(minute),

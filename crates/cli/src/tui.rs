@@ -1409,7 +1409,9 @@ mod tests {
             "session no longer found"
         );
         // ENOTDIR is deterministic even when tests run with elevated filesystem privileges.
-        std::fs::write(transcript.join(id), "not a directory").unwrap();
+        // The source folder itself: anything below it costs only itself (K13).
+        std::fs::remove_dir_all(root.path().join(".claude/projects")).unwrap();
+        std::fs::write(root.path().join(".claude/projects"), "not a directory").unwrap();
         let result =
             refresh(&mut scanner, root.path(), &options(&probe), None).map_err(|e| e.to_string());
         assert!(result.is_err());

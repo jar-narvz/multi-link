@@ -118,6 +118,21 @@ pub fn subagents_running(
         })
 }
 
+/// A background command older than this no longer counts: most that never report an end
+/// are servers. Exactly this long still counts.
+pub const BACKGROUND_MAX_MS: i64 = 60 * 60_000;
+
+/// K15: start of the oldest background command that still runs. `runs` are unfinished
+/// commands of the session's live process.
+pub fn background_since(
+    runs: impl IntoIterator<Item = Timestamp>,
+    now: Timestamp,
+) -> Option<Timestamp> {
+    runs.into_iter()
+        .filter(|at| now.epoch_ms() - at.epoch_ms() <= BACKGROUND_MAX_MS)
+        .min()
+}
+
 /// S3: a done or idle session goes on by itself while its subagents run.
 pub fn status_with_subagents(status: Status) -> Status {
     match status {

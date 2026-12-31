@@ -591,6 +591,12 @@ fn report_deadline(sessions: &[Session], now: Timestamp) -> i64 {
                 }
             }
         }
+        if let Some(since) = session.background_since {
+            let over = since.epoch_ms() + multi_link_model::rules::BACKGROUND_MAX_MS + 1;
+            if over > now {
+                next = next.min(over);
+            }
+        }
         for at in [
             Some(session.last_activity),
             session.status_since,
@@ -1435,6 +1441,10 @@ mod tests {
             oldest_activity: Some(now),
         });
         assert_eq!(deadline(&session), 1_000);
+        // K15: time alone ends a background command.
+        session.subagents_running = None;
+        session.background_since = Some(ago(multi_link_model::rules::BACKGROUND_MAX_MS - 5_000));
+        assert_eq!(deadline(&session), 5_001);
     }
 
     #[test]

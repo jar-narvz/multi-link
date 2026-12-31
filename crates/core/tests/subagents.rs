@@ -354,3 +354,105 @@ fn later_main_records_do_not_turn_an_idle_session_green_again() {
     home.main(json!({"type":"system","subtype":"away_summary","sessionId":"main","timestamp":at(20 * MIN)}));
     assert_eq!(home.session(&mut scanner, 21 * MIN).status, Status::Idle);
 }
+
+/// K15 of Step 29.11k: a finished turn with a background command still goes on by itself.
+fn background(task: &str, ms: i64) -> Value {
+    json!({"type":"user","sessionId":"main","timestamp":at(ms),"toolUseResult":{"stdout":"","backgroundTaskId":task},
+        "message":{"content":[{"type":"tool_result","tool_use_id":task,"content":"started"}]}})
+}
+
+#[test]
+fn a_background_command_keeps_its_session_working_until_it_ends() {
+    let home = Home::new("idle");
+    home.main(background("one", MIN));
+    home.main(background("two", 3 * MIN));
+    let mut scanner = Scanner::default();
+    let seen = |scanner: &mut Scanner, now| {
+        let session = home.session(scanner, now);
+        assert_eq!(session.state, State::Idle, "legacy state does not change");
+        (session.status, session.background_since)
+    };
+    assert_eq!(
+        seen(&mut scanner, 5 * MIN),
+        (Status::Working, Some(at(MIN)))
+    );
+    home.main(notified("one", "completed", 6 * MIN));
+    assert_eq!(
+        seen(&mut scanner, 7 * MIN),
+        (Status::Working, Some(at(3 * MIN)))
+    );
+    // Exactly 60 minutes still counts; time alone ends it, without a file change.
+    assert_eq!(seen(&mut scanner, 63 * MIN).0, Status::Working);
+    assert_eq!(seen(&mut scanner, 63 * MIN + 1), (Status::Idle, None));
+    home.main(json!({"type":"user","sessionId":"main","timestamp":at(8 * MIN),
+        "toolUseResult":{"message":"Successfully stopped task: two","task_id":"two","task_type":"local_bash","command":"x"},
+        "message":{"content":[{"type":"tool_result","tool_use_id":"stop","content":"stopped"}]}}));
+    assert_eq!(seen(&mut scanner, 9 * MIN), (Status::YourTurn, None));
+}
+
+#[test]
+fn only_a_live_sessions_own_background_command_counts() {
+    let home = Home::new("busy");
+    home.main(background("one", MIN));
+    let mut scanner = Scanner::default();
+    let busy = home.session(&mut scanner, 2 * MIN);
+    assert_eq!(
+        (busy.status, busy.background_since),
+        (Status::Working, None)
+    );
+    // Started before this process: it went down with the previous one.
+    home.record_from("idle", 2 * MIN, 2 * MIN);
+    assert_eq!(home.session(&mut scanner, 3 * MIN).status, Status::YourTurn);
+    home.record("idle", 2 * MIN);
+    assert_eq!(home.session(&mut scanner, 3 * MIN).status, Status::Working);
+    let mut dead = FakeProcessProbe::default();
+    dead.results.insert((7, "start".into()), Liveness::Gone);
+    let gone = home.probed(&mut scanner, 3 * MIN, &dead);
+    assert_eq!((gone.status, gone.background_since), (Status::Ended, None));
+    // A fork's copied history is not its own command.
+    let fork = Home::new("idle");
+    let mut copied = background("one", MIN);
+    copied["sessionId"] = json!("parent");
+    fork.main(copied);
+    assert_eq!(
+        fork.session(&mut Scanner::default(), 2 * MIN).status,
+        Status::YourTurn
+    );
+}
+
+#[test]
+fn a_question_and_running_subagents_come_before_a_background_command() {
+    let home = Home::new("idle");
+    home.main(background("one", MIN));
+    home.agent("a", &[2 * MIN]);
+    let mut scanner = Scanner::default();
+    let session = home.session(&mut scanner, 3 * MIN);
+    assert_eq!(session.status, Status::Working);
+    assert_eq!(
+        (session.status_since, session.background_since),
+        (Some(at(2 * MIN)), None)
+    );
+    home.main(json!({"type":"assistant","sessionId":"main","timestamp":at(3 * MIN),
+        "message":{"content":[{"type":"tool_use","id":"w","name":"mcp__ccd_turn__wrap_up","input":{"blocked":true,"ask":"Which?"}}]}}));
+    let asked = home.session(&mut scanner, 4 * MIN);
+    assert_eq!(
+        (asked.status, asked.background_since),
+        (Status::NeedsYou, None)
+    );
+}
+
+#[test]
+fn a_read_output_that_says_a_background_command_ended_ends_it() {
+    let home = Home::new("idle");
+    home.main(background("one", MIN));
+    let read = |status: &str, ms: i64| {
+        json!({"type":"user","sessionId":"main","timestamp":at(ms),
+            "toolUseResult":{"task":{"task_id":"one","status":status}},
+            "message":{"content":[{"type":"tool_result","tool_use_id":"read","content":"x"}]}})
+    };
+    let mut scanner = Scanner::default();
+    home.main(read("running", 2 * MIN));
+    assert_eq!(home.session(&mut scanner, 3 * MIN).status, Status::Working);
+    home.main(read("completed", 4 * MIN));
+    assert_eq!(home.session(&mut scanner, 5 * MIN).status, Status::YourTurn);
+}

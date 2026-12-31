@@ -4733,18 +4733,35 @@ Decisions (they replace V2-V5 where they differ):
   - **K6** Terminal: a narrow box keeps 12 cells of its repo name (or the whole name) and drops counts instead: idle, done, stuck, working, needs you.
   - **K7** Terminal: when the top line is too narrow, counts of zero go first. Wide screens keep today's line.
   - **K8** Menu and web: repos with only ended or unknown sessions come last, as in the terminal.
-- Accepted from the core review (**Codex implements these after its reset; Claude wrote K1-K8, so Codex reviews those**):
-  - **K9** A redirect log is evidence for a hand-off only if the run named in it started from 5 s before to 60 s after that hand-off (a resume: the resumed id, as
-    today). If its rollout is missing, today's rule stays. When several hand-offs name one non-append file, only the latest may use it. Never `exact` for a wrong run.
+- Accepted from the core review (owner, 2026-12-30: "dont wait for codex limits to reset do it yourself right now", so Claude implements K9-K15 too and a fresh
+  adversarial Claude agent reviews K1-K15):
+  - **K9** A redirect log is evidence for a hand-off only if the run named in it can be its own: it started no earlier than 5 s before it, and no later hand-off
+    that could own the run names it too. There is no upper limit: the time is the tool call's, which may wait for a permission or run tests first (drafts of 60 s and
+    10 min each lost a correct link). A `resume --last`: the run has a later turn that started after the resume. If the rollout is missing, the latest hand-off
+    naming the id keeps it. A loser falls back to the hook or time match. Never `exact` for a wrong run.
   - **K10** An invocation a forked session inherited is not its own: it never places a run under the fork and never sends an alert. It may stay in `links`.
     The original session keeps the run, whichever id sorts first. `known` in the watcher never mixes two links of one invocation.
   - **K11** A hand-off already done at the baseline never alerts later in that watcher's life, also when someone continues that Codex session.
   - **K12** Yellow stays until a real answer: a local-command echo or an `isMeta` user record alone does not clear a blocking question; an `isMeta` record followed by an
     assistant record does. The project's own `is_turn` rule decides.
   - **K13** One unreadable or misplaced path (transcript, subagent file, project folder, Codex day folder, a file where a folder belongs) costs only itself; it is reported
-    like an unreadable rollout. Only regular files are opened as session records, so a FIFO cannot hang the scan.
+    like an unreadable rollout. The source folders themselves (`.claude/projects`, `.claude/sessions`, `.codex/sessions`) stay errors:
+    an empty screen would hide that nothing could be read. Only regular files are opened as session records, so a FIFO cannot hang the scan.
   - **K14** `$NAME` paths: `codex ... > $S/a.log 2>&1 &` is read (the launch's own `&` changes nothing before it); a background list before the launch still refuses. `exit` and
     `wait` without `-p` join the allow list. An unquoted heredoc body with `$((` or `$[` refuses. Only space, tab and newline split words.
+  - **K15** (owner, 2026-12-30: "this repo is still actively working but it also says green") A session whose own status is `your_turn` or `idle` is `working` while a
+    background command it started still runs, because its end wakes the session. Same shape as S2-S3 (29.11f): `needs_you` and `stuck` stay; `state`, links, alerts do not change.
+    Seen on disk (undocumented): the `user` record of the launch has `toolUseResult.backgroundTaskId`; the end is a `task-notification` with that `<task-id>` (any final
+    status), as for subagents. Also ended by a successful stop of that id, if the record shows one. Counted here, 10 days: 378 commands, 349 with an end, 29 without
+    (18 look like dev servers). So: the process that started it is alive, the launch is not inherited from a fork, is not older than the current process, and is at most
+    **60 min** old. Phrase, owned by Rust: `background · 7 min`, dated from the oldest running command; when subagents also run, today's subagent words win. No new row,
+    no command text anywhere. No new file reads: the parent transcript the scanner already caches; parsed-cache version up if a cached value changes.
+    The 60 min limit must pass without a file change (like the idle rule), in the open and closed menu.
+- Review of K1-K15 (fresh adversarial Claude agent, 2026-12-30, 7 findings). Accepted: no upper time limit in K9; only the hand-off's own `&` is exempt in K14 (bash
+  runs `S=/x && node s &` in a subshell); `resume --last` needs a later turn; TaskOutput's "completed" ends a background command; a folder that cannot be entered does not
+  rebuild every tick. Rejected: (4a) hand-off, untracked creator and explicit resume all on one run and one log, and (4b) two hand-offs on one log 3 s apart with one still
+  waiting for permission: both need rarer coincidences than they cost in rules, 1.22 has the first; (7) open cards per tab: each browser tab keeps its own, by choice.
+  Round 2: all five fixes hold. Known limit, documented: a log rewritten by something that is no hand-off links to the newer run, however late (1.22 too).
   - Backlog, not this release: a change to only the redirect log reaches an open menu after up to about 60 s (it corrects itself).
 - Files: `crates/{claude,codex,core,hook,model}/{src,tests}/**` (K9-K14), `crates/cli/web/{main.mjs,app.mjs,app.css,tests/**}`, `docs/boards/board27-mockup-t.html`, `apps/menubar/{Sources,Tests}/**`, `crates/tui/{src,tests}/**`,
   `crates/cli/{src,tests}/**`, `fixtures/expected/**`, `docs/output-schema.md`, `PROGRESS.md`, plus what the core findings name.

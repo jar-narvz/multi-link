@@ -29,6 +29,8 @@ pub struct Invocation {
     pub parent: String,
     pub invocation: String,
     pub subagent: Option<String>,
+    /// Copied from another session by a fork: not this session's own hand-off.
+    pub inherited: bool,
     pub form: InvocationForm,
     pub background: bool,
     pub at: Timestamp,
@@ -227,6 +229,8 @@ struct Assignments {
     /// The command has a shape this rule does not follow; nothing expands.
     refused: bool,
     in_comment: bool,
+    /// A `codex` or `node` segment ended in `&`; reaching another one refuses.
+    background_launch: bool,
 }
 
 impl Assignments {
@@ -252,9 +256,17 @@ impl Assignments {
             }
             None => tokens,
         };
-        // Groups, functions, `((`, background lists and a line ending in an operator.
+        let command = &words[wrapper_offset(words)..];
+        let launch = matches!(
+            command.first().map(|word| word.text.as_str()),
+            Some("codex" | "node")
+        );
+        // Groups, functions, `((`, background lists and a line ending in an operator. The
+        // launch's own `&` changes nothing before it.
         self.refused |= segment.braces
-            || segment.after == "&"
+            || segment.after_expanding_heredoc
+            || self.background_launch
+            || (segment.after == "&" && !launch)
             || (words.is_empty() && matches!(segment.before, "(" | "&&" | "||" | "|"))
             || words.iter().any(Word::assigns_inside);
         // `check && S=/x; codex ...`: past the `;` the assignment may never have run.
@@ -265,11 +277,9 @@ impl Assignments {
                 }
             }
         }
-        let command = &words[wrapper_offset(words)..];
-        if matches!(
-            command.first().map(|word| word.text.as_str()),
-            Some("codex" | "node")
-        ) {
+        if launch {
+            // Only the hand-off itself is exempt: a list before it ran in a subshell.
+            self.background_launch = segment.after == "&";
             return;
         }
         let assignment = match words {
@@ -338,6 +348,10 @@ fn keeps_variables(command: &[&Word]) -> bool {
     }
     match first.text.as_str() {
         "export" => rest.iter().all(|word| word.assignment),
+        // `wait -p NAME` stores a process id.
+        "wait" => rest
+            .iter()
+            .all(|word| word.dollars.is_empty() && !word.text.contains('p')),
         "command" => rest
             .first()
             .is_some_and(|word| matches!(word.text.as_str(), "-v" | "-V")),
@@ -354,7 +368,7 @@ fn keeps_variables(command: &[&Word]) -> bool {
         | "python" | "python3" | "node" | "npm" | "npx" | "pnpm" | "yarn" | "bun" | "uv"
         | "cargo" | "rustup" | "go" | "make" | "swift" | "bash" | "sh" | "zsh" | "env"
         | "nohup" | "timeout" | "kill" | "pkill" | "ps" | "pgrep" | "lsof" | "curl" | "codex"
-        | "claude" => true,
+        | "claude" | "exit" => true,
         path => path.contains('/'),
     }
 }
@@ -775,6 +789,8 @@ struct Segment {
     tokens: Vec<Word>,
     span: std::ops::Range<usize>,
     after_subshell: bool,
+    /// An expanded heredoc body before this one may have changed a variable.
+    after_expanding_heredoc: bool,
     before: &'static str,
     after: &'static str,
     depth: usize,
@@ -825,6 +841,17 @@ impl Word {
     }
 }
 
+/// The same inside the body of a heredoc the shell expands.
+fn assigns_in_text(line: &str) -> bool {
+    line.contains("$((")
+        || line.contains("$[")
+        || line.split("${").skip(1).any(|rest| {
+            rest.split('}')
+                .next()
+                .is_some_and(|part| part.contains('='))
+        })
+}
+
 fn segments(command: &str) -> Vec<Segment> {
     let mut segments = Vec::new();
     let mut words = Vec::new();
@@ -838,6 +865,7 @@ fn segments(command: &str) -> Vec<Segment> {
     let mut before = "";
     let mut depth: usize = 0;
     let mut heredocs = Vec::new();
+    let mut after_expanding_heredoc = false;
     while let Some((index, ch)) = chars.next() {
         // Keep substitutions opaque even inside double quotes. Their quotes and
         // separators belong to the nested shell, not this command's segments.
@@ -865,13 +893,18 @@ fn segments(command: &str) -> Vec<Segment> {
             }
             let mut delimiter = String::new();
             let mut delimiter_quote = None;
+            let mut literal = false;
             while let Some(&(_, c)) = chars.peek() {
                 if delimiter_quote.is_none()
-                    && (c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | ')' | '<' | '>'))
+                    && (matches!(
+                        c,
+                        ' ' | '\t' | '\n' | ';' | '&' | '|' | '(' | ')' | '<' | '>'
+                    ))
                 {
                     break;
                 }
                 chars.next();
+                literal |= matches!(c, '\'' | '"' | '\\');
                 if delimiter_quote == Some(c) {
                     delimiter_quote = None;
                 } else if delimiter_quote.is_none() && matches!(c, '\'' | '"') {
@@ -884,7 +917,7 @@ fn segments(command: &str) -> Vec<Segment> {
                     delimiter.push(c);
                 }
             }
-            heredocs.push((delimiter, tabs));
+            heredocs.push((delimiter, tabs, literal));
             continue;
         }
         // Preserve shell redirection operators separately from words, including
@@ -963,7 +996,7 @@ fn segments(command: &str) -> Vec<Segment> {
             word.breaks.push(word.text.len());
             word.quoted_or_escaped = true;
             started = true;
-        } else if ch.is_whitespace() || matches!(ch, ';' | '|' | '&' | '(' | ')') {
+        } else if matches!(ch, ' ' | '\t' | '\n' | ';' | '|' | '&' | '(' | ')') {
             if started {
                 if word.quoted_or_escaped || !matches!(word.text.as_str(), "{" | "}") {
                     words.push(std::mem::take(&mut word));
@@ -994,6 +1027,7 @@ fn segments(command: &str) -> Vec<Segment> {
                     tokens: std::mem::take(&mut words),
                     span: segment_start..index,
                     after_subshell,
+                    after_expanding_heredoc,
                     before,
                     after,
                     depth,
@@ -1009,7 +1043,7 @@ fn segments(command: &str) -> Vec<Segment> {
                 after_subshell |= ch == '(';
                 segment_start = segment_end;
                 if ch == '\n' {
-                    for (delimiter, tabs) in heredocs.drain(..) {
+                    for (delimiter, tabs, literal) in heredocs.drain(..) {
                         while let Some((start, _)) = chars.peek().copied() {
                             let mut end = command.len();
                             for (i, c) in chars.by_ref() {
@@ -1027,6 +1061,7 @@ fn segments(command: &str) -> Vec<Segment> {
                             {
                                 break;
                             }
+                            after_expanding_heredoc |= !literal && assigns_in_text(line);
                         }
                     }
                     segment_start = chars.peek().map_or(command.len(), |(i, _)| *i);
@@ -1052,6 +1087,7 @@ fn segments(command: &str) -> Vec<Segment> {
             tokens: words,
             span: segment_start..command.len(),
             after_subshell,
+            after_expanding_heredoc,
             before,
             braces,
             after: "",
@@ -1219,6 +1255,10 @@ fn parse_call(value: &Value, block: &Value, main_id: &str, subagent: bool) -> Op
         } else {
             None
         },
+        inherited: !subagent
+            && value["sessionId"]
+                .as_str()
+                .is_some_and(|session| session != main_id),
         form: launch.form,
         background: block
             .pointer("/input/run_in_background")

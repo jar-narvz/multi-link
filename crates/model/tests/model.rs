@@ -32,6 +32,7 @@ fn session_preserves_all_twenty_six_keys_and_nulls() {
         segments: vec![],
         subagents: vec![],
         subagents_running: None,
+        background_since: None,
         subagents_last: None,
         activity: Vec::new(),
         asked: None,

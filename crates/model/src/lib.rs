@@ -130,6 +130,10 @@ pub struct Session {
     /// Running subagents of this session (S4 of Step 29.11f); omitted when none run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagents_running: Option<SubagentsRunning>,
+    /// Start of the oldest background command that keeps this session working although its
+    /// own turn is over (K15 of Step 29.11k); omitted otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_since: Option<Timestamp>,
     /// Latest own record of any subagent file: work under the session for the idle clock.
     /// Not part of the JSON contract.
     #[serde(skip)]
@@ -183,6 +187,10 @@ pub struct Link {
     pub parent: String,
     pub invocation: String,
     pub subagent: Option<String>,
+    /// A fork's copy of another session's hand-off: listed, but it never places a run or
+    /// sends an alert. Not part of the JSON contract.
+    #[serde(skip)]
+    pub inherited: bool,
     pub form: InvocationForm,
     pub background: bool,
     pub at: Timestamp,
@@ -334,6 +342,10 @@ pub struct SessionRow {
     /// Running subagents of this session (S4 of Step 29.11f); omitted when none run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagents_running: Option<SubagentsRunning>,
+    /// Start of the oldest background command that keeps this session working although its
+    /// own turn is over (K15 of Step 29.11k); omitted otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_since: Option<Timestamp>,
     pub children: Vec<SessionRow>,
 }
 
@@ -695,6 +707,10 @@ pub struct Card {
     pub detail: Option<String>,
     #[serde(default)]
     pub status_since: Option<Timestamp>,
+    /// Start of the oldest background command that keeps this session working although its
+    /// own turn is over (K15 of Step 29.11k); omitted otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_since: Option<Timestamp>,
 
     pub id: String,
     pub harness: Harness,

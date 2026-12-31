@@ -870,3 +870,78 @@ fn interrupted_codex_is_ended_until_a_new_turn_starts() {
         }
     }
 }
+
+/// K13: one damaged path costs only itself and is reported.
+#[test]
+fn unreadable_paths_never_hide_the_other_sessions() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let at = |path: &str| root.path().join(path);
+    let put = |path: &str, text: &str| {
+        std::fs::create_dir_all(at(path).parent().unwrap()).unwrap();
+        std::fs::write(at(path), text).unwrap();
+    };
+    let line = |id: &str| {
+        format!(
+            "{}\n",
+            serde_json::json!({"type":"user","sessionId":id,"cwd":"/repo","timestamp":"2026-12-30T10:00:00Z","message":{"content":"go"}})
+        )
+    };
+    put(".claude/projects/p/good.jsonl", &line("good"));
+    put(".claude/projects/p/flat.jsonl", &line("flat"));
+    put(".claude/projects/p/flat", "a file where a folder belongs");
+    put(".claude/projects/p/locked.jsonl", &line("locked"));
+    put(".claude/projects/closed/other.jsonl", &line("other"));
+    put(".codex/sessions/2026/12/29/x", "");
+    for path in [
+        ".claude/projects/p/locked.jsonl",
+        ".claude/projects/closed",
+        ".codex/sessions/2026/12/29",
+    ] {
+        std::fs::set_permissions(at(path), std::fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    if std::fs::read_dir(at(".claude/projects/closed")).is_ok() {
+        return; // Elevated privileges: nothing is unreadable.
+    }
+    let fifo = at(".claude/sessions/1.json");
+    std::fs::create_dir_all(fifo.parent().unwrap()).unwrap();
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let options = multi_link_core::Options {
+        state_dir: at("state"),
+        now: multi_link_model::Timestamp::parse("2026-12-30T10:01:00Z").unwrap(),
+        since: None,
+        repo_mode: multi_link_core::RepoMode::Fixture,
+        probe: &multi_link_core::FixtureProcessProbe,
+    };
+    let output = multi_link_core::Scanner::default()
+        .sessions(root.path(), &options)
+        .unwrap();
+    for path in [".claude/projects/closed", ".codex/sessions/2026/12/29"] {
+        std::fs::set_permissions(at(path), std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let mut ids: Vec<_> = output
+        .report
+        .sessions
+        .iter()
+        .map(|s| s.id.as_str())
+        .collect();
+    ids.sort();
+    assert_eq!(ids, ["flat", "good"]);
+    let mut files: Vec<_> = output.unreadable.iter().map(|f| f.file.as_str()).collect();
+    files.sort();
+    assert_eq!(
+        files,
+        [
+            ".claude/projects/closed",
+            ".claude/projects/p/flat/subagents",
+            ".claude/projects/p/locked.jsonl",
+            ".codex/sessions/2026/12/29",
+        ]
+    );
+}

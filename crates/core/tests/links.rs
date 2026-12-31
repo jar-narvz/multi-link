@@ -166,6 +166,7 @@ fn link(
         parent: parent.into(),
         invocation: parent.into(),
         subagent: None,
+        inherited: false,
         form,
         background: false,
         at: Timestamp::parse(at).unwrap(),
@@ -1038,4 +1039,59 @@ fn command_local_variable_redirect_links_exactly_and_rechecks_file() {
     assert_eq!(link.evidence, Some(LinkEvidence::RedirectFile));
     fs::write(&path, format!("session id: {B}\n")).unwrap();
     assert_eq!(report(tmp.path()).links[0].child.as_deref(), Some(B));
+}
+
+fn inherited(parent: &str, at: &str) -> String {
+    format!(
+        "{}\n",
+        json!({"type":"assistant","sessionId":parent,"cwd":"/repo","timestamp":at,"message":{"content":[
+            {"type":"tool_use","id":"shared","name":"Bash","input":{"command":"codex exec x"}}]}})
+    )
+}
+
+/// K10: a fork's copy of the history lists the hand-off but never takes the run.
+#[test]
+fn a_fork_never_takes_the_original_sessions_run() {
+    let run = "11111111-1111-4111-8111-111111111111";
+    for (original, fork) in [("aaaa", "bbbb"), ("bbbb", "aaaa")] {
+        let root = tempfile::tempdir().unwrap();
+        let line = inherited(original, "2026-12-30T10:00:00Z");
+        write(
+            root.path(),
+            &format!(".claude/projects/p/{original}.jsonl"),
+            &line,
+        );
+        let own = json!({"type":"user","sessionId":fork,"cwd":"/repo","timestamp":"2026-12-30T10:05:00Z","message":{"content":"go"}});
+        write(
+            root.path(),
+            &format!(".claude/projects/p/{fork}.jsonl"),
+            &format!("{line}{own}\n"),
+        );
+        child(root.path(), run, "2026-12-30T10:00:01Z", "/repo");
+        let options = options(None);
+        let links = report(root.path()).links;
+        assert_eq!(links.len(), 2, "both stay listed");
+        for link in &links {
+            assert_eq!(link.inherited, link.parent == fork);
+        }
+        let overview = multi_link_core::Scanner::default()
+            .overview(root.path(), &options, &mut |repo| {
+                serde_json::from_value(
+                    json!({"repo":repo,"convention":"missing","latest_logged_step":null,"steps":[]}),
+                )
+                .unwrap()
+            })
+            .unwrap()
+            .report;
+        let rows = serde_json::to_value(&overview).unwrap();
+        let parent_of = |rows: &serde_json::Value| {
+            rows["repos"][0]["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["children"].as_array().is_some_and(|c| !c.is_empty()))
+                .map(|row| row["id"].as_str().unwrap().to_owned())
+        };
+        assert_eq!(parent_of(&rows).as_deref(), Some(original));
+    }
 }

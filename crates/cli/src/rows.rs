@@ -329,6 +329,7 @@ fn project(refresh: &Refresh, repo: &Path, mode: RepoMode) -> Rows {
             .filter(|l| {
                 row.harness == Harness::Claude
                     && l.parent == row.id
+                    && !l.inherited
                     && matches!(l.r#match, Match::Ambiguous | Match::Unlinked)
             })
             .collect();
@@ -580,7 +581,8 @@ pub(crate) fn done_runs(
     let mut owned: Vec<_> = links
         .iter()
         .filter(|link| {
-            matches!(link.r#match, Match::Exact | Match::Heuristic)
+            !link.inherited
+                && matches!(link.r#match, Match::Exact | Match::Heuristic)
                 && link.child.is_some()
                 && sessions
                     .iter()
@@ -588,6 +590,8 @@ pub(crate) fn done_runs(
         })
         .collect();
     owned.sort_by_key(|link| order(link));
+    // One hand-off, one alert, also if a copy cannot be told from the original.
+    owned.dedup_by(|a, b| a.invocation == b.invocation);
     owned
         .iter()
         .filter_map(|link| {
@@ -771,6 +775,8 @@ pub(crate) fn watch_passes(
 ) -> Result<(), WatchError> {
     let mut state = WatchState::default();
     let mut known = HashMap::new();
+    // Done before this watcher looked: continuing that Codex session by hand is not news.
+    let mut old = std::collections::HashSet::new();
     let mut baseline = None;
     while parent != 1 && runtime.parent() == parent {
         let tick_start = runtime.elapsed();
@@ -787,9 +793,17 @@ pub(crate) fn watch_passes(
                 let mut claim_error = None;
                 if notify {
                     for run in runs {
-                        let before = known.insert((run.run.clone(), run.id.clone()), run.done);
+                        let key = (run.run.clone(), run.id.clone());
+                        let before = known.insert(key.clone(), run.done);
+                        if run.done
+                            && before.is_none()
+                            && (first_success || run.completed_at.is_none_or(|at| at <= baseline))
+                        {
+                            old.insert(key.clone());
+                        }
                         if !run.done
                             || first_success
+                            || old.contains(&key)
                             || !(before == Some(false)
                                 || (before.is_none()
                                     && run.completed_at.is_some_and(|at| at > baseline)))
@@ -1915,6 +1929,44 @@ mod watch_tests {
             replay(true).is_empty(),
             "done at the baseline never notifies"
         );
+    }
+
+    /// K11: continuing a run that was already done is not a hand-off finishing.
+    #[test]
+    fn a_run_done_at_the_baseline_never_alerts_when_it_is_continued() {
+        for first_seen in [0, 1] {
+            let temp = tempfile::tempdir().unwrap();
+            let markers = FileMarkers(temp.path().into());
+            let mut runtime = FakeRuntime {
+                tick: 0,
+                end: 7,
+                initial_parent: 42,
+            };
+            let mut tick = 0;
+            let mut out = Vec::new();
+            watch_passes(&mut out, &mut runtime, 42, true, &markers, |now| {
+                let current = tick;
+                tick += 1;
+                let runs = if current < first_seen {
+                    vec![]
+                } else {
+                    let done = current != 3;
+                    let completed = if current < 3 {
+                        Timestamp::from_epoch_ms(-1_000)?
+                    } else {
+                        now
+                    };
+                    vec![serde_json::from_value(
+                        json!({"run":"old","id":"child","step":null,
+                        "said":null,"done":done,"completed_at":done.then_some(completed)}),
+                    )?]
+                };
+                Ok((object(), runs))
+            })
+            .unwrap();
+            assert!(tick > 4, "the continued turn finished too");
+            assert!(!String::from_utf8(out).unwrap().contains("codex_done"));
+        }
     }
 
     #[test]

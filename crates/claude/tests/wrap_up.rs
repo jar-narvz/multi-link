@@ -57,7 +57,6 @@ fn only_last_well_shaped_blocked_call_in_latest_own_turn_counts() {
     }
     for later in [
         json!({"type":"user","sessionId":"main","message":{"content":"Next"}}),
-        json!({"type":"user","sessionId":"main","isMeta":true,"message":{"content":"Notification"}}),
         json!({"type":"queue-operation","sessionId":"main","operation":"enqueue","content":"<task-notification>done</task-notification>"}),
     ] {
         assert_eq!(question(&[blocked.clone(), later], false), empty);
@@ -77,6 +76,25 @@ fn only_last_well_shaped_blocked_call_in_latest_own_turn_counts() {
         question(&[blocked, result], false),
         json!({"ask":"Which option?","ended_at":"2026-12-30T10:02:00.000Z"})
     );
+}
+
+/// K12: an echo or meta record alone is no answer; the assistant going on after it is.
+#[test]
+fn only_a_real_turn_answers_the_question() {
+    let blocked = call(json!({"blocked":true,"ask":"Which option?"}));
+    let on = json!({"type":"assistant","sessionId":"main","timestamp":"2026-12-30T10:09:00Z","message":{"content":[{"type":"text","text":"On it."}]}});
+    for quiet in [
+        json!({"type":"user","sessionId":"main","message":{"content":"<command-name>/model</command-name>"}}),
+        json!({"type":"user","sessionId":"main","message":{"content":"<local-command-stdout>Set model</local-command-stdout>"}}),
+        json!({"type":"user","sessionId":"main","isMeta":true,"message":{"content":"Caveat"}}),
+    ] {
+        let kept = question(&[blocked.clone(), quiet.clone()], false);
+        assert_eq!(kept["ask"], "Which option?", "{quiet}");
+        let answered = question(&[blocked.clone(), quiet, on.clone()], false);
+        assert_eq!(answered["ask"], json!(null));
+    }
+    // The turn's own closing text is no answer.
+    assert_eq!(question(&[blocked, on], false)["ask"], "Which option?");
 }
 
 #[test]

@@ -14,7 +14,8 @@ use std::{
 
 // Bump VERSION for parser changes within one release; package versions isolate releases.
 // 3: interrupted Codex turns (Step 29.11g).
-const VERSION: u32 = 3;
+// 4: background commands, inherited hand-offs, echoes after a question (Step 29.11k).
+const VERSION: u32 = 4;
 const PACKAGE_VERSION: &str = env!("CARGO_PKG_VERSION");
 const SAVE_PERIOD: Duration = Duration::from_secs(60);
 const TEMP_MAX_AGE: Duration = Duration::from_secs(3600);

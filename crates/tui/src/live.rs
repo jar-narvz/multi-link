@@ -417,13 +417,16 @@ fn card(
         },
     )]];
     rows.push(vec![bold(
-        view::status_phrase(
-            card.status,
-            card.needs,
-            card.harness,
-            card.status_since,
-            r.now,
-            o.offset,
+        view::background_phrase(
+            view::status_phrase(
+                card.status,
+                card.needs,
+                card.harness,
+                card.status_since,
+                r.now,
+                o.offset,
+            ),
+            card.background_since,
         ),
         border,
     )]);

@@ -194,7 +194,7 @@ button { font: inherit; color: inherit; }
 const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[character]));
-const active = row => ['busy', 'waiting', 'stale'].includes(row.state) || pinned(row) || row.subagents_running != null || (row.children || []).some(child => child.status != null && active(child));
+const active = row => ['busy', 'waiting', 'stale'].includes(row.state) || pinned(row) || row.status === 'working' || row.subagents_running != null || (row.children || []).some(child => child.status != null && active(child));
 const pinned = row => ['needs_you', 'your_turn', 'stuck'].includes(row.status);
 const statuses = ['needs_you', 'stuck', 'your_turn', 'working', 'idle', 'unknown', 'ended'];
 const presentationStatus = row => row.status == null ? null : statuses.includes(row.status) ? row.status : 'unknown';

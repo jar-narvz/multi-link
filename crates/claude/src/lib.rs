@@ -49,6 +49,10 @@ pub struct Transcript {
     pub finished_subagents: std::collections::BTreeMap<String, Timestamp>,
     /// Latest own record of a restart per subagent id.
     pub resumed_subagents: std::collections::BTreeMap<String, Timestamp>,
+    /// Start of each command this session put in the background, by task id. Its end is a
+    /// finish record like a subagent's (K15 of Step 29.11k; undocumented). Boxed
+    /// like `turn_question`.
+    pub background_commands: Box<std::collections::BTreeMap<String, Timestamp>>,
     /// Earliest own user or assistant record.
     pub first_message_at: Option<Timestamp>,
     pub activity_timestamps: Vec<Timestamp>,
@@ -70,6 +74,10 @@ pub struct Transcript {
 pub struct TurnQuestion {
     pub ask: Option<String>,
     pub ended_at: Option<Timestamp>,
+    /// A command echo or meta record came after the question. It starts a turn only if
+    /// the assistant then goes on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    echoed: bool,
 }
 
 impl TurnQuestion {
@@ -78,10 +86,14 @@ impl TurnQuestion {
         let tool_result = content.as_array().is_some_and(|blocks| {
             !blocks.is_empty() && blocks.iter().all(|b| b["type"] == "tool_result")
         });
-        if (value["type"] == "user" && !tool_result)
+        let prompt = value["type"] == "user" && !tool_result;
+        if (prompt && is_turn(value))
             || (value["type"] == "queue-operation" && value["operation"] == "enqueue")
+            || (value["type"] == "assistant" && self.echoed)
         {
             *self = Self::default();
+        } else if prompt {
+            self.echoed = true;
         }
         if value["type"] == "assistant"
             && let Some(blocks) = content.as_array()
@@ -280,6 +292,10 @@ fn known_type(kind: &str) -> bool {
 }
 
 pub fn read_session_record(root: &Path, path: &Path) -> Option<SessionRecord> {
+    // Opening a pipe would wait for a writer forever.
+    if !fs::metadata(path).ok()?.is_file() {
+        return None;
+    }
     let value: Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
     let string = |key: &str| value.get(key)?.as_str().map(str::to_owned);
     let timestamp = |key: &str| Timestamp::from_epoch_ms(value.get(key)?.as_i64()?).ok();
@@ -595,6 +611,7 @@ impl Parser {
             subagent_files: Vec::new(),
             finished_subagents: Default::default(),
             resumed_subagents: Default::default(),
+            background_commands: Default::default(),
             first_message_at: None,
             activity_timestamps: Vec::new(),
             asked: None,
@@ -699,6 +716,16 @@ impl Parser {
                     value["toolUseResult"]["resumedAgentId"].as_str(),
                 ) {
                     transcript.resume_subagent(agent.to_owned(), at);
+                } else if let (false, Some(at), "user", Some(task)) = (
+                    subagent,
+                    at,
+                    value["type"].as_str().unwrap_or_default(),
+                    value["toolUseResult"]["backgroundTaskId"].as_str(),
+                ) {
+                    transcript
+                        .background_commands
+                        .entry(task.to_owned())
+                        .or_insert(at);
                 }
                 if let Some(at) = at
                     && matches!(value["type"].as_str(), Some("user" | "assistant"))
@@ -832,6 +859,7 @@ impl Parser {
                     return false;
                 };
                 call.parent = parent.clone();
+                call.inherited = *parent != self.activity_id;
                 call.subagent = agent.clone();
                 true
             });
@@ -881,6 +909,22 @@ fn finished_subagent(value: &Value) -> Option<&str> {
                 (result["agentId"].as_str(), result["status"].as_str())
             {
                 return (status != "async_launched").then_some(agent);
+            }
+            // TaskStop's answer. A refused stop has no such shape.
+            if let (Some(task), Some(_)) =
+                (result["task_id"].as_str(), result["task_type"].as_str())
+                && result["message"]
+                    .as_str()
+                    .is_some_and(|text| text.starts_with("Successfully stopped"))
+            {
+                return Some(task);
+            }
+            // TaskOutput's answer about a command that ended.
+            if let (Some(task), Some("completed" | "failed" | "killed" | "stopped")) = (
+                result["task"]["task_id"].as_str(),
+                result["task"]["status"].as_str(),
+            ) {
+                return Some(task);
             }
             if result["inlineHandback"].is_object() {
                 return result["pin"]["id"].as_str();

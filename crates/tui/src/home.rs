@@ -176,12 +176,28 @@ fn category(g: &RepoGroup, now: multi_link_model::Timestamp) -> u8 {
         2
     }
 }
+/// Quiet lines last; before them, repos where only ended sessions are left (K8, as the
+/// menu ranks them). An ended parent stays drawn for its run but is nothing to follow up.
+fn place(g: &RepoGroup, now: multi_link_model::Timestamp) -> u8 {
+    use multi_link_model::{Status, rules::box_status};
+    match category(g, now) {
+        2 => 3,
+        _ if matches!(
+            box_status(view::box_rows(g, now), now),
+            Status::Ended | Status::Unknown
+        ) =>
+        {
+            2
+        }
+        kind => kind,
+    }
+}
 fn ordered_groups(report: &OverviewReport) -> Vec<&RepoGroup> {
-    (0..3)
+    (0..4)
         .flat_map(|kind| {
             report.repos.iter().filter(move |g| {
                 view::sessions(g).any(|r| multi_link_model::rules::row_visible(r, report.now))
-                    && category(g, report.now) == kind
+                    && place(g, report.now) == kind
             })
         })
         .collect()

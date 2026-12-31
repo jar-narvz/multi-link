@@ -359,3 +359,16 @@ fn interrupted_handoff_outcome_is_ended_without_success() {
     report.repos[0].rows = vec![Row::Session(row)];
     assert_eq!(view::outcome(&link, &report), "codex ended");
 }
+
+#[test]
+fn background_words_replace_only_working() {
+    let since = Some(multi_link_model::Timestamp::from_epoch_ms(0).unwrap());
+    assert_eq!(
+        multi_link_tui::view::background_phrase("working · 7 min".into(), since),
+        "background · 7 min"
+    );
+    assert_eq!(
+        multi_link_tui::view::background_phrase("working · 7 min".into(), None),
+        "working · 7 min"
+    );
+}

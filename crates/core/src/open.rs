@@ -429,6 +429,7 @@ mod tests {
             segments: vec![],
             subagents: vec![],
             subagents_running: None,
+            background_since: None,
             subagents_last: None,
             activity: Vec::new(),
             asked: None,

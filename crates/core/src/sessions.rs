@@ -160,6 +160,22 @@ pub(crate) fn assemble(
                     options.now,
                 )
             });
+        let background_since = record
+            .as_ref()
+            .filter(|(_, live)| *live != Liveness::Gone)
+            .and_then(|(record, _)| {
+                multi_link_model::rules::background_since(
+                    transcript
+                        .background_commands
+                        .iter()
+                        .filter(|(task, at)| {
+                            **at >= record.started_at
+                                && !transcript.finished_subagents.contains_key(*task)
+                        })
+                        .map(|(_, at)| *at),
+                    options.now,
+                )
+            });
         let subagents_last = transcript
             .subagent_files
             .iter()
@@ -190,6 +206,7 @@ pub(crate) fn assemble(
             segments: segment(started_at, last_activity),
             subagents: transcript.subagents,
             subagents_running,
+            background_since,
             subagents_last,
             activity: activity(transcript.activity_timestamps, options.now, options.since),
             asked: transcript.asked,
@@ -236,6 +253,7 @@ pub(crate) fn assemble(
             segments: Vec::new(),
             subagents: Vec::new(),
             subagents_running: None,
+            background_since: None,
             subagents_last: None,
         });
     }
@@ -283,6 +301,7 @@ pub(crate) fn assemble(
             segments: segment(rollout.started_at, rollout.last_activity),
             subagents: Vec::new(),
             subagents_running: None,
+            background_since: None,
             subagents_last: None,
         });
     }
@@ -301,6 +320,17 @@ pub(crate) fn assemble(
                 session.status_since = Some(running.since);
             }
         }
+        // K15: the end of a background command wakes the session. Kept only where it is
+        // what makes the session work, so every surface can say so.
+        session.background_since = session.background_since.filter(|since| {
+            let raised = multi_link_model::rules::status_with_subagents(session.status);
+            let changed = raised != session.status;
+            if changed {
+                session.status = raised;
+                session.status_since = Some(*since);
+            }
+            changed
+        });
     }
     // S1: only transcript-backed Claude sessions can be either end of a started-by link,
     // judged before the window so a cycle with a member outside it still counts.

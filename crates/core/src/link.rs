@@ -31,8 +31,9 @@ pub(crate) fn resolve(
     resolve_counts::CALLS.set(resolve_counts::CALLS.get() + 1);
     let mut links = Vec::new();
     let mut hook_conflicts = 0;
+    let mut found = Vec::with_capacity(invocations.len());
     for invocation in invocations {
-        let mut exact = exact_evidence(root, mode, invocation, read_output)?;
+        let exact = exact_evidence(root, mode, invocation, read_output)?;
         let children: HashSet<_> = hooks
             .records
             .iter()
@@ -42,6 +43,16 @@ pub(crate) fn resolve(
             })
             .filter_map(|record| record.child.as_ref())
             .collect();
+        found.push((exact, children));
+    }
+    let owners = run_owners(invocations, &found, rollouts);
+    for (invocation, (mut exact, children)) in invocations.iter().zip(found) {
+        // A log can be written again: what it says now may be another hand-off's run.
+        if let Some((id, LinkEvidence::RedirectFile)) = &exact
+            && !owners.owns(invocation, id)
+        {
+            exact = None;
+        }
         if children.len() > 1 {
             hook_conflicts += 1;
         } else if let Some(child) = children.into_iter().next() {
@@ -58,6 +69,7 @@ pub(crate) fn resolve(
             parent: invocation.parent.clone(),
             invocation: invocation.invocation.clone(),
             subagent: invocation.subagent.clone(),
+            inherited: invocation.inherited,
             form: invocation.form,
             background: invocation.background,
             at: invocation.at,
@@ -183,6 +195,63 @@ pub(crate) fn resolve(
     }
     links.sort_by(|a, b| (a.at, &a.invocation).cmp(&(b.at, &b.invocation)));
     Ok((links, hook_conflicts))
+}
+
+type Found<'a> = (Option<(String, LinkEvidence)>, HashSet<&'a String>);
+
+/// Which hand-off a run named in a redirect log belongs to.
+struct RunOwners<'a> {
+    runs: HashMap<&'a str, &'a Rollout>,
+    /// Latest creating hand-off that names each run, by time then invocation.
+    latest: HashMap<String, (Timestamp, &'a str)>,
+}
+
+/// A run cannot start before its hand-off (5 s of clock slack). It can start long after: `at`
+/// is the tool call, which may wait for a permission or run tests first (196 s seen here).
+fn may_start(start: Timestamp, handoff: Timestamp) -> bool {
+    gap_ms(start, handoff) >= -5_000
+}
+
+fn run_owners<'a>(
+    invocations: &'a [Invocation],
+    found: &[Found<'_>],
+    rollouts: &'a [Rollout],
+) -> RunOwners<'a> {
+    let runs: HashMap<&str, &Rollout> = rollouts.iter().map(|run| (run.id.as_str(), run)).collect();
+    let mut latest: HashMap<String, (Timestamp, &str)> = HashMap::new();
+    for (invocation, (exact, hook)) in invocations.iter().zip(found) {
+        if invocation.form == InvocationForm::Resume {
+            continue;
+        }
+        let ids = exact.iter().map(|(id, _)| id).chain(hook.iter().copied());
+        for id in ids {
+            if runs
+                .get(id.as_str())
+                .is_some_and(|run| !may_start(run.started_at, invocation.at))
+            {
+                continue;
+            }
+            let own = (invocation.at, invocation.invocation.as_str());
+            let entry = latest.entry(id.clone()).or_insert(own);
+            *entry = own.max(*entry);
+        }
+    }
+    RunOwners { runs, latest }
+}
+
+impl RunOwners<'_> {
+    fn owns(&self, invocation: &Invocation, id: &str) -> bool {
+        if invocation.form == InvocationForm::Resume {
+            // The resumed run worked again after it; a stale log names one that did not.
+            return self.runs.get(id).is_none_or(|run| {
+                run.real_turns()
+                    .skip(1)
+                    .any(|turn| may_start(turn.started_at, invocation.at))
+            });
+        }
+        // A fork's copy of the hand-off shares its invocation, so it never competes.
+        self.latest.get(id) == Some(&(invocation.at, invocation.invocation.as_str()))
+    }
 }
 
 fn creation_competitor(link: &Link, invocation: &Invocation) -> bool {
@@ -327,6 +396,7 @@ mod tests {
             parent: id.into(),
             invocation: id.into(),
             subagent: None,
+            inherited: false,
             form: InvocationForm::Exec,
             background: false,
             at: stamp(ms),
@@ -368,6 +438,95 @@ mod tests {
         )
         .unwrap()
         .0
+    }
+
+    #[test]
+    fn a_reused_log_belongs_to_the_hand_off_that_wrote_it_last() {
+        const RUN: &str = "11111111-1111-4111-8111-111111111111";
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("tmp")).unwrap();
+        std::fs::write(
+            root.path().join("tmp/run.log"),
+            format!("session id: {RUN}\n"),
+        )
+        .unwrap();
+        let log = |id: &str, ms: i64| Invocation {
+            command: "codex exec x > /tmp/run.log".into(),
+            ..launch(id, ms)
+        };
+        let links = |calls: &[Invocation], runs: &[Rollout]| {
+            let (links, _) = resolve(
+                root.path(),
+                RepoMode::Fixture,
+                calls,
+                runs,
+                &crate::hook::Records::default(),
+                &mut |_| None,
+            )
+            .unwrap();
+            links
+                .into_iter()
+                .map(|link| (link.r#match, link.child))
+                .collect::<Vec<_>>()
+        };
+        let exact = (Match::Exact, Some(RUN.to_owned()));
+        let none = (Match::Unlinked, None);
+        // The first run is matched by time instead, never to the second one's id.
+        let two = [log("a", 0), log("b", 360_000)];
+        assert_eq!(
+            links(&two, &[run("first", 1_000), run(RUN, 361_000)]),
+            [(Match::Heuristic, Some("first".into())), exact.clone()]
+        );
+        // The later hand-off never ran: the log still holds the first one's run.
+        assert_eq!(
+            links(&two, &[run(RUN, 1_000)]),
+            [exact.clone(), none.clone()]
+        );
+        // Without its rollout, the last writer keeps the id.
+        assert_eq!(links(&two, &[]), [none.clone(), exact.clone()]);
+        for (start, expected) in [
+            (-5_001, &none),
+            (-5_000, &exact),
+            (196_000, &exact),
+            (1_140_000, &exact),
+        ] {
+            assert_eq!(
+                &links(&[log("a", 0)], &[run(RUN, start)])[0],
+                expected,
+                "{start}"
+            );
+        }
+        // A fork's copy is the same hand-off, not a later one.
+        let copy = Invocation {
+            parent: "fork".into(),
+            inherited: true,
+            ..log("a", 0)
+        };
+        assert_eq!(
+            links(&[log("a", 0), copy], &[run(RUN, 1_000)]),
+            [exact.clone(), exact.clone()]
+        );
+        // A resume needs a later turn of the run its log names.
+        let resume = Invocation {
+            form: InvocationForm::Resume,
+            command: "codex exec resume --last x > /tmp/run.log".into(),
+            ..launch("r", 9_000_000)
+        };
+        let turn = |ms: i64| multi_link_codex::Turn {
+            turn_id: format!("t{ms}"),
+            started_at: stamp(ms),
+            completed_at: None,
+            aborted_at: None,
+        };
+        let worked = |times: &[i64]| Rollout {
+            turns: times.iter().map(|ms| turn(*ms)).collect(),
+            ..run(RUN, 0)
+        };
+        assert_eq!(
+            links(std::slice::from_ref(&resume), &[worked(&[0, 9_001_000])]),
+            [exact]
+        );
+        assert_eq!(links(&[resume], &[worked(&[0, 5_000])]), [none]);
     }
 
     #[test]

@@ -1078,6 +1078,57 @@ fn redirect_command_local_variables() {
         ("S=/tmp/x; (codex exec x > $S/a.log)", None),
         ("S=/tmp/x || codex exec x > $S/a.log", None),
         ("S=/tmp/x & codex exec x > $S/a.log", None),
+        (
+            "S=/tmp/x; codex exec x > $S/a.log 2>&1 &",
+            Some("/tmp/x/a.log"),
+        ),
+        (
+            "S=/tmp/x && codex exec x > $S/a.log &",
+            Some("/tmp/x/a.log"),
+        ),
+        (
+            "S=/tmp/x && node server.js &\ncodex exec x > $S/a.log",
+            None,
+        ),
+        (
+            "S=/tmp/x && codex --version &\ncodex exec x > $S/a.log",
+            None,
+        ),
+        ("S=/tmp/x; sleep 1 & codex exec x > $S/a.log", None),
+        ("S=/tmp/x; sleep 1 &\ncodex exec x > $S/a.log", None),
+        (
+            "S=/tmp/x; cd /r || exit 1; codex exec x > $S/a.log",
+            Some("/tmp/x/a.log"),
+        ),
+        (
+            "S=/tmp/x; wait; codex exec x > $S/a.log",
+            Some("/tmp/x/a.log"),
+        ),
+        ("S=/tmp/x; wait -n -p S; codex exec x > $S/a.log", None),
+        (
+            "S=/tmp/x; cat <<EOF\n$((S=3))\nEOF\ncodex exec x > $S/a.log",
+            None,
+        ),
+        (
+            "S=/tmp/x; cat <<EOF\n$[S=3]\nEOF\ncodex exec x > $S/a.log",
+            None,
+        ),
+        (
+            "S=; cat <<EOF\n${S:=/b}\nEOF\ncodex exec x > $S/a.log",
+            None,
+        ),
+        (
+            "S=/tmp/x; cat <<'EOF'\n$((S=3))\nEOF\ncodex exec x > $S/a.log",
+            Some("/tmp/x/a.log"),
+        ),
+        (
+            "S=/tmp/x; cat <<EOF\nplain $S\nEOF\ncodex exec x > $S/a.log",
+            Some("/tmp/x/a.log"),
+        ),
+        (
+            "S=/tmp/x\u{a0}y; codex exec x > \"$S/a.log\"",
+            Some("/tmp/x\u{a0}y/a.log"),
+        ),
         ("S=/tmp/x; codex exec x > ${S:-/tmp}/a.log", None),
         ("S='/tmp/a b'; codex exec x > $S'/run'", None),
         ("'S'=/tmp/x; codex exec x > $S/a.log", None),

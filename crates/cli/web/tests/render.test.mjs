@@ -8,6 +8,15 @@ const current = name => JSON.parse(readFileSync(new URL(`../../../../fixtures/ex
 const load = name => JSON.parse(JSON.stringify(current(name), (key, value) =>
   ['status', 'statuses', 'needs', 'detail', 'status_since'].includes(key) ? undefined : value));
 const multi = load('multi-repo');
+
+test('a session kept working by a background command is drawn, whatever its own state says', () => {
+  const report = structuredClone(current('multi-repo'));
+  const repo = report.repos[0];
+  repo.rows = [{ ...repo.rows[0], children: [], state: 'idle', status: 'working', phrase: 'background · 7 min' }];
+  for (const open of [new Set(), new Set([repo.repo])]) {
+    assert.match(render({ ...report, repos: [repo] }, { open }), /background · 7 min/);
+  }
+});
 const allOpen = report => new Set(report.repos.map(r => r.repo));
 
 for (const name of ['multi-repo', 'open-actions', 'phase9-early', 'phase9-noon', 'waiting-quiet']) {

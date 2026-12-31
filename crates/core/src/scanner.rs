@@ -377,7 +377,7 @@ pub struct Scanner {
     root: Option<PathBuf>,
     disk: Option<disk::DiskCache>,
     directories: HashMap<PathBuf, io::Result<Vec<PathBuf>>>,
-    rollout_manifest: Option<io::Result<Vec<PathBuf>>>,
+    rollout_manifest: Option<io::Result<AppManifest>>,
     app_manifest: Option<AppManifest>,
     resolver_scan: Option<ClaudeScan>,
     pass: Option<Pass>,
@@ -423,6 +423,7 @@ type ClaudeInputs = (
     Vec<ReadFailure>,
 );
 
+/// Paths found, and folders that could not be listed.
 type AppManifest = (Vec<PathBuf>, Vec<(String, io::Error)>);
 
 struct Inputs {
@@ -792,12 +793,30 @@ impl Scanner {
             .map_err(copy_error)
     }
 
-    fn rollout_paths(&mut self, root: &Path) -> io::Result<Vec<PathBuf>> {
+    fn children_or_report(
+        &mut self,
+        root: &Path,
+        path: &Path,
+        failures: &mut Vec<(String, io::Error)>,
+    ) -> Vec<PathBuf> {
+        self.children(path).unwrap_or_else(|error| {
+            failures.push((relative(root, path), error));
+            Vec::new()
+        })
+    }
+
+    fn rollout_paths(&mut self, root: &Path) -> io::Result<AppManifest> {
         if self.rollout_manifest.is_none() {
-            self.rollout_manifest = Some(rollout_paths(&root.join(".codex/sessions")));
+            self.rollout_manifest = Some(rollout_paths(root));
         }
         match self.rollout_manifest.as_ref().unwrap() {
-            Ok(paths) => Ok(paths.clone()),
+            Ok((paths, failures)) => Ok((
+                paths.clone(),
+                failures
+                    .iter()
+                    .map(|(p, e)| (p.clone(), copy_error(e)))
+                    .collect(),
+            )),
             Err(error) => Err(copy_error(error)),
         }
     }
@@ -863,7 +882,7 @@ impl Scanner {
                 }
             }
         }
-        for path in self.rollout_paths(root).unwrap_or_default() {
+        for path in self.rollout_paths(root).unwrap_or_default().0 {
             if let Ok(stamp) = Stamp::read(&path) {
                 if self
                     .codex
@@ -1079,11 +1098,14 @@ impl Scanner {
         let mut claude = ClaudeScan::default();
         let mut invocations = Vec::new();
         let mut latest: HashMap<String, Option<Timestamp>> = HashMap::new();
+        // One damaged path costs only itself. The source folders stay errors: an empty
+        // report would hide that nothing could be read.
+        let mut failures = Vec::new();
         for project in self.children(&root.join(".claude/projects"))? {
             if !project.is_dir() {
                 continue;
             }
-            for path in self.children(&project)? {
+            for path in self.children_or_report(root, &project, &mut failures) {
                 if !path.is_file() || !extension(&path, "jsonl") {
                     continue;
                 }
@@ -1101,13 +1123,17 @@ impl Scanner {
                 let parsed = match parsed {
                     Ok(parsed) => parsed,
                     Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                    Err(error) => return Err(error),
+                    Err(error) => {
+                        failures.push((relative(root, &path), error));
+                        continue;
+                    }
                 };
                 let mut transcript = parsed.transcript;
                 let mut timestamp = parsed.latest_timestamp;
                 claude.skipped.extend(parsed.skipped);
                 invocations.extend(parsed.invocations);
-                for subpath in self.children(&project.join(id).join("subagents"))? {
+                let folder = project.join(id).join("subagents");
+                for subpath in self.children_or_report(root, &folder, &mut failures) {
                     if !subpath.is_file() || !extension(&subpath, "jsonl") {
                         continue;
                     }
@@ -1130,7 +1156,10 @@ impl Scanner {
                     let parsed = match parsed {
                         Ok(parsed) => parsed,
                         Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                        Err(error) => return Err(error),
+                        Err(error) => {
+                            failures.push((relative(root, &subpath), error));
+                            continue;
+                        }
                     };
                     transcript.add_subagent(agent, parsed.transcript);
                     timestamp = timestamp.max(parsed.latest_timestamp);
@@ -1156,8 +1185,9 @@ impl Scanner {
         // Desktop-app records (8.4c S1): cached per file like the reads above. An
         // absent directory is silent; a directory that cannot be listed is unreadable.
         let (app_paths, app_failures) = self.app_paths(root);
-        let app_unreadable = app_failures
+        let app_unreadable = failures
             .into_iter()
+            .chain(app_failures)
             .map(|(file, error)| ReadFailure { file, error })
             .collect();
         for path in app_paths {
@@ -1207,8 +1237,13 @@ impl Scanner {
     }
 
     fn read_codex(&mut self, root: &Path) -> io::Result<Discovery> {
-        let paths = self.rollout_paths(root)?;
+        let (paths, failures) = self.rollout_paths(root)?;
         let mut codex = Discovery::default();
+        codex.unreadable.extend(
+            failures
+                .into_iter()
+                .map(|(file, error)| ReadFailure { file, error }),
+        );
         for path in paths {
             // Preserve partial skips even when a rollout read fails.
             let mut skipped = Vec::new();
@@ -1421,7 +1456,12 @@ impl Scanner {
             &mut |path| {
                 self.output_paths.insert(path.to_owned());
                 self.outputs
-                    .read(path, &mut self.stats, || fs::read_to_string(path))
+                    .read(path, &mut self.stats, || {
+                        if !fs::metadata(path)?.is_file() {
+                            return Err(io::Error::other("not a regular file"));
+                        }
+                        fs::read_to_string(path)
+                    })
                     .ok()
             },
         )
@@ -1622,6 +1662,14 @@ fn watch_metadata(path: &Path, files: &mut Vec<[u64; 2]>, git: bool) -> Option<W
             files.push(watch_hash(&("missing", path)));
             return Some(WatchKind::default());
         }
+        // A folder that lists but cannot be entered; its own stamp shows a change.
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+            files.push(watch_hash(&("denied", path)));
+            return Some(WatchKind {
+                exists: true,
+                ..WatchKind::default()
+            });
+        }
         Err(_) => return None,
     };
     watch_stamp(path, &link, git, false, files);
@@ -1701,7 +1749,15 @@ fn watch_children(
     if !kind.dir {
         return if kind.exists { None } else { Some(()) };
     }
-    let entries = fs::read_dir(path).ok()?;
+    let entries = match fs::read_dir(path) {
+        Ok(entries) => entries,
+        // Its stamp above changes when the permission does; do not rebuild every tick.
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            files.push(watch_hash(&("denied", path)));
+            return Some(());
+        }
+        Err(_) => return None,
+    };
     for entry in entries {
         let path = entry.ok()?.path();
         let kind = watch_file(&path, files)?;
@@ -1720,8 +1776,14 @@ fn read_directory(path: &Path) -> io::Result<fs::ReadDir> {
 
 // Same discovery policies as the harness readers: no Codex symlinks, plain
 // rollouts win before parsing, and desktop listing failures stay diagnostics.
-fn rollout_paths(directory: &Path) -> io::Result<Vec<PathBuf>> {
-    fn collect(directory: &Path, paths: &mut Vec<PathBuf>) -> io::Result<()> {
+// A folder below the source folder that cannot be listed costs only itself.
+fn rollout_paths(root: &Path) -> io::Result<AppManifest> {
+    fn collect(
+        root: &Path,
+        directory: &Path,
+        paths: &mut Vec<PathBuf>,
+        failures: &mut Vec<(String, io::Error)>,
+    ) -> io::Result<()> {
         let entries = match read_directory(directory) {
             Ok(entries) => entries,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -1735,7 +1797,10 @@ fn rollout_paths(directory: &Path) -> io::Result<Vec<PathBuf>> {
                 Err(e) => return Err(e),
             };
             if kind.is_dir() {
-                collect(&entry.path(), paths)?;
+                let path = entry.path();
+                if let Err(error) = collect(root, &path, paths, failures) {
+                    failures.push((relative(root, &path), error));
+                }
             } else if kind.is_file()
                 && entry.file_name().to_str().is_some_and(|name| {
                     name.starts_with("rollout-")
@@ -1748,7 +1813,13 @@ fn rollout_paths(directory: &Path) -> io::Result<Vec<PathBuf>> {
         Ok(())
     }
     let mut paths = Vec::new();
-    collect(directory, &mut paths)?;
+    let mut failures = Vec::new();
+    collect(
+        root,
+        &root.join(".codex/sessions"),
+        &mut paths,
+        &mut failures,
+    )?;
     let plain: HashSet<_> = paths
         .iter()
         .filter(|p| extension(p, "jsonl"))
@@ -1756,7 +1827,7 @@ fn rollout_paths(directory: &Path) -> io::Result<Vec<PathBuf>> {
         .collect();
     paths.retain(|p| !extension(p, "zst") || !plain.contains(&p.with_extension("")));
     paths.sort();
-    Ok(paths)
+    Ok((paths, failures))
 }
 
 fn app_record_paths(root: &Path) -> AppManifest {
@@ -2694,7 +2765,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            rollout_paths(&root.path().join(".codex/sessions")).unwrap(),
+            rollout_paths(root.path()).unwrap().0,
             multi_link_codex::rollout_paths(&root.path().join(".codex/sessions")).unwrap()
         );
         let app = root

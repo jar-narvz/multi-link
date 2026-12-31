@@ -202,6 +202,7 @@ pub fn attention_depth(group: &RepoGroup, now: Timestamp) -> Vec<(&SessionRow, u
                     )
                     // Raised to working while its own state stays idle.
                     || r.subagents_running.is_some()
+                    || r.background_since.is_some()
                     || r.children
                         .iter()
                         .any(|c| multi_link_model::rules::row_visible(c, now)))
@@ -255,14 +256,24 @@ pub fn status(row: &SessionRow, now: Timestamp, offset: UtcOffset) -> String {
             |at| format!("ended {}", clock(at, now, offset)),
         );
     }
-    status_phrase(
+    let phrase = status_phrase(
         row.status,
         row.needs,
         row.harness,
         row.status_since,
         now,
         offset,
-    )
+    );
+    background_phrase(phrase, row.background_since)
+}
+
+/// `background · 7 min`: the turn is over, a command it started still runs (K15).
+pub fn background_phrase(phrase: String, since: Option<Timestamp>) -> String {
+    if since.is_some() {
+        phrase.replacen("working", "background", 1)
+    } else {
+        phrase
+    }
 }
 
 /// Words of a session's running-subagents row (S1), the same on every surface.

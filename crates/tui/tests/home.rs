@@ -1612,3 +1612,17 @@ fn k7_zero_counts_leave_a_narrow_top_line_first() {
     let wide = text(&render(&r, 200, 30, None));
     assert!(wide.lines().next().unwrap().contains("0 working"));
 }
+
+/// K15: raised to working by a background command while its own state stays idle.
+#[test]
+fn a_session_with_only_a_background_command_is_drawn_working() {
+    let mut r = wording_report(&[multi_link_model::Status::Working]);
+    let multi_link_model::Row::Session(row) = &mut r.repos[0].rows[0] else {
+        panic!("session")
+    };
+    row.state = multi_link_model::State::Idle;
+    row.background_since = row.status_since.or(Some(r.now));
+    let screen = text(&render(&r, 100, 30, None));
+    assert!(screen.contains("background"), "{screen}");
+    assert!(!screen.contains("other session"), "{screen}");
+}

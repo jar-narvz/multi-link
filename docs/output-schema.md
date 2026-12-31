@@ -146,11 +146,32 @@ The live report adds `idle.your_turn` (omitted when zero). Keys:
 and a nonempty string `ask`. The tool name must end with `ccd_turn__wrap_up`. The latest call
 wins; optional asks, recaps, question marks and malformed inputs do not qualify. Any later
 own user prompt, message or queued notification clears the fact; tool results continue the
-same turn. Subagent files and inherited fork records never supply it. A dead process stays
+same turn. A local-command echo (`/model`) or an `isMeta` record alone does not clear it; an
+assistant record after one does (29.11k). Subagent files and inherited fork records never supply it. A dead process stays
 ended, and running subagents cannot override `needs_you`. It never ages to idle; counts,
 visibility and presentation follow the existing status rules. Legacy `state`, waiting totals,
 notifications and links are unchanged. The parsed-cache fact is required: entries missing it
 are misses, independently of the cache version managed in Step 29.11g.
+
+**Step 29.11k:**
+- Session, SessionRow and live Card gain `background_since: Timestamp`, omitted otherwise. A Claude session whose
+  own status is `your_turn` or `idle` is `working` while a background command it started still runs, because its
+  end wakes the session. Counted: own `user` records with `toolUseResult.backgroundTaskId`, started by the current
+  live process at most 60 min ago (inclusive), without a finish record (`task-notification` with that `<task-id>`
+  and a status, a successful `TaskStop`, or a
+  `TaskOutput` answer that it ended). All undocumented. The value is the start of the oldest one;
+  `status_since` equals it and the phrase reads `background · 7 min`. `needs_you` and `stuck` stay, running
+  subagents come first, and a session that works anyway omits the key. Limit: a forgotten server counts for 60 min.
+- `redirect_file` counts only if the run named in the log can be that hand-off's own: its rollout started at most
+  5 s before the hand-off (or any time after), and no later hand-off that could own it names it too. `resume --last`
+  needs a later turn of that run after it. Without a rollout, the latest hand-off naming the id keeps it. Otherwise the hook or time
+  match decides, so the link may become `heuristic` or `unlinked`. Known limit: a log rewritten by something that is
+  no hand-off (a script, your own terminal) still makes that hand-off `exact` to the newer run.
+- A hand-off a fork copied from another session stays in `links` but never places a run or sends an alert. A run done
+  before the watcher's first look never alerts later.
+- A path below `.claude/projects` or `.codex/sessions` that cannot be read or listed costs only itself and counts in
+  stderr `unreadable: N`. The source folders themselves still fail the report.
+- `menubar` repo order: repos with only ended or unknown sessions come last, as in `overview`.
 
 **Phase 14 changes (Step 14.0, design L0–L5):** new report `live` and its section below (cards, groups, idle line,
 hand-off feed). No Session, SessionRow, link, overview or graph key changes; every committed key stays equal. New

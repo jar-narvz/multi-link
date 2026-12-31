@@ -1,6 +1,7 @@
 # PROGRESS.md — multi-link
 
 ## Current state
+**29.11k done (2026-12-30):** last check before release: two reviews of the whole release, one of the fixes (2 rounds), 15 fixes K1-K15, all checks pass. Test app built from this code. Next: the owner's final look and one real alert, then 29.12.
 **29.11j done (2026-12-30):** alerts name the repo, step or task, minutes and one plain sentence; a click opens the Claude session; log paths in a command's own variable link. Open: a real alert and the owner's click.
 **29.11g, 29.11h and 29.11i done and combined (2026-12-30):** facts, words and order, yellow for sessions that stopped to ask. Rust 959 / 0 failed / 2 ignored; web 54; Swift 77; 13 of 13 key runs; closed CPU 1.14 % + 0.10 % children. Test app built from this code. Waiting for the owner's look.
 **29.11f done (2026-12-30):** one row for running subagents; core owns `subagents_running`.
@@ -1267,6 +1268,19 @@ Codex-off mode is off: Codex implements, Claude plans and reviews.
   and `~/.multi-link/spike/` (Step 2.1 capture). Safe to keep; delete by hand if unwanted.
 
 ## Log (newest first)
+
+### 2026-12-30 — Step 29.11k — Claude (Claude-only mode; owner: do not wait for Codex)
+- **Did:** screens K1-K8 (Hide prompts across tabs, `likely` never cut, terminal scroll, names and counts, repo order) and logic K9-K15 (a reused log keeps each run with its own
+  hand-off, forks never take a run or alert, no late alert for a run done before the watcher looked, yellow survives `/model`, one unreadable path costs only itself, `$S` logs with
+  the launch's own `&`, orange `background · N min` while a command a finished turn started still runs, at most 60 min).
+- **Changed:** `crates/{claude,core,model,tui,cli}`, `crates/cli/web`, `apps/menubar/{Sources,Tests}`, `docs/output-schema.md`, `docs/boards/board27-mockup-t.html`, two menubar keys, PLAN.md.
+- **Verify:** workspace 983 passed / 0 failed / 2 ignored; web 56/56; Swift 79/79; clippy, fmt, diff clean; keys 13/13; closed menu 300 s: 1.27 % own + 0.13 % children = 1.40 %
+  (goal 1.5 %); made-up repos, seeds 601-640: 556 repos, 4,492 sessions, 0 differences; watcher against fresh scans 73/73; 4 short Codex runs, menu closed: 4 events.
+  Browser: Hide prompts follows to a second tab and survives a reload. Real history: 407 links before and after, 1 changed (a reused log, now the hook's run).
+- **Review:** fresh adversarial Claude agents: screens 8 findings, core 8, fixes 7 (2 rounds). Accepted all but 3 of the last 7 (reasons in PLAN.md).
+- **Gotchas:** the end records of background commands are undocumented; one that never reports an end (a server) keeps its session orange for 60 min. A log rewritten by something that
+  is no hand-off links to the newer run (1.22 too). A question the desktop app only shows on screen, not in the transcript, stays green. A change to only the log reaches an open menu
+  after up to about 60 s. Not checked: a real banner and its click, VoiceOver.
 
 ### 2026-12-30 — Step 29.11j: Alerts you can read and click — Codex, then Claude (Superpowers)
 - **Mode:** started in the Codex loop (`CODEX: OK`, 86 % of 5 h). Codex stopped mid-step on its usage limit (`CODEX: LOW`, 100 %, resets 22:18),

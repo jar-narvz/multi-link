@@ -28,7 +28,7 @@ pub fn is_card(s: &Session) -> bool {
 fn parent_links(links: &[Link]) -> HashMap<&str, usize> {
     let mut parents = HashMap::new();
     for (i, l) in links.iter().enumerate() {
-        if !matches!(l.r#match, Match::Exact | Match::Heuristic) {
+        if l.inherited || !matches!(l.r#match, Match::Exact | Match::Heuristic) {
             continue;
         }
         if let Some(child) = l.child.as_deref() {
@@ -217,6 +217,7 @@ pub fn build(
             needs: s.needs,
             detail: s.detail.clone(),
             status_since: s.status_since,
+            background_since: s.background_since,
             id: s.id.clone(),
             harness: s.harness,
             state: s.state,
@@ -537,7 +538,10 @@ pub fn codex_steps(sessions: &[Session], links: &[Link]) -> HashMap<String, Stri
         else {
             continue;
         };
-        if child_session.harness != Harness::Codex || parent.repo != child_session.repo {
+        if link.inherited
+            || child_session.harness != Harness::Codex
+            || parent.repo != child_session.repo
+        {
             continue;
         }
         let entry = latest.entry(child).or_insert((link.at, i, step));
@@ -616,6 +620,7 @@ mod tests {
             checkout: "repo".into(),
             launch_dir: None,
             subagent: None,
+            inherited: false,
             step: None,
             evidence: None,
             candidates: Vec::new(),
